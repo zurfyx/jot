@@ -53,8 +53,8 @@ test('Work offline in two windows, then reconnecting merges both sides', async (
   await expect
     .poll(async () => (await editor(a).innerText()) === (await editor(b).innerText()))
     .toBe(true);
-  // The flash ends after about four seconds.
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Synced · /, { timeout: 8000 });
+  // The flash ends after about four seconds; A's edits are on the server.
+  await expect(a.getByTestId('status-pill')).toHaveText(/^Saved · /, { timeout: 8000 });
 });
 
 test('the browser coming back online does not end Work offline', async ({ page }) => {
@@ -80,9 +80,9 @@ test('reconnecting is not "merged" until the server confirms the edits', async (
   // The server syncs A, but A's edits don't reach it yet.
   socket.hold = true;
   await a.getByRole('button', { name: 'Reconnect' }).click();
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Syncing · [1-9]\d* edits? waiting$/);
+  await expect(a.getByTestId('status-pill')).toHaveText(/^Saving [1-9]\d* edits?…$/);
   await a.waitForTimeout(1000);
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Syncing · [1-9]\d* edits? waiting$/);
+  await expect(a.getByTestId('status-pill')).toHaveText(/^Saving [1-9]\d* edits?…$/);
   await expect(editor(b)).not.toContainText('Held back');
 
   socket.release();
@@ -100,10 +100,13 @@ test('edits a dead link swallowed count as waiting once the drop is noticed', as
   await openNote(a, id);
   await openNote(b, id);
 
-  // The link dies silently: A still looks connected while it types.
+  // The link dies silently: A still looks connected while it types, but the
+  // server never acknowledges the edits, so the pill never says they're saved.
   link.goSilent();
   await appendLine(a, 'Typed into a dead link');
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Synced · /);
+  await expect(a.getByTestId('status-pill')).toHaveText('Saving…');
+  await a.waitForTimeout(1500);
+  await expect(a.getByTestId('status-pill')).toHaveText('Saving…');
   // Then the drop is noticed.
   link.drop();
   await expect(a.getByTestId('status-pill')).toHaveText(/^Offline · [1-9]\d* edits? waiting$/);

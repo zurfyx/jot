@@ -36,6 +36,8 @@ import { REGISTRY_ORIGIN } from './blame/registry';
 import { jotEditorExtension } from './extensions';
 import { localUser } from './presence';
 import { handOff, type HandoffResult } from './handoff';
+import { listenToNetwork } from './network';
+import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
 
 /** The note's socket. */
@@ -87,6 +89,15 @@ export interface NoteSession {
   setWorkOffline(on: boolean): void;
   /** Local transactions the server has not confirmed since the connection was lost. */
   pendingEdits: ReadonlySignal<number>;
+  /**
+   * The server has not acknowledged every local update: the provider's
+   * `unconfirmedUpdates`, cleared by the relay's echo and its sync step 1.
+   */
+  unsaved: ReadonlySignal<boolean>;
+  /** `unsaved`, held on for a moment so the pill's "Saving…" doesn't flicker. */
+  saving: ReadonlySignal<boolean>;
+  /** This page has made an edit since it opened ("Saved" rather than "Synced"). */
+  edited: ReadonlySignal<boolean>;
   /** True for a few seconds after an offline spell has synced and been confirmed. */
   merged: ReadonlySignal<boolean>;
   /** Called when an offline spell is over (PR "blame" flashes blame here). */
@@ -153,6 +164,8 @@ export function createNoteSession(id: string): NoteSession {
   const cap = signal<CapState>('ok');
   const workOffline = signal(false);
   const pendingEdits = signal(0);
+  const save = createSaveIndicator();
+  const edited = signal(false);
   const merged = signal(false);
   const fence = signal<Fence>('ok');
   const reconnectListeners = new Set<(event: ReconnectEvent) => void>();
@@ -211,12 +224,19 @@ export function createNoteSession(id: string): NoteSession {
     // Edits after the first sync wait for the server's confirmation; the
     // people registry's own writes (blame) are not edits.
     if (origin !== provider && everSynced.peek() && origin !== REGISTRY_ORIGIN) {
+      edited.value = true;
       if (confirmed.peek()) {
         inFlight++;
       } else {
         pendingEdits.value++;
       }
     }
+    // The provider's own update listener ran first (it was added first), so
+    // a local update is already unconfirmed here.
+    refreshUnsaved();
+  };
+  const refreshUnsaved = () => {
+    save.update(provider.unconfirmedUpdates.length > 0);
   };
   // The provider joins `${serverUrl}/${room}`, which is noteSocketPath(id).
   const provider = new WebsocketProvider(`${socketBase()}${NOTE_SOCKET_BASE}`, `${id}/ws`, doc, {
@@ -336,6 +356,7 @@ export function createNoteSession(id: string): NoteSession {
       provider.unconfirmedUpdates = excludeServerState(provider.unconfirmedUpdates, stateVector);
     }
     settle();
+    refreshUnsaved();
   };
 
   const onStatus = ({ status }: { status: 'connected' | 'disconnected' | 'connecting' }) => {
@@ -380,6 +401,7 @@ export function createNoteSession(id: string): NoteSession {
     if (provider.unconfirmedUpdates.length === 0) {
       inFlight = 0;
     }
+    refreshUnsaved();
   };
   // The handshake is re-read for the next connection (the URL is built when
   // a socket opens): after a close, before the provider reconnects.
@@ -392,15 +414,13 @@ export function createNoteSession(id: string): NoteSession {
   provider.on('sync-status', onSyncStatus);
   doc.on('update', onDocUpdate);
 
-  // Reconnect at once when the browser says the network is back, unless the
-  // person chose to work offline.
-  const onOnline = () => {
-    if (!provider.wsconnected && !workOffline.peek()) {
-      provider.disconnect();
-      provider.connect();
-    }
-  };
-  window.addEventListener('online', onOnline);
+  // The browser's `online` and `offline` events, and the leave prompt while
+  // an edit is unacknowledged (J-001).
+  const stopNetwork = listenToNetwork(window, {
+    provider,
+    workOffline: () => workOffline.peek(),
+    hasUnsaved: () => provider.unconfirmedUpdates.length > 0 || pendingEdits.peek() > 0,
+  });
 
   // Connect in a task, so React Strict Mode's mount, unmount, mount opens one
   // socket instead of closing a connecting one.
@@ -445,6 +465,9 @@ export function createNoteSession(id: string): NoteSession {
       }
     },
     pendingEdits,
+    unsaved: save.unsaved,
+    saving: save.saving,
+    edited,
     merged,
     fence,
     generation: () => generation,
@@ -476,7 +499,8 @@ export function createNoteSession(id: string): NoteSession {
       replaceListeners.clear();
       stopCap();
       stopEditable();
-      window.removeEventListener('online', onOnline);
+      stopNetwork();
+      save.dispose();
       doc.off('update', onDocUpdate);
       provider.off('connection-close', refreshHandshake);
       provider.off('status', onStatus);

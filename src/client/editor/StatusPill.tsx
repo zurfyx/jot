@@ -2,11 +2,9 @@ import * as stylex from '@stylexjs/stylex';
 
 import { colors, motion } from '../theme/tokens.stylex';
 import { buttonSmall } from './chrome.styles';
-import { editsWaiting, formatBytes } from './format';
 import type { NoteSession } from './session';
+import { noteStatus, type Tone } from './status';
 import { useSignal } from './useSignal';
-
-type Tone = 'ok' | 'muted' | 'warn' | 'bad';
 
 const fadeIn = stylex.keyframes({ from: { opacity: 0 } });
 
@@ -75,50 +73,22 @@ const styles = stylex.create({
   },
 });
 
-/** What the pill says, and in which tone (the dot repeats it). */
+/** What the pill says, and in which tone (the dot repeats it): `status.ts`. */
 export function useNoteStatus(session: NoteSession): { label: string; tone: Tone } {
-  const status = useSignal(session.status);
-  const connection = useSignal(session.connection);
-  const everSynced = useSignal(session.everSynced);
-  const confirmed = useSignal(session.confirmed);
-  const cap = useSignal(session.cap);
-  const bytes = useSignal(session.bytes);
-  const workOffline = useSignal(session.workOffline);
-  const pending = useSignal(session.pendingEdits);
-  const merged = useSignal(session.merged);
-  const fence = useSignal(session.fence);
-  const size = formatBytes(bytes);
-  const near = cap === 'warn' ? 'warn' : 'ok';
-
-  if (fence === 'handing-off' || fence === 'saved') {
-    return { label: 'Saving offline edits…', tone: 'muted' };
-  }
-  if (fence === 'failed') {
-    return { label: 'Offline edits not saved', tone: 'bad' };
-  }
-  if (fence === 'reload') {
-    return { label: 'Reload to edit', tone: 'warn' };
-  }
-  if (status === 'readonly') {
-    return { label: 'Read only', tone: 'warn' };
-  }
-  if (cap === 'full') {
-    return { label: `Full · ${size}`, tone: 'bad' };
-  }
-  if (workOffline || (connection === 'offline' && everSynced)) {
-    return { label: `Offline · ${editsWaiting(pending)}`, tone: 'muted' };
-  }
-  if (!confirmed && pending > 0) {
-    // Connected, and the server has not confirmed these edits yet.
-    return { label: `Syncing · ${editsWaiting(pending)}`, tone: 'muted' };
-  }
-  if (!confirmed || status === 'pending') {
-    return { label: 'Connecting…', tone: 'muted' };
-  }
-  if (merged) {
-    return { label: 'Back online · merged', tone: near };
-  }
-  return { label: `Synced · ${size}`, tone: near };
+  return noteStatus({
+    status: useSignal(session.status),
+    connection: useSignal(session.connection),
+    everSynced: useSignal(session.everSynced),
+    confirmed: useSignal(session.confirmed),
+    cap: useSignal(session.cap),
+    bytes: useSignal(session.bytes),
+    workOffline: useSignal(session.workOffline),
+    pending: useSignal(session.pendingEdits),
+    merged: useSignal(session.merged),
+    fence: useSignal(session.fence),
+    saving: useSignal(session.saving),
+    edited: useSignal(session.edited),
+  });
 }
 
 /**

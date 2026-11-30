@@ -13,13 +13,18 @@ const PLAYED = [
   'Afternoon: hack session',
   'Snacks',
 ];
+/**
+ * Synced, or Saved once the demo collaborators wrote: they write as the page's
+ * in-tab peers (D20), so their writes are the page's edits.
+ */
+const SETTLED = /^(Synced|Saved) · /;
 /** The script runs about 20 s. */
 const SCRIPT_MS = 40_000;
 
 async function openExample(page: Page) {
   await page.goto('/new?example');
   await expect(page).toHaveURL(/\/n\/[\w-]{22}$/, { timeout: 15_000 });
-  await expect(page.getByTestId('status-pill')).toContainText('Synced');
+  await expect(page.getByTestId('status-pill')).toHaveText(SETTLED);
   for (const text of SEEDED) {
     await expect(editor(page)).toContainText(text);
   }
@@ -146,7 +151,7 @@ test('a reload keeps the demo collaborators, idle; Start blank leaves them', asy
   const url = page.url();
 
   await page.reload();
-  await expect(page.getByTestId('status-pill')).toContainText('Synced', { timeout: 15_000 });
+  await expect(page.getByTestId('status-pill')).toHaveText(SETTLED, { timeout: 15_000 });
   await expect(page.getByTestId('example-banner')).toBeVisible();
   await expect.poll(() => caretNames(page)).toEqual(['Ana (demo)', 'jot AI (demo)']);
   // Nothing was played or seeded twice.
@@ -175,7 +180,7 @@ test('a reload keeps the demo collaborators, idle; Start blank leaves them', asy
     const clientID = demoIds(name).at(-1);
     expect(sent.some((state) => state.clientID === clientID && state.removed)).toBe(true);
   }
-  await expect(page.getByTestId('status-pill')).toContainText('Synced', { timeout: 15_000 });
+  await expect(page.getByTestId('status-pill')).toHaveText(SETTLED, { timeout: 15_000 });
   await expect(editor(page)).not.toContainText('Afternoon');
   await expect
     .poll(async () => (await caretNames(other)).filter((name) => name.endsWith('(demo)')))

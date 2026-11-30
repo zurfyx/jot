@@ -35,7 +35,7 @@ test('a note with rich content', async ({ context }) => {
   await openNote(page, freshNoteId());
   await setNoteContent(page, RICH_NOTE);
   await expect(editor(page).locator('table')).toBeVisible();
-  await expect(page.getByTestId('status-pill')).toHaveText(/^Synced · /);
+  await expect(page.getByTestId('status-pill')).toHaveText(/^Saved · /);
   await page.evaluate(() => window.scrollTo(0, 0));
   await rest(page);
   await shoot(page, 'note-rich', { fullPage: true });

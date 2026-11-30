@@ -126,7 +126,10 @@ test('Note info shows the size, who is here and how long the note is kept', asyn
   // registry can change it while the test runs).
   await expect
     .poll(async () => {
-      const pill = (await a.getByTestId('status-pill').innerText()).replace('Synced · ', '');
+      const pill = (await a.getByTestId('status-pill').innerText()).replace(
+        /^(Synced|Saved) · /,
+        '',
+      );
       return pill === (await info.getByTestId('note-info-size').innerText());
     })
     .toBe(true);

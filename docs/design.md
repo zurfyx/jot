@@ -106,9 +106,12 @@ playground needs: no toolbar is always there.
 - **The status pill** is a dot whose colour repeats the word, then the word:
   - "Synced · 238 KB", the note's Yjs size (the larger of the server's figure and the local
     estimate); amber near the cap, red as "Full · 2 MB";
-  - "Connecting…", "Offline · 3 edits waiting", "Syncing · 3 edits waiting" (connected,
-    and the server hasn't confirmed them yet), and "Back online · merged" for four seconds
-    once an offline spell's edits are confirmed;
+  - "Saving…" with a grey dot the moment an edit is unacknowledged (shown for at least
+    600 ms, so typing doesn't flicker it), then "Saved · 238 KB" with the green dot once
+    the server has acknowledged every edit this page made (D37);
+  - "Connecting…", "Offline · 3 edits waiting", "Saving 3 edits…" (reconnected, and the
+    server hasn't confirmed the offline spell's edits yet), and "Back online · merged" for
+    four seconds once they are confirmed;
   - "Read only" for a newer layout.
 
   The pill is a button: a click toggles Work offline, and a dark Reconnect button sits

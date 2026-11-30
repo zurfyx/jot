@@ -11,7 +11,7 @@ Yjs 13.
 
 A note's offline edits (from losing the network, or from Work offline) live in the page's
 `Y.Doc` and sync when the socket reconnects. The pill says "Offline · N edits waiting".
-Closing the tab while offline loses the unsynced edits. Every note is shared from its first
+Closing the tab while offline loses the unsynced edits; the page asks first (D37). Every note is shared from its first
 moment (D23), so this holds for all of them.
 
 ## Revisit when

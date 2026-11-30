@@ -57,19 +57,43 @@ test('Offline, with edits waiting', async ({ context }) => {
   await shootElement(chrome(page), 'pill-offline');
 });
 
-test('Syncing', async ({ context }) => {
+test('Saving', async ({ context }) => {
+  const page = await pageFor(context, GERARD);
+  const link = await holdOutgoingContent(page);
+  await openNote(page, freshNoteId());
+  // Connected, but the server never acknowledges the edit.
+  link.hold = true;
+  await editor(page).click();
+  await page.keyboard.insertText('Not acknowledged yet');
+  await expect(pill(page)).toHaveText('Saving…');
+  await rest(page);
+  await shootElement(chrome(page), 'pill-saving');
+});
+
+test('Saved', async ({ context }) => {
+  const page = await pageFor(context, GERARD);
+  await openNote(page, freshNoteId());
+  await editor(page).click();
+  await page.keyboard.insertText('Acknowledged');
+  await expect(pill(page)).toHaveText(/^Saved · /);
+  await rest(page);
+  await shootElement(chrome(page), 'pill-saved');
+});
+
+test('Saving, after an offline spell', async ({ context }) => {
   const page = await pageFor(context, GERARD);
   const link = await holdOutgoingContent(page);
   await openNote(page, freshNoteId());
   await pill(page).click();
   await editor(page).click();
-  await page.keyboard.type('Held back');
+  // One insertion, one edit: the count in the pill is the same every run.
+  await page.keyboard.insertText('Held back');
   // Reconnecting: the relay syncs the page, but the page's edits don't reach it yet.
   link.hold = true;
   await chrome(page).getByRole('button', { name: 'Reconnect' }).click();
-  await expect(pill(page)).toHaveText(/^Syncing · \d+ edits? waiting$/);
+  await expect(pill(page)).toHaveText('Saving 1 edit…');
   await rest(page);
-  await shootElement(chrome(page), 'pill-syncing');
+  await shootElement(chrome(page), 'pill-saving-edits');
 });
 
 test('Back online', async ({ context }) => {
