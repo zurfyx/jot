@@ -63,9 +63,9 @@ version of the engine.
 - **See the note's state.** The status pill says "Synced · 238 KB" (the note's Yjs size),
   "Saving…" the moment you type, "Saved · 238 KB" once the server has acknowledged every
   edit you made, "Connecting…", "Offline · 3 edits waiting" (as soon as the browser reports
-  the network gone), "Saving 3 edits…" while reconnecting, or "Back online · merged". It never
-  says Saved or Synced while an edit of yours is still on its way. ⋯ → Note info shows the
-  size against the 2 MB cap, who is here, and until when the note is kept.
+  the network gone), "Saving 3 edits…" while reconnecting, or "Back online · merged". It
+  never says Saved or Synced while an edit of yours is still on its way. ⋯ → Note info shows
+  the size against the 2 MB cap, who is here, and until when the note is kept.
 - **Work offline on purpose.** ⋯ → Work offline, or a click on the pill, disconnects the
   note and keeps it editable, so a merge can be tried: edit in two windows, then
   Reconnect; blame then shows for four seconds, so the merge is visible. Losing the network

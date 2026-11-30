@@ -50,6 +50,8 @@ async function filteredLink(page: Page) {
   const control = {
     dropEchoes: false,
     holdStep2: false,
+    /** When the relay's last sync step 1 was handed to the page (`Date.now()`). */
+    step1At: 0,
     close() {
       for (const close of sockets) {
         close();
@@ -69,6 +71,9 @@ async function filteredLink(page: Page) {
       }
       if (bytes[0] === 0 && bytes[1] === 1 && control.holdStep2) {
         return;
+      }
+      if (bytes[0] === 0 && bytes[1] === 0) {
+        control.step1At = Date.now();
       }
       ws.send(message);
     });
@@ -170,11 +175,23 @@ test('the server’s sync step 1 alone acknowledges an edit whose echo was lost'
 
   // Reconnecting: the server's sync step 1 shows it has the edit, but its
   // step 2 never arrives, so the page isn't synced.
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-testid="status-pill"]')!;
+    new MutationObserver(() => {
+      if (target.textContent === 'Connecting…') {
+        (window as unknown as { jotConnectingAt: number }).jotConnectingAt ??= Date.now();
+      }
+    }).observe(target, { subtree: true, childList: true, characterData: true });
+  });
   link.holdStep2 = true;
   link.close();
-  // Promptly: the provider's own status check runs only every 4 s.
-  await expect(pill(page)).toHaveText('Connecting…', { timeout: 2000 });
+  await expect(pill(page)).toHaveText('Connecting…');
   expect(await asksBeforeLeaving(page)).toBe(false);
+  // At once on step 1, not at the provider's own status check (every 4 s).
+  const connectingAt = await page.evaluate(
+    () => (window as unknown as { jotConnectingAt: number }).jotConnectingAt,
+  );
+  expect(connectingAt - link.step1At).toBeLessThan(500);
   await page.waitForTimeout(1000);
   await expect(pill(page)).toHaveText('Connecting…');
 

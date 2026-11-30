@@ -26,7 +26,8 @@ the relay's echo (or its sync step 1, `confirm.ts`) covers it.
   still noticed only by the timeout, but the pill says "Saving…" meanwhile, never
   "Synced".
 - **The pill's save state comes from `unconfirmedUpdates`**, never a timer:
-  - "Saving…" the moment it holds an edit of this page's;
+  - "Saving…" the moment it holds anything after the first confirmation (the binding's
+    seed, before it, reads as "Connecting…");
   - "Saved · <size>" once it is empty and this page has made an edit; "Synced · <size>"
     when the page has made none (it only reads the note);
   - "Offline · N edits waiting" without a connection, and "Saving N edits…" while a
@@ -48,6 +49,9 @@ the relay's echo (or its sync step 1, `confirm.ts`) covers it.
   too while edits are unacknowledged, so they can be copied first.
 - The in-tab peers' writes (D20) are the page's edits, so the example note says "Saved"
   once its demo collaborators have written.
+- A note whose migration failed (D34) applies nothing and keeps what arrives in a record,
+  with no echo, so its pill stays on "Saving…" and leaving asks, although the server holds
+  a copy under Offline edits.
 
 ## Revisit when
 

@@ -2,8 +2,10 @@ import type { ReadonlySignal } from '@lexical/extension';
 
 /** The parts of the provider the page's network listeners drive. */
 export interface NetworkProvider {
+  ws: unknown;
   wsconnected: boolean;
   wsconnecting: boolean;
+  wsUnsuccessfulReconnects: number;
   shouldConnect: boolean;
   connect(): void;
   disconnect(): void;
@@ -16,7 +18,9 @@ type Target = Pick<Window, 'addEventListener' | 'removeEventListener'>;
  * false while the page keeps the provider off on purpose: Work offline, or the
  * generation fence (D34).
  *
- * - `online`: reconnect at once.
+ * - `online`: reconnect at once: a socket now if none is open, else the
+ *   attempt in flight is closed and its retry comes in 100 to 200 ms. Either
+ *   way one retry loop, with the backoff reset.
  * - `offline`: believe the browser and close the socket now. A dead socket is
  *   otherwise noticed only by the provider's message timeout, about 45 s
  *   later, while the pill says all is well and closing the tab loses what was
@@ -32,9 +36,15 @@ export function listenToNetwork(
   mayConnect: () => boolean,
 ): () => void {
   const onOnline = () => {
-    if (!provider.wsconnected && mayConnect()) {
-      provider.disconnect();
+    if (provider.wsconnected || !mayConnect()) {
+      return;
+    }
+    provider.wsUnsuccessfulReconnects = 0;
+    if (provider.ws === null) {
       provider.connect();
+    } else {
+      provider.disconnect();
+      provider.shouldConnect = true;
     }
   };
   const onOffline = () => {

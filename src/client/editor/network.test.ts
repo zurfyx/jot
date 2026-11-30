@@ -6,17 +6,24 @@ import { guardLeave, listenToNetwork } from './network';
 interface SocketState {
   wsconnected?: boolean;
   wsconnecting?: boolean;
+  /** A socket object exists (open, or an attempt in flight). */
+  socket?: boolean;
 }
 
 /** The provider's socket flags, and what disconnect() and connect() do to them. */
 function fakeProvider(state: SocketState = {}) {
+  const wsconnected = state.wsconnected ?? true;
+  const wsconnecting = state.wsconnecting ?? false;
   const provider = {
-    wsconnected: state.wsconnected ?? true,
-    wsconnecting: state.wsconnecting ?? false,
+    ws: (state.socket ?? (wsconnected || wsconnecting)) ? ({} as unknown) : null,
+    wsconnected,
+    wsconnecting,
+    wsUnsuccessfulReconnects: 4,
     shouldConnect: true,
     connect: vi.fn(() => {
       provider.shouldConnect = true;
       provider.wsconnecting = true;
+      provider.ws = {};
     }),
     disconnect: vi.fn(() => {
       // The real one closes the socket, which schedules a retry that opens a
@@ -24,6 +31,7 @@ function fakeProvider(state: SocketState = {}) {
       provider.shouldConnect = false;
       provider.wsconnected = false;
       provider.wsconnecting = false;
+      provider.ws = null;
     }),
   };
   return provider;
@@ -70,19 +78,33 @@ describe('listenToNetwork', () => {
   });
 
   it('does nothing on offline without a socket', () => {
-    const { target, provider } = setup({ wsconnected: false, wsconnecting: false });
+    const { target, provider } = setup({ wsconnected: false, socket: false });
     target.dispatchEvent(new Event('offline'));
     expect(provider.disconnect).not.toHaveBeenCalled();
   });
 
-  it('reconnects when the browser is back online, unless the page keeps it off', () => {
-    const { target, provider, flags } = setup({ wsconnected: false });
+  it('connects at once when the browser is back online between retries', () => {
+    const { target, provider } = setup({ wsconnected: false, socket: false });
     target.dispatchEvent(new Event('online'));
     expect(provider.connect).toHaveBeenCalledTimes(1);
-    provider.wsconnected = false;
-    flags.mayConnect = false;
+    expect(provider.disconnect).not.toHaveBeenCalled();
+    expect(provider.wsUnsuccessfulReconnects).toBe(0);
+  });
+
+  it('closes an attempt in flight when back online and lets its retry run, without a second socket', () => {
+    const { target, provider } = setup({ wsconnected: false, wsconnecting: true });
     target.dispatchEvent(new Event('online'));
-    expect(provider.connect).toHaveBeenCalledTimes(1);
+    expect(provider.disconnect).toHaveBeenCalledTimes(1);
+    expect(provider.connect).not.toHaveBeenCalled();
+    expect(provider.shouldConnect).toBe(true);
+    expect(provider.wsUnsuccessfulReconnects).toBe(0);
+  });
+
+  it('does not reconnect on online while the page keeps the provider off', () => {
+    const { target, provider } = setup({ wsconnected: false, socket: false }, false);
+    target.dispatchEvent(new Event('online'));
+    expect(provider.connect).not.toHaveBeenCalled();
+    expect(provider.disconnect).not.toHaveBeenCalled();
   });
 
   it('leaves a connected socket alone when the browser comes online', () => {

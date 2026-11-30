@@ -41,9 +41,14 @@ describe('noteStatus', () => {
     });
   });
 
-  it('reads the binding’s first write into an empty note as connecting, not saving', () => {
-    expect(label({ unsaved: true, saving: true })).toBe('Connecting…');
-    // Acknowledged: no hold for a write that wasn't an edit.
+  it('reads the binding’s first write into an empty note as connecting', () => {
+    // The seed is written at the first sync, so the note is not confirmed yet.
+    expect(label({ unsaved: true, saving: true, confirmed: false })).toBe('Connecting…');
+  });
+
+  it('says Saving… for a write that is not an edit, without holding it', () => {
+    // The people registry's entry, written before jot AI's edit.
+    expect(label({ unsaved: true, saving: true })).toBe('Saving…');
     expect(label({ saving: true })).toBe('Synced · 4.2 KB');
   });
 

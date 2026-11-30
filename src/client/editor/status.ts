@@ -34,8 +34,7 @@ function savingEdits(count: number): string {
 /**
  * What the pill says, and in which tone (the dot repeats it). It never says
  * "Saved" or "Synced" while a local update waits for the server: those come
- * last. "Saving…" is for the page's edits; the binding's first write into an
- * empty note reads as part of connecting.
+ * last.
  */
 export function noteStatus(input: NoteStatusInput): { label: string; tone: Tone } {
   const { status, connection, everSynced, confirmed, cap, workOffline, pending, fence } = input;
@@ -67,12 +66,10 @@ export function noteStatus(input: NoteStatusInput): { label: string; tone: Tone 
   if (!confirmed || status === 'pending') {
     return { label: 'Connecting…', tone: 'muted' };
   }
-  if (input.edited && input.saving) {
+  // Any unacknowledged write (the binding's seed is one before the first
+  // confirmation, above); held a moment only after the page's own edits.
+  if (input.unsaved || (input.edited && input.saving)) {
     return { label: 'Saving…', tone: 'muted' };
-  }
-  if (input.unsaved) {
-    // Not an edit of this page's: the binding's first write in an empty note.
-    return { label: 'Connecting…', tone: 'muted' };
   }
   if (input.merged) {
     return { label: 'Back online · merged', tone: near };

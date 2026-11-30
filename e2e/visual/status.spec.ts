@@ -8,6 +8,7 @@ import {
   editor,
   expect,
   freshNoteId,
+  holdTimers,
   openNote,
   pageFor,
   rest,
@@ -106,13 +107,18 @@ test('Back online', async ({ context }) => {
   await page.keyboard.type('Written while the link was down');
   await expect(pill(page)).toHaveText(/^Offline · /);
   await rest(page);
-  // Fonts and layout first: "Back online · merged" lasts four seconds, too
-  // short for shootElement's wait for a steady pill.
+  // Fonts and layout first, and the page's timers held once the label shows:
+  // "Back online · merged" lasts four seconds, too short for shootElement's
+  // wait for a steady pill.
   await settle(page);
   link.restore();
   await expect(pill(page)).toHaveText('Back online · merged', { timeout: 15_000 });
+  await holdTimers(page);
   await expect(chrome(page)).toHaveScreenshot('pill-back-online.png');
   await expect(pill(page)).toHaveText('Back online · merged');
+  // The held timer is the label's own: once it runs, the pill says Saved.
+  await page.clock.runFor(5000);
+  await expect(pill(page)).toHaveText(/^Saved · /);
 });
 
 test('near the cap: amber, with its notice', async ({ context, baseURL }) => {
