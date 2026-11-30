@@ -1,16 +1,17 @@
 import { type ReadonlySignal, signal } from '@lexical/extension';
 
 /**
- * How long "Saving…" stays up at least, so typing doesn't flicker the pill
- * between "Saving…" and "Saved" on every keystroke. Only "Saved" waits: the
- * pill shows "Saving…" the moment an update is unacknowledged.
+ * How long every update must have been acknowledged before the pill says
+ * "Saved", so typing doesn't flicker it between "Saving…" and "Saved" on every
+ * keystroke. Only "Saved" waits: the pill says "Saving…" the moment an update
+ * is unacknowledged.
  */
-export const SAVING_MIN_MS = 600;
+export const SAVED_AFTER_MS = 600;
 
 export interface SaveIndicator {
   /** The server has not acknowledged every local update (the truth). */
   unsaved: ReadonlySignal<boolean>;
-  /** What the pill shows: `unsaved`, held on for at least `SAVING_MIN_MS`. */
+  /** What the pill shows: on with `unsaved`, off once it has been off for `SAVED_AFTER_MS`. */
   saving: ReadonlySignal<boolean>;
   /** Report whether any local update is unacknowledged now. */
   update(unsaved: boolean): void;
@@ -19,13 +20,12 @@ export interface SaveIndicator {
 
 /**
  * The save state the pill shows. `saving` turns on as soon as `unsaved` does,
- * and off only once `unsaved` is off and "Saving…" has shown for its minimum,
- * so the pill never says "Saved" while an update waits for the server.
+ * and off only once `unsaved` has stayed off for `quietMs`, so the pill never
+ * says "Saved" while an update waits for the server.
  */
-export function createSaveIndicator(minMs: number = SAVING_MIN_MS): SaveIndicator {
+export function createSaveIndicator(quietMs: number = SAVED_AFTER_MS): SaveIndicator {
   const unsaved = signal(false);
   const saving = signal(false);
-  let since = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const clear = () => {
@@ -44,18 +44,10 @@ export function createSaveIndicator(minMs: number = SAVING_MIN_MS): SaveIndicato
       }
       if (now) {
         clear();
-        if (!saving.peek()) {
-          since = Date.now();
-          saving.value = true;
-        }
+        saving.value = true;
         return;
       }
       if (!saving.peek() || timer !== null) {
-        return;
-      }
-      const left = minMs - (Date.now() - since);
-      if (left <= 0) {
-        saving.value = false;
         return;
       }
       timer = setTimeout(() => {
@@ -63,7 +55,7 @@ export function createSaveIndicator(minMs: number = SAVING_MIN_MS): SaveIndicato
         if (!unsaved.peek()) {
           saving.value = false;
         }
-      }, left);
+      }, quietMs);
     },
     dispose: clear,
   };

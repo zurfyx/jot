@@ -1,39 +1,38 @@
+import type { ReadonlySignal } from '@lexical/extension';
+
 /** The parts of the provider the page's network listeners drive. */
 export interface NetworkProvider {
   wsconnected: boolean;
   wsconnecting: boolean;
+  shouldConnect: boolean;
   connect(): void;
   disconnect(): void;
 }
 
-export interface NetworkOptions {
-  provider: NetworkProvider;
-  /** Work offline is on: the person disconnected on purpose. */
-  workOffline: () => boolean;
-  /** Some local edit has not been acknowledged by the server. */
-  hasUnsaved: () => boolean;
-}
+type Target = Pick<Window, 'addEventListener' | 'removeEventListener'>;
 
 /**
- * The page's network listeners, on `target` (the window):
+ * The browser's network events, on `target` (the window). `mayConnect` is
+ * false while the page keeps the provider off on purpose: Work offline, or the
+ * generation fence (D34).
  *
- * - `online`: reconnect at once, unless the person chose Work offline.
+ * - `online`: reconnect at once.
  * - `offline`: believe the browser and close the socket now. A dead socket is
  *   otherwise noticed only by the provider's message timeout, about 45 s
  *   later, while the pill says all is well and closing the tab loses what was
- *   typed (J-001). The provider then retries with backoff; edits wait as for
- *   any lost connection. A wrong `offline` costs one reconnect.
- * - `beforeunload`: edits the server has not acknowledged are lost with the
- *   page (D13), so ask before leaving while there are any.
+ *   typed (J-001). The close schedules the provider's retry with backoff, and
+ *   that one loop keeps trying; edits wait as for any lost connection. A
+ *   wrong `offline` costs one reconnect.
  *
  * Returns a function that removes them.
  */
 export function listenToNetwork(
-  target: Pick<Window, 'addEventListener' | 'removeEventListener'>,
-  { provider, workOffline, hasUnsaved }: NetworkOptions,
+  target: Target,
+  provider: NetworkProvider,
+  mayConnect: () => boolean,
 ): () => void {
   const onOnline = () => {
-    if (!provider.wsconnected && !workOffline()) {
+    if (!provider.wsconnected && mayConnect()) {
       provider.disconnect();
       provider.connect();
     }
@@ -41,24 +40,47 @@ export function listenToNetwork(
   const onOffline = () => {
     if (provider.wsconnected || provider.wsconnecting) {
       provider.disconnect();
-      if (!workOffline()) {
-        provider.connect();
-      }
+      // Not connect(): it would open a socket now, beside the retry the close
+      // already scheduled, and the two would keep retrying side by side.
+      provider.shouldConnect = mayConnect();
     }
   };
+  target.addEventListener('online', onOnline);
+  target.addEventListener('offline', onOffline);
+  return () => {
+    target.removeEventListener('online', onOnline);
+    target.removeEventListener('offline', onOffline);
+  };
+}
+
+/**
+ * Asks before the page goes away while `unsaved` (an edit the server has not
+ * acknowledged, lost with the page: D13). The `beforeunload` listener is there
+ * only while it is true, so the page stays eligible for the back/forward cache
+ * otherwise. Browsers decide whether to ask: not before the person has
+ * interacted with the page, and never in iOS Safari.
+ *
+ * Returns a function that removes it.
+ */
+export function guardLeave(target: Target, unsaved: ReadonlySignal<boolean>): () => void {
   const onBeforeUnload = (event: BeforeUnloadEvent) => {
-    if (hasUnsaved()) {
+    if (unsaved.peek()) {
       event.preventDefault();
       // Older Safari and Firefox ask only when returnValue is set.
       event.returnValue = true;
     }
   };
-  target.addEventListener('online', onOnline);
-  target.addEventListener('offline', onOffline);
-  target.addEventListener('beforeunload', onBeforeUnload);
+  let listening = false;
+  const stop = unsaved.subscribe((now) => {
+    if (now && !listening) {
+      target.addEventListener('beforeunload', onBeforeUnload);
+    } else if (!now && listening) {
+      target.removeEventListener('beforeunload', onBeforeUnload);
+    }
+    listening = now;
+  });
   return () => {
-    target.removeEventListener('online', onOnline);
-    target.removeEventListener('offline', onOffline);
+    stop();
     target.removeEventListener('beforeunload', onBeforeUnload);
   };
 }

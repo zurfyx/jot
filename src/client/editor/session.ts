@@ -36,7 +36,7 @@ import { REGISTRY_ORIGIN } from './blame/registry';
 import { jotEditorExtension } from './extensions';
 import { localUser } from './presence';
 import { handOff, type HandoffResult } from './handoff';
-import { listenToNetwork } from './network';
+import { guardLeave, listenToNetwork } from './network';
 import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
 
@@ -201,6 +201,9 @@ export function createNoteSession(id: string): NoteSession {
   // Local edits made while connected that the relay has not echoed yet. A link
   // that dies silently is only noticed later, so these wait too once it drops.
   let inFlight = 0;
+  // Edits waiting that were made after this connection's sync: the sync's
+  // confirmation doesn't cover them, so they stay in flight.
+  let sinceSync = 0;
   const onDocUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin !== provider) {
       if (!localWrites) {
@@ -229,14 +232,27 @@ export function createNoteSession(id: string): NoteSession {
         inFlight++;
       } else {
         pendingEdits.value++;
+        if (synced.peek()) {
+          sinceSync++;
+        }
       }
     }
     // The provider's own update listener ran first (it was added first), so
     // a local update is already unconfirmed here.
     refreshUnsaved();
   };
+  // The acknowledgement ledger is the truth: once the server has every local
+  // update, nothing is waiting, whatever the counters say.
   const refreshUnsaved = () => {
-    save.update(provider.unconfirmedUpdates.length > 0);
+    const unsaved = provider.unconfirmedUpdates.length > 0;
+    if (!unsaved) {
+      inFlight = 0;
+      sinceSync = 0;
+      if (pendingEdits.peek() !== 0) {
+        pendingEdits.value = 0;
+      }
+    }
+    save.update(unsaved);
   };
   // The provider joins `${serverUrl}/${room}`, which is noteSocketPath(id).
   const provider = new WebsocketProvider(`${socketBase()}${NOTE_SOCKET_BASE}`, `${id}/ws`, doc, {
@@ -325,6 +341,8 @@ export function createNoteSession(id: string): NoteSession {
     }
     outstanding = null;
     confirmed.value = true;
+    inFlight = unconfirmed.length > 0 ? sinceSync : 0;
+    sinceSync = 0;
     pendingEdits.value = 0;
     measure();
     if (offlineSpell !== null) {
@@ -371,10 +389,16 @@ export function createNoteSession(id: string): NoteSession {
   const onSync = (isSynced: boolean) => {
     synced.value = isSynced;
     if (!isSynced) {
-      if (confirmed.peek() && provider.unconfirmedUpdates.length > 0) {
+      const unconfirmed = provider.unconfirmedUpdates.length;
+      if (confirmed.peek() && unconfirmed > 0) {
         pendingEdits.value += inFlight;
       }
+      // Something unacknowledged is at least one edit waiting.
+      if (unconfirmed > 0 && pendingEdits.peek() === 0) {
+        pendingEdits.value = 1;
+      }
       inFlight = 0;
+      sinceSync = 0;
       confirmed.value = false;
       outstanding = null;
       if (everSynced.peek() && offlineSpell === null) {
@@ -394,6 +418,7 @@ export function createNoteSession(id: string): NoteSession {
     // note this release may seed (D34).
     collab.binding.initialize();
     everSynced.value = true;
+    sinceSync = 0;
     outstanding = [...provider.unconfirmedUpdates];
     settle();
   };
@@ -414,13 +439,15 @@ export function createNoteSession(id: string): NoteSession {
   provider.on('sync-status', onSyncStatus);
   doc.on('update', onDocUpdate);
 
-  // The browser's `online` and `offline` events, and the leave prompt while
-  // an edit is unacknowledged (J-001).
-  const stopNetwork = listenToNetwork(window, {
+  // The browser's `online` and `offline` events (J-001), unless the page
+  // keeps the provider off: Work offline, or the fence (D34).
+  const stopNetwork = listenToNetwork(
+    window,
     provider,
-    workOffline: () => workOffline.peek(),
-    hasUnsaved: () => provider.unconfirmedUpdates.length > 0 || pendingEdits.peek() > 0,
-  });
+    () => !workOffline.peek() && fence.peek() === 'ok',
+  );
+  // A leave prompt while an edit is unacknowledged.
+  const stopGuard = guardLeave(window, save.unsaved);
 
   // Connect in a task, so React Strict Mode's mount, unmount, mount opens one
   // socket instead of closing a connecting one.
@@ -500,6 +527,7 @@ export function createNoteSession(id: string): NoteSession {
       stopCap();
       stopEditable();
       stopNetwork();
+      stopGuard();
       save.dispose();
       doc.off('update', onDocUpdate);
       provider.off('connection-close', refreshHandshake);

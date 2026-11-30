@@ -30,6 +30,52 @@ async function recordPill(page: Page): Promise<() => Promise<string[]>> {
     page.evaluate(() => (window as unknown as { jotPillHistory: string[] }).jotPillHistory);
 }
 
+/** Whether the page asks before leaving now: a `beforeunload` event, as the browser sends it. */
+function asksBeforeLeaving(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+}
+
+/**
+ * A link whose server-to-page messages can be filtered: `dropEchoes` drops the
+ * relay's updates (its echo of the page's own edits too), `holdStep2` drops its
+ * sync step 2 (so the page never finishes syncing), and `close()` closes the
+ * page's socket, which reconnects through the same filter.
+ */
+async function filteredLink(page: Page) {
+  const sockets = new Set<() => void>();
+  const control = {
+    dropEchoes: false,
+    holdStep2: false,
+    close() {
+      for (const close of sockets) {
+        close();
+      }
+      sockets.clear();
+    },
+  };
+  await page.routeWebSocket(/\/api\/n\//, (ws) => {
+    const server = ws.connectToServer();
+    sockets.add(() => void ws.close({ code: 1001, reason: 'closed by the test' }));
+    ws.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      const bytes = typeof message === 'string' ? Buffer.from(message) : message;
+      // y-websocket sync (0): step 2 (1), update (2).
+      if (bytes[0] === 0 && bytes[1] === 2 && control.dropEchoes) {
+        return;
+      }
+      if (bytes[0] === 0 && bytes[1] === 1 && control.holdStep2) {
+        return;
+      }
+      ws.send(message);
+    });
+  });
+  return control;
+}
+
 async function appendLine(page: Page, text: string) {
   await editor(page).click();
   await page.keyboard.press('ControlOrMeta+ArrowDown');
@@ -54,12 +100,31 @@ test('a fast round trip shows Saving…, then Saved', async ({ page }) => {
   expect(firstSaved).toBeGreaterThan(firstSaving);
   expect(seen.slice(1).some((text) => text.startsWith('Synced'))).toBe(false);
   // Nothing is waiting, so leaving asks nothing.
+  expect(await asksBeforeLeaving(page)).toBe(false);
+  const dialogs: string[] = [];
   page.on('dialog', (dialog) => {
-    throw new Error(`unexpected ${dialog.type()} dialog`);
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
   });
   await page.reload();
   await expect(pill(page)).toHaveText(/^Synced · /, { timeout: 15_000 });
   await expect(editor(page)).toContainText('Hello');
+  expect(dialogs).toEqual([]);
+});
+
+test('a collaborator’s edits leave the pill on Synced', async ({ context }) => {
+  const id = freshNoteId();
+  const a = await context.newPage();
+  const b = await context.newPage();
+  await openNote(a, id);
+  await openNote(b, id);
+  await editor(b).click();
+  await b.keyboard.type('From B');
+  await expect(editor(a)).toContainText('From B');
+  await expect(b.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  // A made no edit: nothing of A's is waiting, and A says Synced.
+  await expect(pill(a)).toHaveText(/^Synced · /);
+  expect(await asksBeforeLeaving(a)).toBe(false);
 });
 
 test('without the server’s acknowledgement it stays Saving… and asks before leaving', async ({
@@ -85,6 +150,39 @@ test('without the server’s acknowledgement it stays Saving… and asks before 
   // The server gets the edits and acknowledges them.
   link.release();
   await expect(pill(page)).toHaveText(/^Saved · /);
+  expect(await asksBeforeLeaving(page)).toBe(false);
+});
+
+test('the server’s sync step 1 alone acknowledges an edit whose echo was lost', async ({
+  page,
+}) => {
+  const link = await filteredLink(page);
+  await openNote(page, freshNoteId());
+  await editor(page).click();
+  await page.keyboard.type('Before');
+  await expect(pill(page)).toHaveText(/^Saved · /);
+
+  // The edit reaches the server, but its echo never comes back.
+  link.dropEchoes = true;
+  await appendLine(page, 'Echo lost');
+  await expect(pill(page)).toHaveText('Saving…');
+  expect(await asksBeforeLeaving(page)).toBe(true);
+
+  // Reconnecting: the server's sync step 1 shows it has the edit, but its
+  // step 2 never arrives, so the page isn't synced.
+  link.holdStep2 = true;
+  link.close();
+  // Promptly: the provider's own status check runs only every 4 s.
+  await expect(pill(page)).toHaveText('Connecting…', { timeout: 2000 });
+  expect(await asksBeforeLeaving(page)).toBe(false);
+  await page.waitForTimeout(1000);
+  await expect(pill(page)).toHaveText('Connecting…');
+
+  link.dropEchoes = false;
+  link.holdStep2 = false;
+  link.close();
+  await expect(pill(page)).toHaveText(/^(Back online · merged|Saved · )/, { timeout: 15_000 });
+  await expect(pill(page)).toHaveText(/^Saved · /, { timeout: 8000 });
 });
 
 // jot explorer J-001: the browser's `offline` event used to go unheard, so the

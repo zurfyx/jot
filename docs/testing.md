@@ -35,14 +35,17 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   (`recovery/render.test.ts`), one recording a higher schema version too, and bytes that
   are no state say so;
 - confirmation: the server's state vector confirms inserts it covers, never deletes;
-- the save state (D37): "Saving…" shows the moment an update is unacknowledged and stays at
-  least 600 ms after a fast acknowledgement, a slow one shows "Saved" at once, a pending
-  hold never ends a newer "Saving…"; the pill's words for every state (`status.test.ts`),
-  and across every combination of connection, sync, Work offline, edits waiting, merged
-  and binding status it never says Saved or Synced while saving; the network listeners
-  (`network.test.ts`): `offline` closes a connected or connecting socket and retries
-  (unless Work offline), `online` reconnects (unless Work offline), `beforeunload` asks
-  only while an edit is unacknowledged, and stopping removes all three;
+- the save state (D37): "Saving…" shows the moment an update is unacknowledged and ends
+  600 ms after everything is acknowledged, however long that took; a run of keystrokes
+  keeps it on without a flicker, and a pending end never ends a newer "Saving…"; the
+  pill's words for every state (`status.test.ts`), the binding's seed reading as
+  "Connecting…", and across every combination of connection, sync, Work offline, edits
+  waiting, merged, edited and binding status it never says Saved or Synced while anything
+  is unacknowledged, or while "Saving…" is held after an edit; the network listeners
+  (`network.test.ts`): `offline` closes a connected or connecting socket and leaves one
+  retry loop (none while the page keeps the provider off), `online` reconnects (not while
+  it keeps it off), both go when stopped; the leave guard asks only while an edit is
+  unacknowledged and listens for `beforeunload` only then;
 - blame: two peers' documents turn into lines of runs (a heading, bold text, a line break,
   a list, typing inside someone else's line), matching Lexical's lines; shares in
   characters; unregistered clients stay unattributed; two people with one colour are
@@ -363,10 +366,13 @@ Durable Objects, over real WebSockets.
 - with the page's content held back (`page.routeWebSocket`), reconnecting stays "Saving N
   edits…" until the server has the edits, then shows "Back online · merged";
 - the save state (`save-state.spec.ts`, D37): typing goes "Synced" → "Saving…" → "Saved"
-  (recorded from the pill), and a reload then asks nothing; with the page's content held
-  back while connected, the pill stays "Saving…" and a reload asks first, then "Saved"
-  once it is released; cutting the network (`context.setOffline`, J-001) shows "Offline · N
-  edits waiting" within 2 s, closing the tab asks first, staying keeps the edits, and back
+  (recorded from the pill), and a reload then asks nothing; a collaborator's edits leave
+  the pill on "Synced" with no leave prompt; with the page's content held back while
+  connected, the pill stays "Saving…" and a reload asks first, then "Saved" once it is
+  released; an edit whose echo is lost is acknowledged by the next connection's sync step
+  1 alone, with its step 2 held back: the pill says "Connecting…" within 2 s and leaving
+  asks nothing; cutting the network (`context.setOffline`, J-001) shows "Offline · N edits
+  waiting" within 2 s, closing the tab asks first, staying keeps the edits, and back
   online they merge and another browser has them; with Work offline edits waiting, a
   reload asks first, and leaving anyway loses them (D13);
 - new notes (D23): "Start a new note" opens a synced `/n/<id>` that a second browser joins
@@ -603,8 +609,9 @@ and dark, at 1440x900 and 390x844.
   Share after a copy (the page's timers held, so "Link copied" is still up at the capture),
   and focus rings from the keyboard;
 - the status pill in each state, with the top bar: Synced, Connecting, Saving, Saved,
-  Offline with edits waiting, Saving after an offline spell, Back online, near the cap (amber, with its notice) and Full (red, with
-  the full-note banner);
+  Offline with edits waiting, Saving after an offline spell, Back online (taken as soon as
+  it shows: it lasts four seconds), near the cap (amber, with its notice) and Full (red,
+  with the full-note banner);
 - two people: each one's view of the other's caret and selection; blame on, its legend, a
   focused author and the hover card; the example with its banner and both demo carets;
 - Ask AI: the panel, the download question on a phone, the download's progress, the

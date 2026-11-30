@@ -253,11 +253,13 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
   session is `confirmed` once synced and every update that was unconfirmed at the sync has
   been confirmed.
 - **The network** (`network.ts`): the browser's `online` event reconnects at once, and its
-  `offline` event closes the socket at once and lets the provider retry with backoff, so
-  the pill says Offline the moment the network is gone rather than when the provider's
-  message timeout notices the dead socket. A wrong `offline` costs one reconnect.
-- **Work offline** calls `provider.disconnect()` and keeps the editor editable; neither
-  network event reconnects while it is on. Local transactions count as edits waiting from
+  `offline` event closes the socket at once, so the pill says Offline the moment the
+  browser reports the network gone rather than when the provider's message timeout
+  notices the dead socket. The close schedules the provider's retry with backoff, and
+  that one loop keeps trying (no `connect()` beside it). A wrong `offline` costs one
+  reconnect. Neither event reconnects while Work offline is on or the fence (D34) holds
+  the provider off.
+- **Work offline** calls `provider.disconnect()` and keeps the editor editable. Local transactions count as edits waiting from
   the first sync on, whenever the note is not confirmed. Those made while confirmed that
   the relay has not echoed yet count too once the connection drops: a link that dies
   silently, with no `offline` event, is only noticed by the provider's message timeout,
@@ -266,11 +268,16 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
   whether the spell was Work offline.
 - **Save state** (D37): `unsaved` is true while `unconfirmedUpdates` holds anything, read
   after every local update and every sync message, so it follows the relay's echo (and
-  sync step 1), never a timer. `saving` (`saveState.ts`) turns on with it at once and off
-  once it is off and has been on for 600 ms, so the pill's "Saving…" doesn't flicker while
-  someone types; only "Saved" waits. `edited` turns on with the page's first edit, which
-  makes the pill's steady word "Saved" rather than "Synced". A `beforeunload` listener
-  asks before leaving while `unconfirmedUpdates` or the edits waiting are not empty.
+  sync step 1), never a timer. It is the truth the counters answer to: when it turns
+  false, the edits waiting and those in flight are zero, and a connection that drops with
+  it true has at least one edit waiting. `saving` (`saveState.ts`) turns on with it at once
+  and off once it has stayed off for 600 ms, so the pill's "Saving…" doesn't flicker while
+  someone types; only "Saved" waits. `edited` turns on with the page's first edit (a
+  peer's in this tab counts, the people registry's doesn't), which makes the pill's
+  steady word "Saved" rather than "Synced", and makes it say "Saving…" at all: before
+  then an unacknowledged write is the binding's seed, part of "Connecting…". A
+  `beforeunload` listener, attached only while `unsaved` (so the page stays eligible for
+  the back/forward cache otherwise), asks before leaving.
 - **Size and cap:** the size is the larger of the server's note-status figure and a local
   estimate (measured a second after changes, and on each sync): the page's state
   re-encoded from a relay document (`createYDoc`, `size.ts`), the way the room compacts it. The page's

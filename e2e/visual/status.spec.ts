@@ -12,6 +12,7 @@ import {
   pageFor,
   rest,
   setNoteContent,
+  settle,
   shoot,
   shootElement,
   test,
@@ -104,10 +105,14 @@ test('Back online', async ({ context }) => {
   await editor(page).click();
   await page.keyboard.type('Written while the link was down');
   await expect(pill(page)).toHaveText(/^Offline · /);
+  await rest(page);
+  // Fonts and layout first: "Back online · merged" lasts four seconds, too
+  // short for shootElement's wait for a steady pill.
+  await settle(page);
   link.restore();
   await expect(pill(page)).toHaveText('Back online · merged', { timeout: 15_000 });
-  await rest(page);
-  await shootElement(chrome(page), 'pill-back-online');
+  await expect(chrome(page)).toHaveScreenshot('pill-back-online.png');
+  await expect(pill(page)).toHaveText('Back online · merged');
 });
 
 test('near the cap: amber, with its notice', async ({ context, baseURL }) => {

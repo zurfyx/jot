@@ -86,6 +86,7 @@ export function useNoteStatus(session: NoteSession): { label: string; tone: Tone
     pending: useSignal(session.pendingEdits),
     merged: useSignal(session.merged),
     fence: useSignal(session.fence),
+    unsaved: useSignal(session.unsaved),
     saving: useSignal(session.saving),
     edited: useSignal(session.edited),
   });

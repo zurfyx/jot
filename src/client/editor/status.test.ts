@@ -14,9 +14,13 @@ const SYNCED: NoteStatusInput = {
   pending: 0,
   merged: false,
   fence: 'ok',
+  unsaved: false,
   saving: false,
   edited: false,
 };
+
+/** An edit of this page's, not yet acknowledged. */
+const WAITING = { unsaved: true, saving: true, edited: true } as const;
 
 function label(change: Partial<NoteStatusInput>): string {
   return noteStatus({ ...SYNCED, ...change }).label;
@@ -28,41 +32,42 @@ describe('noteStatus', () => {
   });
 
   it('says Saving… while an edit waits for the server, then Saved', () => {
-    expect(noteStatus({ ...SYNCED, edited: true, saving: true })).toEqual({
-      label: 'Saving…',
-      tone: 'muted',
-    });
+    expect(noteStatus({ ...SYNCED, ...WAITING })).toEqual({ label: 'Saving…', tone: 'muted' });
+    // Acknowledged, and "Saving…" still held for its minimum.
+    expect(label({ edited: true, saving: true })).toBe('Saving…');
     expect(noteStatus({ ...SYNCED, edited: true })).toEqual({
       label: 'Saved · 4.2 KB',
       tone: 'ok',
     });
   });
 
+  it('reads the binding’s first write into an empty note as connecting, not saving', () => {
+    expect(label({ unsaved: true, saving: true })).toBe('Connecting…');
+    // Acknowledged: no hold for a write that wasn't an edit.
+    expect(label({ saving: true })).toBe('Synced · 4.2 KB');
+  });
+
   it('says Offline with the edits waiting when the network is gone', () => {
-    const offline = { connection: 'offline', edited: true, saving: true } as const;
+    const offline = { ...WAITING, connection: 'offline' } as const;
     expect(label({ ...offline, confirmed: false, pending: 3 })).toBe('Offline · 3 edits waiting');
     expect(label({ ...offline, confirmed: false, pending: 1 })).toBe('Offline · 1 edit waiting');
     expect(label({ workOffline: true, connection: 'offline' })).toBe('Offline · no edits waiting');
   });
 
   it('counts the offline spell’s edits while the server confirms them', () => {
-    expect(label({ confirmed: false, pending: 3, saving: true, edited: true })).toBe(
-      'Saving 3 edits…',
-    );
-    expect(label({ confirmed: false, pending: 1, saving: true, edited: true })).toBe(
-      'Saving 1 edit…',
-    );
+    expect(label({ ...WAITING, confirmed: false, pending: 3 })).toBe('Saving 3 edits…');
+    expect(label({ ...WAITING, confirmed: false, pending: 1 })).toBe('Saving 1 edit…');
   });
 
   it('says Back online · merged after an offline spell, unless an edit waits', () => {
     expect(label({ merged: true, edited: true })).toBe('Back online · merged');
-    expect(label({ merged: true, edited: true, saving: true })).toBe('Saving…');
+    expect(label({ ...WAITING, merged: true })).toBe('Saving…');
   });
 
   it('says Connecting… before the first sync', () => {
     expect(label({ status: 'pending', everSynced: false, confirmed: false })).toBe('Connecting…');
     expect(
-      label({ connection: 'connecting', everSynced: false, confirmed: false, saving: true }),
+      label({ ...WAITING, connection: 'connecting', everSynced: false, confirmed: false }),
     ).toBe('Connecting…');
   });
 
@@ -104,7 +109,12 @@ describe('noteStatus', () => {
       }
     }
     for (const state of states) {
-      expect(label({ ...state, saving: true })).not.toMatch(/^(Saved|Synced)\b/);
+      // Unacknowledged (saving is on whenever unsaved is).
+      expect(label({ ...state, unsaved: true, saving: true })).not.toMatch(/^(Saved|Synced)\b/);
+      // Acknowledged, with "Saving…" still held after an edit.
+      if (state.edited === true) {
+        expect(label({ ...state, saving: true })).not.toMatch(/^(Saved|Synced)\b/);
+      }
     }
   });
 });
