@@ -252,13 +252,13 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
   client id never comes back as an echo); the provider removes what the relay echoes. The
   session is `confirmed` once synced and every update that was unconfirmed at the sync has
   been confirmed.
-- **The network** (`network.ts`): the browser's `online` event reconnects at once (one retry
-  loop, the backoff reset), and its `offline` event closes the socket at once, so the pill
-  says Offline the moment the browser reports the network gone rather than when the
-  provider's message timeout notices the dead socket. The close schedules the provider's
-  retry with backoff, and that one loop keeps trying (no `connect()` beside it). A wrong
-  `offline` costs one reconnect. Neither event reconnects while Work offline is on or the
-  fence (D34) holds the provider off.
+- **The network** (`network.ts`): the browser's `online` event reconnects at once (the
+  backoff reset), and its `offline` event closes the socket at once, so the pill says
+  Offline the moment the browser reports the network gone rather than when the provider's
+  message timeout notices the dead socket. The close schedules the provider's retry with
+  backoff, and that one loop keeps trying (no `connect()` beside it). A wrong `offline`
+  costs one reconnect. Neither event reconnects while Work offline is on or the fence (D34)
+  holds the provider off.
 - **Work offline** calls `provider.disconnect()` and keeps the editor editable. Local
   transactions count as edits waiting from the first sync on, whenever the note is not
   confirmed. Those made while confirmed that the relay has not echoed yet count too once the

@@ -18,9 +18,10 @@ type Target = Pick<Window, 'addEventListener' | 'removeEventListener'>;
  * false while the page keeps the provider off on purpose: Work offline, or the
  * generation fence (D34).
  *
- * - `online`: reconnect at once: a socket now if none is open, else the
- *   attempt in flight is closed and its retry comes in 100 to 200 ms. Either
- *   way one retry loop, with the backoff reset.
+ * - `online`: reconnect at once, with the backoff reset: a socket now if none
+ *   is open (should it fail at once, its retry can briefly overlap the
+ *   provider's pending one, until either connects), else the attempt in flight
+ *   is closed and its retry comes in 200 ms.
  * - `offline`: believe the browser and close the socket now. A dead socket is
  *   otherwise noticed only by the provider's message timeout, about 45 s
  *   later, while the pill says all is well and closing the tab loses what was
