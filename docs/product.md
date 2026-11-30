@@ -61,14 +61,17 @@ version of the engine.
   edit arrive and blame credits jot AI with what it changed, asked by the person. One
   request at a time; Esc or Stop cancels it (D21, D26).
 - **See the note's state.** The status pill says "Synced · 238 KB" (the note's Yjs size),
-  "Connecting…", "Offline · 3 edits waiting", "Syncing · 3 edits waiting" or "Back online ·
-  merged". ⋯ → Note info shows the size against the 2 MB cap, who is here, and until when
-  the note is kept.
+  "Saving…" the moment you type, "Saved · 238 KB" once the server has acknowledged every
+  edit you made, "Connecting…", "Offline · 3 edits waiting" (as soon as the browser reports
+  the network gone), "Saving 3 edits…" while reconnecting, or "Back online · merged". It
+  never says Saved or Synced while an edit of yours is still on its way. ⋯ → Note info shows
+  the size against the 2 MB cap, who is here, and until when the note is kept.
 - **Work offline on purpose.** ⋯ → Work offline, or a click on the pill, disconnects the
   note and keeps it editable, so a merge can be tried: edit in two windows, then
   Reconnect; blame then shows for four seconds, so the merge is visible. Losing the network
-  behaves the same way. Edits made offline stay in the page
-  until it reconnects; closing the tab while offline loses them (D13).
+  behaves the same way. Edits made offline stay in the page until it reconnects; closing or
+  reloading the tab while any edit is unacknowledged asks first where the browser allows
+  (not iOS Safari), and leaving anyway loses them (D13, D37).
 - **Read how it works.** `/docs` is a short guide for Lexical developers: a quick start,
   how a note is stored in Yjs (with a live inspector: type, and watch the Yjs tree change),
   presence, offline merging, blame, the AI peer, size limits, the relay and server-side

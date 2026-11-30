@@ -28,7 +28,7 @@ async function savedApart(page: Page, id: string) {
   await openNote(page, id);
   await editor(page).click();
   await page.keyboard.type('A shared plan');
-  await expect(page.getByTestId('status-pill')).toContainText('Synced');
+  await expect(page.getByTestId('status-pill')).toHaveText(/^Saved · /);
   await page.getByTestId('status-pill').click();
   await expect(page.getByTestId('status-pill')).toHaveText(/^Offline/);
   await editor(page).click();
@@ -78,7 +78,7 @@ test('saving offline edits', async ({ context }) => {
   await openNote(page, id);
   await editor(page).click();
   await page.keyboard.type('A shared plan');
-  await expect(page.getByTestId('status-pill')).toContainText('Synced');
+  await expect(page.getByTestId('status-pill')).toHaveText(/^Saved · /);
   await page.getByTestId('status-pill').click();
   await expect(page.getByTestId('status-pill')).toHaveText(/^Offline/);
   await editor(page).click();

@@ -35,6 +35,18 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   (`recovery/render.test.ts`), one recording a higher schema version too, and bytes that
   are no state say so;
 - confirmation: the server's state vector confirms inserts it covers, never deletes;
+- the save state (D37): "Saving…" shows the moment an update is unacknowledged and ends 600
+  ms after everything is acknowledged, however long that took; a run of keystrokes keeps it
+  on without a flicker, and a pending end never ends a newer "Saving…"; the pill's words for
+  every state (`status.test.ts`), the binding's seed reading as "Connecting…", a write that
+  isn't an edit as "Saving…" without the hold, and across every combination of connection,
+  sync, Work offline, edits waiting, merged, edited and binding status it never says Saved
+  or Synced while anything is unacknowledged, or while "Saving…" is held after an edit; the
+  network listeners (`network.test.ts`): `offline` closes a connected or connecting socket
+  and leaves one retry loop (none while the page keeps the provider off); `online` connects
+  at once between retries, or closes the attempt in flight and lets its retry run, with the
+  backoff reset (not while the page keeps the provider off); both go when stopped; the leave
+  guard asks only while an edit is unacknowledged and listens for `beforeunload` only then;
 - blame: two peers' documents turn into lines of runs (a heading, bold text, a line break,
   a list, typing inside someone else's line), matching Lexical's lines; shares in
   characters; unregistered clients stay unattributed; two people with one colour are
@@ -346,13 +358,25 @@ Durable Objects, over real WebSockets.
 - Note info shows a size matching the pill, both people with "(you)" and "editing", and
   the 90-day line;
 - Work offline in two windows (from ⋯ and from the pill): edits wait on both sides, both
-  stay editable, Reconnect merges both and shows "Back online · merged", then "Synced";
+  stay editable, Reconnect merges both and shows "Back online · merged", then "Saved";
   the browser's `online` event doesn't end Work offline;
 - a dropped socket shows "Offline · N edits waiting" and syncs on reconnect;
 - edits typed into a link that died silently (the page still connected, its content
-  swallowed) count as waiting once the drop is noticed, and merge when the link is back;
-- with the page's content held back (`page.routeWebSocket`), reconnecting stays "Syncing ·
-  N edits waiting" until the server has the edits, then shows "Back online · merged";
+  swallowed) keep the pill on "Saving…", count as waiting once the drop is noticed, and
+  merge when the link is back;
+- with the page's content held back (`page.routeWebSocket`), reconnecting stays "Saving N
+  edits…" until the server has the edits, then shows "Back online · merged";
+- the save state (`save-state.spec.ts`, D37): typing goes "Synced" → "Saving…" → "Saved"
+  (recorded from the pill), and a reload then asks nothing; a collaborator's edits leave the
+  pill on "Synced" with no leave prompt; with the page's content held back while connected,
+  the pill stays "Saving…" and a reload asks first, then "Saved" once it is released; an
+  edit whose echo is lost is acknowledged by the next connection's sync step 1 alone, with
+  its step 2 held back: the pill says "Connecting…" within 500 ms of step 1 (not at the
+  provider's own 4 s status check) and leaving asks nothing; cutting the network
+  (`context.setOffline`, J-001) shows "Offline · N edits waiting" within 2 s, closing the
+  tab asks first, staying keeps the edits, and back online they merge and another browser
+  has them; with Work offline edits waiting, a reload asks first, and leaving anyway loses
+  them (D13);
 - new notes (D23): "Start a new note" opens a synced `/n/<id>` that a second browser joins
   and that survives a reload; `/new` replaces itself with a fresh note each time; ⋯ → New
   note and ⌘K → New note open another empty one; a `jot:draft` left by the earlier version
@@ -586,9 +610,10 @@ and dark, at 1440x900 and 390x844.
   inline code); a highlighted code block with its language picker; the dock, Aa, Aa's link field, ⋯, Note info, the AI model setting, ⌘K,
   Share after a copy (the page's timers held, so "Link copied" is still up at the capture),
   and focus rings from the keyboard;
-- the status pill in each state, with the top bar: Synced, Connecting, Offline with edits
-  waiting, Syncing, Back online, near the cap (amber, with its notice) and Full (red, with
-  the full-note banner);
+- the status pill in each state, with the top bar: Synced, Connecting, Saving, Saved,
+  Offline with edits waiting, Saving after an offline spell, Back online (the page's timers
+  held once it shows: it lasts four seconds), near the cap (amber, with its notice) and Full
+  (red, with the full-note banner);
 - two people: each one's view of the other's caret and selection; blame on, its legend, a
   focused author and the hover card; the example with its banner and both demo carets;
 - Ask AI: the panel, the download question on a phone, the download's progress, the

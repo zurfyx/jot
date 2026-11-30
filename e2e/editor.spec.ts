@@ -246,11 +246,11 @@ test('replacing a large passage again and again does not make the note look full
       };
       editor.setEditorState(editor.parseEditorState(JSON.stringify({ root })));
     }, i);
-    await expect(page.getByTestId('status-pill')).toHaveText(/^Synced · /, { timeout: 15_000 });
+    await expect(page.getByTestId('status-pill')).toHaveText(/^Saved · /, { timeout: 15_000 });
   }
   await page.waitForTimeout(3000);
   const pill = await page.getByTestId('status-pill').innerText();
-  expect(pill).toMatch(/^Synced · \d+ KB$/);
+  expect(pill).toMatch(/^Saved · \d+ KB$/);
   expect(Number(/(\d+) KB/.exec(pill)![1])).toBeLessThan(700);
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
 });

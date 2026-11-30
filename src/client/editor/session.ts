@@ -36,6 +36,8 @@ import { REGISTRY_ORIGIN } from './blame/registry';
 import { jotEditorExtension } from './extensions';
 import { localUser } from './presence';
 import { handOff, type HandoffResult } from './handoff';
+import { guardLeave, listenToNetwork } from './network';
+import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
 
 /** The note's socket. */
@@ -87,6 +89,15 @@ export interface NoteSession {
   setWorkOffline(on: boolean): void;
   /** Local transactions the server has not confirmed since the connection was lost. */
   pendingEdits: ReadonlySignal<number>;
+  /**
+   * The server has not acknowledged every local update: the provider's
+   * `unconfirmedUpdates`, cleared by the relay's echo and its sync step 1.
+   */
+  unsaved: ReadonlySignal<boolean>;
+  /** `unsaved`, held on for a moment so the pill's "Saving…" doesn't flicker. */
+  saving: ReadonlySignal<boolean>;
+  /** This page has made an edit since it opened ("Saved" rather than "Synced"). */
+  edited: ReadonlySignal<boolean>;
   /** True for a few seconds after an offline spell has synced and been confirmed. */
   merged: ReadonlySignal<boolean>;
   /** Called when an offline spell is over (PR "blame" flashes blame here). */
@@ -153,6 +164,8 @@ export function createNoteSession(id: string): NoteSession {
   const cap = signal<CapState>('ok');
   const workOffline = signal(false);
   const pendingEdits = signal(0);
+  const save = createSaveIndicator();
+  const edited = signal(false);
   const merged = signal(false);
   const fence = signal<Fence>('ok');
   const reconnectListeners = new Set<(event: ReconnectEvent) => void>();
@@ -188,6 +201,9 @@ export function createNoteSession(id: string): NoteSession {
   // Local edits made while connected that the relay has not echoed yet. A link
   // that dies silently is only noticed later, so these wait too once it drops.
   let inFlight = 0;
+  // Edits waiting that were made after this connection's sync: the sync's
+  // confirmation doesn't cover them, so they stay in flight.
+  let sinceSync = 0;
   const onDocUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin !== provider) {
       if (!localWrites) {
@@ -211,12 +227,32 @@ export function createNoteSession(id: string): NoteSession {
     // Edits after the first sync wait for the server's confirmation; the
     // people registry's own writes (blame) are not edits.
     if (origin !== provider && everSynced.peek() && origin !== REGISTRY_ORIGIN) {
+      edited.value = true;
       if (confirmed.peek()) {
         inFlight++;
       } else {
         pendingEdits.value++;
+        if (synced.peek()) {
+          sinceSync++;
+        }
       }
     }
+    // The provider's own update listener ran first (it was added first), so
+    // a local update is already unconfirmed here.
+    refreshUnsaved();
+  };
+  // The acknowledgement ledger is the truth: once the server has every local
+  // update, nothing is waiting, whatever the counters say.
+  const refreshUnsaved = () => {
+    const unsaved = provider.unconfirmedUpdates.length > 0;
+    if (!unsaved) {
+      inFlight = 0;
+      sinceSync = 0;
+      if (pendingEdits.peek() !== 0) {
+        pendingEdits.value = 0;
+      }
+    }
+    save.update(unsaved);
   };
   // The provider joins `${serverUrl}/${room}`, which is noteSocketPath(id).
   const provider = new WebsocketProvider(`${socketBase()}${NOTE_SOCKET_BASE}`, `${id}/ws`, doc, {
@@ -305,6 +341,8 @@ export function createNoteSession(id: string): NoteSession {
     }
     outstanding = null;
     confirmed.value = true;
+    inFlight = unconfirmed.length > 0 ? sinceSync : 0;
+    sinceSync = 0;
     pendingEdits.value = 0;
     measure();
     if (offlineSpell !== null) {
@@ -336,6 +374,7 @@ export function createNoteSession(id: string): NoteSession {
       provider.unconfirmedUpdates = excludeServerState(provider.unconfirmedUpdates, stateVector);
     }
     settle();
+    refreshUnsaved();
   };
 
   const onStatus = ({ status }: { status: 'connected' | 'disconnected' | 'connecting' }) => {
@@ -350,10 +389,16 @@ export function createNoteSession(id: string): NoteSession {
   const onSync = (isSynced: boolean) => {
     synced.value = isSynced;
     if (!isSynced) {
-      if (confirmed.peek() && provider.unconfirmedUpdates.length > 0) {
+      const unconfirmed = provider.unconfirmedUpdates.length;
+      if (confirmed.peek() && unconfirmed > 0) {
         pendingEdits.value += inFlight;
       }
+      // Something unacknowledged is at least one edit waiting.
+      if (unconfirmed > 0 && pendingEdits.peek() === 0) {
+        pendingEdits.value = 1;
+      }
       inFlight = 0;
+      sinceSync = 0;
       confirmed.value = false;
       outstanding = null;
       if (everSynced.peek() && offlineSpell === null) {
@@ -373,6 +418,7 @@ export function createNoteSession(id: string): NoteSession {
     // note this release may seed (D34).
     collab.binding.initialize();
     everSynced.value = true;
+    sinceSync = 0;
     outstanding = [...provider.unconfirmedUpdates];
     settle();
   };
@@ -380,6 +426,7 @@ export function createNoteSession(id: string): NoteSession {
     if (provider.unconfirmedUpdates.length === 0) {
       inFlight = 0;
     }
+    refreshUnsaved();
   };
   // The handshake is re-read for the next connection (the URL is built when
   // a socket opens): after a close, before the provider reconnects.
@@ -392,15 +439,15 @@ export function createNoteSession(id: string): NoteSession {
   provider.on('sync-status', onSyncStatus);
   doc.on('update', onDocUpdate);
 
-  // Reconnect at once when the browser says the network is back, unless the
-  // person chose to work offline.
-  const onOnline = () => {
-    if (!provider.wsconnected && !workOffline.peek()) {
-      provider.disconnect();
-      provider.connect();
-    }
-  };
-  window.addEventListener('online', onOnline);
+  // The browser's `online` and `offline` events (J-001), unless the page
+  // keeps the provider off: Work offline, or the fence (D34).
+  const stopNetwork = listenToNetwork(
+    window,
+    provider,
+    () => !workOffline.peek() && fence.peek() === 'ok',
+  );
+  // A leave prompt while an edit is unacknowledged.
+  const stopGuard = guardLeave(window, save.unsaved);
 
   // Connect in a task, so React Strict Mode's mount, unmount, mount opens one
   // socket instead of closing a connecting one.
@@ -445,6 +492,9 @@ export function createNoteSession(id: string): NoteSession {
       }
     },
     pendingEdits,
+    unsaved: save.unsaved,
+    saving: save.saving,
+    edited,
     merged,
     fence,
     generation: () => generation,
@@ -476,7 +526,9 @@ export function createNoteSession(id: string): NoteSession {
       replaceListeners.clear();
       stopCap();
       stopEditable();
-      window.removeEventListener('online', onOnline);
+      stopNetwork();
+      stopGuard();
+      save.dispose();
       doc.off('update', onDocUpdate);
       provider.off('connection-close', refreshHandshake);
       provider.off('status', onStatus);
