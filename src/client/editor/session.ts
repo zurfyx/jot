@@ -11,6 +11,8 @@ import {
   type YBinding,
   type YBindingStatus,
   YCollabExtension,
+  type YReadOnlyCause,
+  type YStatus,
 } from '@lexical/y';
 import { Awareness } from '@y/protocols/awareness';
 import { WebsocketProvider } from '@y/websocket';
@@ -71,6 +73,8 @@ export interface NoteSession {
   binding: YBinding;
   /** The binding: pending until the first sync, then active or readonly. */
   status: ReadonlySignal<YBindingStatus>;
+  /** Why the note is read only, while it is (the binding's own cause). */
+  readOnlyCause: ReadonlySignal<YReadOnlyCause | null>;
   connection: ReadonlySignal<Connection>;
   /** True once the first sync finished; stays true across reconnects. */
   everSynced: ReadonlySignal<boolean>;
@@ -126,6 +130,7 @@ function socketBase(): string {
 /** Opens note `id`: its document, editor and provider. */
 export function createNoteSession(id: string): NoteSession {
   const doc = createYDoc();
+  const readOnlyCause = signal<YReadOnlyCause | null>(null);
 
   const editor = buildEditorFromExtensions(
     defineExtension({
@@ -139,6 +144,12 @@ export function createNoteSession(id: string): NoteSession {
           layoutUpgrade: LAYOUT_HANDLE,
           // Initialized on the first sync (onSync below).
           synced: false,
+          // Every status, with its cause: the page says why a note is read
+          // only (NotePage's banner), and a cause that holds an edit the note
+          // doesn't (unstorable-change) is never left unsaid.
+          onYStatus: (status: YStatus) => {
+            readOnlyCause.value = status.kind === 'readonly' ? status.cause : null;
+          },
           selfCheck: import.meta.env.DEV,
         }),
       ],
@@ -471,6 +482,7 @@ export function createNoteSession(id: string): NoteSession {
     editor,
     binding: collab.binding,
     status: collab.status,
+    readOnlyCause,
     connection,
     everSynced,
     synced,
