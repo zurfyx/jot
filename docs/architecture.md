@@ -285,11 +285,13 @@ server; a load problem beside a working store is `offline.loadProblem`, said abo
   `beforeunload` ask. A session that throws
   while it attaches runs without a store and says so.
 - **Leftovers once.** A capture's leftovers are recorded in the note itself (the
-  `jot-leftovers` root: capture id to when it was taken) in the same task as the replay's
+  `jot-leftovers` root: capture id to when it was taken and the state vector the write
+  reached) in the same task as the replay's
   write: `recoverIntoNote` watches the store write that marks the capture resolved, which the
   library starts synchronously after the replay's one editor update, and records exactly
-  that capture. The record follows the leftovers in the document, so a record means they
-  were written. The next recovery deletes recorded captures first (a lost resolve write, a
+  that capture. The record follows the leftovers in the document, and counts only where the
+  document holds the write it names: the relay checks the cap per update, so it can refuse
+  the leftovers and take the small receipt. The next recovery deletes recorded captures first (a lost resolve write, a
   closed tab), and writes nothing while one of them can't go. Salvaged, set-aside and D18
   captures take an id from their content and are stored once, so two pages taking the same
   copy make one capture.

@@ -612,12 +612,34 @@ describe('captures written into the note (D38)', () => {
   it('are recorded in the note, and the record reads back', async () => {
     const doc = createYDoc();
     expect(writtenCaptures(doc)).toEqual(new Set());
+    doc.get('lexical-y').insert(0, 'the leftovers');
     recordWritten(doc, [
       { id: 'c1', capturedAt: 5 } as Parameters<typeof recordWritten>[1][number],
     ]);
     // Another client's copy of the note has the record too.
     const other = createYDoc(Y.encodeStateAsUpdate(doc));
     expect(writtenCaptures(other)).toEqual(new Set(['c1']));
+  });
+
+  it('count only where the note holds the write they name: the relay may refuse the leftovers and take the receipt', async () => {
+    const page = createYDoc();
+    page.get('lexical-y').insert(0, 'shared start');
+    const server = createYDoc(Y.encodeStateAsUpdate(page));
+    const updates: Uint8Array[] = [];
+    page.on('update', (update: Uint8Array) => updates.push(update));
+    page.get('lexical-y').insert(0, 'the leftovers, refused at the cap ');
+    recordWritten(page, [
+      { id: 'c1', capturedAt: 5 } as Parameters<typeof recordWritten>[1][number],
+    ]);
+    expect(updates).toHaveLength(2);
+    // The relay applies the receipt alone.
+    Y.applyUpdate(server, updates[1]!);
+    expect(writtenCaptures(server)).toEqual(new Set());
+    // A copy of the note from it, as another tab gets it: no receipt counts.
+    expect(writtenCaptures(createYDoc(Y.encodeStateAsUpdate(server)))).toEqual(new Set());
+    // With the leftovers too, it counts.
+    Y.applyUpdate(server, updates[0]!);
+    expect(writtenCaptures(server)).toEqual(new Set(['c1']));
   });
 });
 

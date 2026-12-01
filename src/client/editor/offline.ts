@@ -356,24 +356,66 @@ async function keepSalvage(
 /** Origin of the transaction that records captures written into the note. */
 export const LEFTOVERS_ORIGIN = 'jot-leftovers';
 
-/** The ids of the captures already written into `doc` as leftovers (D38). */
-export function writtenCaptures(doc: Y.Doc): Set<string> {
+/** A state vector as text: what a receipt says its leftovers' write reached. */
+function vectorText(doc: Y.Doc): string {
+  let text = '';
+  for (const byte of Y.encodeStateVector(doc)) {
+    text += String.fromCharCode(byte);
+  }
+  return btoa(text);
+}
+
+/** Whether `doc` holds everything up to `vector` (a {@link vectorText}). */
+function holdsVector(doc: Y.Doc, vector: string): boolean {
   try {
-    return new Set(Object.keys(doc.get(LEFTOVERS_ROOT).getAttrs()));
+    const wanted = Y.decodeStateVector(Uint8Array.from(atob(vector), (c) => c.charCodeAt(0)));
+    const held = Y.decodeStateVector(Y.encodeStateVector(doc));
+    for (const [client, clock] of wanted) {
+      if ((held.get(client) ?? 0) < clock) {
+        return false;
+      }
+    }
+    return true;
   } catch {
-    return new Set();
+    return false;
   }
 }
 
-/** Records in `doc` that these captures were written into it. */
+/**
+ * The ids of the captures `doc` holds as written into it (D38): a receipt
+ * counts only where the document also holds the write it names (its state
+ * vector). The relay checks the 2 MB cap per update, so it can refuse the
+ * leftovers and take the small receipt after them; a copy of the note with
+ * such a receipt and without the leftovers doesn't count it.
+ */
+export function writtenCaptures(doc: Y.Doc): Set<string> {
+  const written = new Set<string>();
+  try {
+    for (const [id, value] of Object.entries(doc.get(LEFTOVERS_ROOT).getAttrs())) {
+      const vector = (value as { v?: unknown } | null)?.v;
+      if (typeof vector === 'string' && holdsVector(doc, vector)) {
+        written.add(id);
+      }
+    }
+  } catch {
+    // An unreadable record counts nothing as written.
+  }
+  return written;
+}
+
+/**
+ * Records in `doc` that these captures were written into it: each with the
+ * state vector the document had then, after the leftovers' write.
+ */
 export function recordWritten(doc: Y.Doc, captures: readonly YOfflineCapture[]): void {
   if (captures.length === 0) {
     return;
   }
+  const v = vectorText(doc);
   doc.transact(() => {
     const root = doc.get(LEFTOVERS_ROOT);
     for (const capture of captures) {
-      root.setAttr(capture.id, capture.capturedAt);
+      root.setAttr(capture.id, { at: capture.capturedAt, v });
     }
   }, LEFTOVERS_ORIGIN);
 }

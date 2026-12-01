@@ -51,7 +51,9 @@ export const PEOPLE_ROOT = 'jot-people';
 
 /**
  * The root that records which captures of this device's offline edits were
- * written into the note as leftovers (D38): capture id to when it was taken.
+ * written into the note as leftovers (D38): capture id to when it was taken
+ * and the state vector the write reached (a receipt counts only where that
+ * write is held too).
  * A replay checks it first, so a capture whose own record of being written was
  * lost (a failed store write, a closed tab) never goes in twice.
  */
