@@ -1,6 +1,6 @@
 # D13: Offline edits stay in memory until a Yjs 14 IndexedDB provider exists
 
-Status: `DEFERRED`
+Status: `SUPERSEDED` by D38 (2026-11-30): `@lexical/y/offline` is the provider this waited for, and every edit the server hasn't taken is now kept on the device. Kept for its reasoning.
 
 ## Context
 

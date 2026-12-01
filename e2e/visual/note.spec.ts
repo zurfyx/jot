@@ -118,6 +118,29 @@ test('Note info', async ({ context, otherContext }) => {
   await shoot(page, 'note-info');
 });
 
+test('Local copies', async ({ context }) => {
+  // A note with an edit kept on this device: Work offline in another tab.
+  const other = await pageFor(context, GERARD);
+  await openNote(other, freshNoteId());
+  await other.getByTestId('status-pill').click();
+  await editor(other).click();
+  await other.keyboard.insertText('Written offline');
+  await expect(other.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+
+  const page = await context.newPage();
+  await openNote(page, freshNoteId());
+  // This note's own seed is kept until the server has held it a few seconds.
+  await page.waitForTimeout(4000);
+  const more = await openMore(page);
+  await expect(more.getByTestId('local-copies-item')).toContainText('1 note');
+  await more.getByTestId('local-copies-item').click();
+  await expect(page.getByTestId('local-copies-count')).toHaveText(
+    '1 note has unsynced edits on this device.',
+  );
+  await rest(page);
+  await shoot(page, 'note-local-copies');
+});
+
 test('the AI model setting', async ({ context }) => {
   await asPerson(context, GERARD);
   const page = await withDevice(context, {});

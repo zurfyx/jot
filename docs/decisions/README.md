@@ -70,17 +70,19 @@ How expensive is this to get wrong?
 | [D33](D33-first-paint-priority-and-caching.md)          | The app's script at low priority; hashed assets cached for a year                   | LOW    | `DECIDED`  |
 | [D34](D34-generation-fence-and-offline-edits.md)        | A generation fence per note; offline edits it cannot take wait under Offline edits  | MED    | `PROPOSED` |
 | [D35](D35-code-highlighting-with-prism-on-demand.md)    | Code highlighting with Prism, in a chunk fetched with a note's first code block     | LOW    | `PROPOSED` |
-| [D37](D37-saved-means-acknowledged.md)                  | "Saved" means the relay acknowledged it; leaving with edits unacknowledged asks     | LOW    | `PROPOSED` |
+| [D36](D36-layout-4-migrated-on-first-open.md)           | Notes move to `@lexical/y` layout 4, migrated on their first open                   | HIGH   | `PROPOSED` |
+| [D37](D37-saved-means-acknowledged.md)                  | "Saved" means the relay acknowledged it; leaving asks only where nothing is kept    | LOW    | `PROPOSED` |
+| [D38](D38-local-edits-on-this-device.md)                | Local edits: every edit the server hasn't taken is kept on this device; 90 days     | MED    | `DECIDED`  |
 
 ## Superseded
 
-| ID                         | Decision                                                           | Superseded by |
-| -------------------------- | ------------------------------------------------------------------ | ------------- |
-| [D18](D18-local-drafts.md) | An unshared note lives only in this browser; Share gives it a link | D23           |
+| ID                                    | Decision                                                              | Superseded by |
+| ------------------------------------- | --------------------------------------------------------------------- | ------------- |
+| [D13](D13-offline-edits-in-memory.md) | Offline edits stay in memory until a Yjs 14 IndexedDB provider exists | D38           |
+| [D18](D18-local-drafts.md)            | An unshared note lives only in this browser; Share gives it a link    | D23           |
 
 ## Tier 3: open, or deferred until something forces it
 
-| ID                                    | Decision                                                              | Status     | Forced by                   |
-| ------------------------------------- | --------------------------------------------------------------------- | ---------- | --------------------------- |
-| [D13](D13-offline-edits-in-memory.md) | Offline edits stay in memory until a Yjs 14 IndexedDB provider exists | `DEFERRED` | a Yjs 14 IndexedDB provider |
-| [D16](D16-abuse-limits.md)            | Abuse limits: rate limits and connection caps                         | `DEFERRED` | traffic or abuse            |
+| ID                         | Decision                                      | Status     | Forced by        |
+| -------------------------- | --------------------------------------------- | ---------- | ---------------- |
+| [D16](D16-abuse-limits.md) | Abuse limits: rate limits and connection caps | `DEFERRED` | traffic or abuse |

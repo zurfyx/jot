@@ -122,7 +122,9 @@ test('a note migrates on its first open; a tab offline across it keeps its edits
   await b.page.keyboard.press('ControlOrMeta+B');
   await expect(editor(b.page).locator('.jot-bold')).toHaveText('Shared');
   await appendLine(b.page, 'Written offline');
-  await expect(b.page.getByTestId('status-pill')).toHaveText(/^Offline · \d+ edits? waiting$/);
+  await expect(b.page.getByTestId('status-pill')).toHaveText(
+    /^Offline · (saved on this device|\d+ edits? waiting)$/,
+  );
 
   const a = await context.newPage();
   await migrate(a, baseURL!, id);

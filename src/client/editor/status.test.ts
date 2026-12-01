@@ -17,6 +17,7 @@ const SYNCED: NoteStatusInput = {
   unsaved: false,
   saving: false,
   edited: false,
+  onDevice: true,
 };
 
 /** An edit of this page's, not yet acknowledged. */
@@ -52,11 +53,18 @@ describe('noteStatus', () => {
     expect(label({ saving: true })).toBe('Synced · 4.2 KB');
   });
 
-  it('says Offline with the edits waiting when the network is gone', () => {
+  it('says Offline, saved on this device, when the network is gone (D38)', () => {
     const offline = { ...WAITING, connection: 'offline' } as const;
+    expect(label({ ...offline, confirmed: false, pending: 3 })).toBe(
+      'Offline · saved on this device',
+    );
+    expect(label({ workOffline: true, connection: 'offline' })).toBe('Offline · no edits waiting');
+  });
+
+  it('counts the edits waiting where this device keeps none of them', () => {
+    const offline = { ...WAITING, connection: 'offline', onDevice: false } as const;
     expect(label({ ...offline, confirmed: false, pending: 3 })).toBe('Offline · 3 edits waiting');
     expect(label({ ...offline, confirmed: false, pending: 1 })).toBe('Offline · 1 edit waiting');
-    expect(label({ workOffline: true, connection: 'offline' })).toBe('Offline · no edits waiting');
   });
 
   it('counts the offline spell’s edits while the server confirms them', () => {

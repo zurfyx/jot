@@ -109,9 +109,14 @@ playground needs: no toolbar is always there.
   - "Saving…" with a grey dot the moment an edit is unacknowledged, then "Saved · 238 KB"
     with the green dot once the server has acknowledged every edit this page made and
     600 ms have passed, so typing doesn't flicker it (D37);
-  - "Connecting…", "Offline · 3 edits waiting", "Saving 3 edits…" (reconnected, and the
+  - "Connecting…", "Offline · saved on this device" (edits waiting, kept in this browser,
+    D38; "Offline · no edits waiting" before any), "Saving 3 edits…" (reconnected, and the
     server hasn't confirmed the offline spell's edits yet), and "Back online · merged" for
     four seconds once they are confirmed;
+  - where this browser can't keep edits (D38), "Offline · 3 edits waiting", and a muted
+    line above the note that says why in its own words ("This browser isn't keeping edits
+    on this device (a private window, or site storage turned off), so edits waiting to sync
+    are only in this tab. Keep it open until they sync.");
   - "Read only" for a newer layout.
 
   The pill is a button: a click toggles Work offline, and a dark Reconnect button sits
@@ -127,8 +132,19 @@ playground needs: no toolbar is always there.
     (bold, italic, underline, strikethrough, inline code, link). Pointer presses keep the
     editor's focus and selection.
   - **⋯** opens Show blame (a switch), Replay demo (only in an example's own tab), Note
-    info (with the size), AI model (with the model Ask AI uses, "Small"), Work offline (a
-    switch), Copy link (⌘⇧C), New note and Dark theme (a switch).
+    info (with the size), AI model (with the model Ask AI uses, "Small"), Offline edits
+    (with a count, while there are any), Local copies (with "2 notes", or "None"), Work
+    offline (a switch), Copy link (⌘⇧C), New note and Dark theme (a switch).
+  - **Local copies** (D38) opens in the menu's place like Note info: "Local copies", a line
+    on what is kept and for how long (90 days), "2 notes have unsynced edits on this
+    device.", while there are any a warning in `--bad` ("Clearing removes them from this
+    device. Unsynced edits are lost, unless a tab still open sends them."), and one quiet
+    destructive button, Clear local copies, on a `--bad` tint; then "Local copies cleared."
+    It is absent where this browser keeps nothing.
+  - **Copy your version** sits in a banner wherever it holds the only copy of words the
+    note doesn't have: the full banner after an edit that didn't fit, and the banner of
+    offline edits that couldn't be saved anywhere. It is set like the banner's links, and
+    says "Copied" once the clipboard has them; those banners have no Dismiss.
   - **Note info:** the Yjs size as "238 KB of 2 MB" with a meter, "Here now" (colour, name,
     editing or idle), and "Kept until <date> · 90 days after the last visit".
   - **AI model** (D26) opens in the menu's place like Note info: "AI model", a muted line

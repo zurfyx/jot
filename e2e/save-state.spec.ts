@@ -132,7 +132,7 @@ test('a collaborator’s edits leave the pill on Synced', async ({ context }) =>
   expect(await asksBeforeLeaving(a)).toBe(false);
 });
 
-test('without the server’s acknowledgement it stays Saving… and asks before leaving', async ({
+test('without the server’s acknowledgement it stays Saving…, kept on this device, and asks nothing (D38)', async ({
   page,
 }) => {
   const link = await holdOutgoingContent(page);
@@ -144,18 +144,46 @@ test('without the server’s acknowledgement it stays Saving… and asks before 
   await expect(pill(page)).toHaveText('Saving…');
   await page.waitForTimeout(1500);
   await expect(pill(page)).toHaveText('Saving…');
+  // The edit is on this device: leaving loses nothing, so nothing asks.
+  expect(await asksBeforeLeaving(page)).toBe(false);
+
+  // The server gets the edits and acknowledges them.
+  link.release();
+  await expect(pill(page)).toHaveText(/^Saved · /);
+  expect(await asksBeforeLeaving(page)).toBe(false);
+});
+
+test('where this device keeps nothing, an unacknowledged edit asks before leaving', async ({
+  context,
+}) => {
+  // A private window, or site storage turned off: IndexedDB refuses to open.
+  await context.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    };
+  });
+  const page = await context.newPage();
+  const link = await holdOutgoingContent(page);
+  await openNote(page, freshNoteId());
+  link.hold = true;
+  await editor(page).click();
+  await page.keyboard.type('Only in this tab');
+  await expect(pill(page)).toHaveText('Saving…');
+  await expect(page.getByTestId('local-problem')).toContainText(
+    'isn’t keeping edits on this device',
+  );
 
   const dialog = page.waitForEvent('dialog');
   void page.reload().catch(() => {});
   const leave = await dialog;
   expect(leave.type()).toBe('beforeunload');
   await leave.dismiss();
-  await expect(editor(page)).toContainText('Unacknowledged');
+  await expect(editor(page)).toContainText('Only in this tab');
 
-  // The server gets the edits and acknowledges them.
   link.release();
   await expect(pill(page)).toHaveText(/^Saved · /);
   expect(await asksBeforeLeaving(page)).toBe(false);
+  await expect(page.getByTestId('local-problem')).toHaveCount(0);
 });
 
 test('the server’s sync step 1 alone acknowledges an edit whose echo was lost', async ({
@@ -171,7 +199,8 @@ test('the server’s sync step 1 alone acknowledges an edit whose echo was lost'
   link.dropEchoes = true;
   await appendLine(page, 'Echo lost');
   await expect(pill(page)).toHaveText('Saving…');
-  expect(await asksBeforeLeaving(page)).toBe(true);
+  // Kept on this device (D38): nothing to ask.
+  expect(await asksBeforeLeaving(page)).toBe(false);
 
   // Reconnecting: the server's sync step 1 shows it has the edit, but its
   // step 2 never arrives, so the page isn't synced.
@@ -204,8 +233,9 @@ test('the server’s sync step 1 alone acknowledges an edit whose echo was lost'
 
 // jot explorer J-001: the browser's `offline` event used to go unheard, so the
 // pill said "Synced" for ~45 s after the network dropped, and closing the tab
-// in that window lost what was typed.
-test('cutting the network shows Offline at once, asks before closing, and keeps the edits', async ({
+// in that window lost what was typed. Now the pill says Offline at once, and
+// the edits are on this device: closing asks nothing and loses nothing (D38).
+test('cutting the network shows Offline at once; closing the tab keeps the edits for the next open (J-001)', async ({
   context,
   page,
   newContext,
@@ -218,52 +248,63 @@ test('cutting the network shows Offline at once, asks before closing, and keeps 
 
   await context.setOffline(true);
   await appendLine(page, 'Typed after the cut');
-  await expect(pill(page)).toHaveText(/^Offline · [1-9]\d* edits? waiting$/, { timeout: 2000 });
+  await expect(pill(page)).toHaveText('Offline · saved on this device', { timeout: 2000 });
+  expect(await asksBeforeLeaving(page)).toBe(false);
 
-  // Closing the tab asks first; staying keeps the edits.
-  const dialog = page.waitForEvent('dialog');
-  void page.close({ runBeforeUnload: true });
-  const leave = await dialog;
-  expect(leave.type()).toBe('beforeunload');
-  await leave.dismiss();
-  expect(page.isClosed()).toBe(false);
-  await expect(editor(page)).toContainText('Typed after the cut');
+  // The explorer's repro: close the tab five seconds after the cut.
+  await page.waitForTimeout(5000);
+  // A single-process browser ends with its last page: keep one open.
+  await context.newPage();
+  const dialogs: string[] = [];
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+  // With runBeforeUnload, close() returns before the page has gone.
+  const closed = page.waitForEvent('close');
+  await page.close({ runBeforeUnload: true });
+  await closed;
+  expect(dialogs).toEqual([]);
 
+  // Online again, the note opens with the edit and sends it.
   await context.setOffline(false);
-  await expect(pill(page)).toHaveText('Back online · merged', { timeout: 15_000 });
-  await expect(pill(page)).toHaveText(/^Saved · /, { timeout: 8000 });
-
-  // The server has them: another browser sees both lines.
+  const back = await context.newPage();
+  await openNote(back, id);
+  await expect(editor(back)).toContainText('Typed after the cut');
   const other = await (await newContext()).newPage();
   await openNote(other, id);
   await expect(editor(other)).toContainText('Before the cut');
   await expect(editor(other)).toContainText('Typed after the cut');
 });
 
-test('reloading with edits waiting asks first; leaving anyway loses them (D13)', async ({
+// jot explorer J-003: Work offline, type, reload used to discard the edits with
+// no prompt. Now the reload asks nothing and keeps them (D38).
+test('reloading with edits waiting asks nothing, and the note opens with them (J-003)', async ({
   page,
+  newContext,
 }) => {
-  await openNote(page, freshNoteId());
+  const id = freshNoteId();
+  await openNote(page, id);
   await editor(page).click();
   await page.keyboard.type('Saved line');
   await expect(pill(page)).toHaveText(/^Saved · /);
   await pill(page).click();
   await expect(pill(page)).toHaveText('Offline · no edits waiting');
   await appendLine(page, 'Waiting line');
-  await expect(pill(page)).toHaveText(/^Offline · [1-9]\d* edits? waiting$/);
+  await expect(pill(page)).toHaveText('Offline · saved on this device');
 
-  const stay = page.waitForEvent('dialog');
-  void page.reload().catch(() => {});
-  const first = await stay;
-  expect(first.type()).toBe('beforeunload');
-  await first.dismiss();
-  await expect(editor(page)).toContainText('Waiting line');
-
-  const go = page.waitForEvent('dialog');
-  const reloaded = page.reload();
-  await (await go).accept();
-  await reloaded;
+  const dialogs: string[] = [];
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await page.reload();
+  expect(dialogs).toEqual([]);
+  // Work offline doesn't survive a reload: the page syncs what this device kept.
   await expect(pill(page)).toHaveText(/^Synced · /, { timeout: 15_000 });
   await expect(editor(page)).toContainText('Saved line');
-  await expect(editor(page)).not.toContainText('Waiting line');
+  await expect(editor(page)).toContainText('Waiting line');
+  const other = await (await newContext()).newPage();
+  await openNote(other, id);
+  await expect(editor(other)).toContainText('Waiting line');
 });

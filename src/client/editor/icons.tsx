@@ -203,6 +203,21 @@ const PATHS = {
       <path d="M2.5 2.5l11 11" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
     </>
   ),
+  device: (
+    <>
+      <rect
+        x="4"
+        y="2"
+        width="8"
+        height="12"
+        rx="1.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path d="M7 11.5h2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </>
+  ),
   moon: (
     <path
       d="M12.5 10A5 5 0 016 3.5a5 5 0 106.5 6.5z"

@@ -52,8 +52,8 @@ writes across tabs, and a pill state of their own.
 - A note can't be written privately first: anyone who learns its link can read it from the
   first keystroke. The link is 128 random bits (D02), so in practice that is whoever it is
   given to.
-- Offline edits of every note live in memory until the socket reconnects (D13).
-- A legacy copy's content shows under its note's Offline edits, as this browser's, rather
-  than in the note: the person copies back what they want (D34).
+- Edits the server hasn't taken are kept on this device until it has (D38).
+- A legacy copy's content goes into its note as labelled leftovers (D38), or, where this
+  browser keeps nothing, shows under its note's Offline edits, as this browser's (D34).
 - The migration code can go once old drafts are unlikely to exist: it is small and
   touches nothing else.

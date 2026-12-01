@@ -14,9 +14,11 @@ import { readRawNote, writeRawNote } from './raw-client';
 
 /**
  * The generation fence (D34) in the browser: a page holding edits made
- * against an earlier generation of its note hands them off and opens the
- * note afresh; the edits wait under ⋯ → Offline edits. A client from before
- * the fence is captured and turned read only on a note it may not join.
+ * against an earlier generation of its note keeps them on this device (D38),
+ * or, with no store here, hands them to the note, and opens the note afresh;
+ * this device's go into the note as leftovers, a handed-off record waits under
+ * ⋯ → Offline edits. A client from before the fence is
+ * captured and turned read only on a note it may not join.
  */
 
 async function workOffline(page: Page) {
@@ -47,7 +49,7 @@ function noteText(state: Uint8Array): string {
   return JSON.stringify(doc.get('lexical-y').toJSON());
 }
 
-test('a page offline while its note moved on hands its edits off; they wait under Offline edits', async ({
+test('a page offline while its note moved on keeps its edits on this device and reapplies them', async ({
   context,
   otherContext,
   baseURL,
@@ -63,37 +65,62 @@ test('a page offline while its note moved on hands its edits off; they wait unde
 
   await workOffline(b);
   await appendLine(b, 'Written offline by B');
-  await expect(b.getByTestId('status-pill')).toHaveText(/^Offline · \d+ edits? waiting$/);
+  await expect(b.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
 
   // A was online: it reconnects (stale: its document belongs to the earlier
-  // generation), hands off nothing new, and opens the note afresh on a new socket.
+  // generation), has nothing of its own to keep, and opens the note afresh.
   const sockets: string[] = [];
   a.on('websocket', (socket) => sockets.push(socket.url()));
   await replaceIncarnation(baseURL!, id);
   await expect.poll(() => sockets.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
-  await expect(a.getByTestId('status-pill')).toContainText('Synced', { timeout: 15_000 });
+  await expect(a.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, { timeout: 15_000 });
   await expect(editor(a)).toHaveAttribute('contenteditable', 'true');
   await appendLine(a, 'Written online by A');
 
   await b.getByRole('button', { name: 'Reconnect' }).click();
-  // B's edits were made against the earlier generation: saved apart, never merged.
-  await expect(b.getByTestId('recovery-banner')).toBeVisible({ timeout: 15_000 });
-  await expect(b.getByTestId('status-pill')).toContainText('Synced');
+  // B's edits were made against the earlier generation: never synced, but kept
+  // on this device and written into the note as leftovers (D38), as one edit of B's.
+  await expect(b.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, { timeout: 15_000 });
   await expect(editor(b)).toContainText('Written online by A');
-  await expect(editor(b)).not.toContainText('Written offline by B');
-  await expect(editor(a)).not.toContainText('Written offline by B');
+  await expect(editor(b)).toContainText('Written offline by B');
+  await expect(editor(a)).toContainText('Written offline by B');
   await expect
     .poll(async () => noteText(await readRawNote(baseURL!, id)))
-    .not.toContain('Written offline by B');
-  // A's own record holds nothing new: no banner there.
-  await expect(a.getByTestId('recovery-banner')).toHaveCount(0);
+    .toContain('Written offline by B');
+  // Nothing is left over: no banner, nothing under Offline edits.
+  await expect(b.getByTestId('recovery-banner')).toHaveCount(0);
+  await b.getByTestId('dock').getByRole('button', { name: 'More' }).click();
+  await expect(b.getByTestId('recovery-item')).toHaveCount(0);
+  await b.keyboard.press('Escape');
+  const c = await otherContext.newPage();
+  await openNote(c, id);
+  await expect(editor(c)).toContainText('Written offline by B');
+});
 
-  await b.getByTestId('recovery-banner').getByRole('button', { name: 'View' }).click();
-  await expect(b.getByTestId('recovery-text')).toContainText('Written offline by B');
-  await expect(b.getByTestId('recovery-text')).toContainText('Shared start');
-  await expect(b.getByTestId('recovery-text')).toHaveAttribute('aria-readonly', 'true');
+test('with no store on this device, the edits go to the note and wait there for everyone', async ({
+  context,
+  otherContext,
+  baseURL,
+}) => {
+  // A browser without IndexedDB: the page runs its offline session at stage off.
+  await context.addInitScript(() => {
+    Object.defineProperty(window, 'indexedDB', { value: undefined });
+  });
+  const id = freshNoteId();
+  const b = await context.newPage();
+  await openNote(b, id);
+  await editor(b).click();
+  await b.keyboard.type('Shared start');
+  await expect(b.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await workOffline(b);
+  await appendLine(b, 'Written offline by B');
+  await replaceIncarnation(baseURL!, id);
+  await b.getByRole('button', { name: 'Reconnect' }).click();
+  await expect(b.getByTestId('recovery-banner')).toBeVisible({ timeout: 15_000 });
+  await expect(b.getByTestId('recovery-banner')).toContainText('saved here');
+  await expect(editor(b)).not.toContainText('Written offline by B');
 
-  // Everyone sees it under ⋯ → Offline edits; in another browser it is another visitor's.
+  // Another browser sees it as another visitor's, under ⋯ → Offline edits.
   const c = await otherContext.newPage();
   await openNote(c, id);
   await expect(c.getByTestId('recovery-banner')).toHaveCount(0);
@@ -104,13 +131,6 @@ test('a page offline while its note moved on hands its edits off; they wait unde
   await expect(rows.first()).toContainText('Another visitor');
   await rows.first().getByRole('button', { name: 'View' }).click();
   await expect(c.getByTestId('recovery-text')).toContainText('Written offline by B');
-
-  // Dismissed, the banner stays away on the next page.
-  await b.getByTestId('recovery-banner').getByRole('button', { name: 'Dismiss' }).click();
-  await expect(b.getByTestId('recovery-banner')).toHaveCount(0);
-  await b.reload();
-  await expect(b.getByTestId('status-pill')).toContainText('Synced', { timeout: 15_000 });
-  await expect(b.getByTestId('recovery-banner')).toHaveCount(0);
 });
 
 test('a client from before the fence is captured on a new note: read only, its text kept, the note untouched', async ({
@@ -184,7 +204,9 @@ test('a client from before the fence is captured on a new note: read only, its t
 
   // The page sees it under ⋯ → Offline edits, as another visitor's.
   await page.reload();
-  await expect(page.getByTestId('status-pill')).toContainText('Synced', { timeout: 15_000 });
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, {
+    timeout: 15_000,
+  });
   await page.getByTestId('dock').getByRole('button', { name: 'More' }).click();
   await page.getByTestId('recovery-item').click();
   await page.getByTestId('recovery-row').first().getByRole('button', { name: 'View' }).click();

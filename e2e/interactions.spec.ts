@@ -309,9 +309,10 @@ test('⋯ → Work offline from the keyboard keeps the menu open', async ({ page
   await dock(page).getByRole('button', { name: 'More' }).focus();
   await page.keyboard.press('Enter');
   const toggle = page.getByRole('menuitemcheckbox', { name: 'Work offline' });
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  // Show blame, then Note info, AI model, Local copies.
+  for (let step = 0; step < 4; step++) {
+    await page.keyboard.press('ArrowDown');
+  }
   await expect(toggle).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');

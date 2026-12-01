@@ -176,7 +176,7 @@ test('offline edits sync on reconnect', async ({ context }) => {
   await expect(a.getByTestId('status-pill')).toHaveText('Offline · no edits waiting');
   await a.keyboard.press('Enter');
   await a.keyboard.type('Written offline');
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Offline · \d+ edits waiting$/);
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
   await editor(b).click();
   await b.keyboard.press('ControlOrMeta+End');
   await b.keyboard.press('Enter');

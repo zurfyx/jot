@@ -5,6 +5,7 @@ import { ModelMenuItem, ModelPanel } from './ai/ModelPanel';
 import { BlameChip, BlameMenuToggle, BlameSurface } from './blame/Blame';
 import { CodeLanguagePicker } from './code/CodeLanguage';
 import { ExampleBanner, ExampleSurface, ReplayDemoItem } from './example/Example';
+import { LocalCopiesMenuItem, LocalCopiesPanel } from './localCopies';
 import { RecoveryBanner, RecoveryMenuItem, RecoveryPanel } from './recovery/Recovery';
 import type { NoteSession } from './session';
 
@@ -60,4 +61,6 @@ export const NOTE_FEATURES: readonly NoteFeature[] = [
     banner: RecoveryBanner,
     menuPanel: { Item: RecoveryMenuItem, Panel: RecoveryPanel },
   },
+  // What this browser keeps of unsynced edits, and Clear local copies (D38).
+  { id: 'local-copies', menuPanel: { Item: LocalCopiesMenuItem, Panel: LocalCopiesPanel } },
 ];

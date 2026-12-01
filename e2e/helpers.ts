@@ -141,7 +141,10 @@ export function freshNoteId(): string {
 
 export async function openNote(page: Page, id: string): Promise<void> {
   await page.goto(`/n/${id}`);
-  await expect(page.getByTestId('status-pill')).toContainText('Synced', { timeout: 15_000 });
+  // "Saved" when the open wrote this device's edits into the note (D38).
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, {
+    timeout: 15_000,
+  });
 }
 
 export function editor(page: Page) {

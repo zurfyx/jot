@@ -36,8 +36,8 @@ test('Work offline in two windows, then reconnecting merges both sides', async (
 
   await appendLine(a, 'From A, offline');
   await appendLine(b, 'From B, offline');
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Offline · \d+ edits? waiting$/);
-  await expect(b.getByTestId('status-pill')).toHaveText(/^Offline · \d+ edits? waiting$/);
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(b.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
   await expect(editor(a)).not.toContainText('From B');
   await expect(editor(b)).not.toContainText('From A');
   // Both stay editable while offline.
@@ -75,7 +75,7 @@ test('reconnecting is not "merged" until the server confirms the edits', async (
 
   await workOffline(a);
   await appendLine(a, 'Held back');
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Offline · [1-9]\d* edits? waiting$/);
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
 
   // The server syncs A, but A's edits don't reach it yet.
   socket.hold = true;
@@ -109,7 +109,7 @@ test('edits a dead link swallowed count as waiting once the drop is noticed', as
   await expect(a.getByTestId('status-pill')).toHaveText('Saving…');
   // Then the drop is noticed.
   link.drop();
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Offline · [1-9]\d* edits? waiting$/);
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
   await expect(editor(b)).not.toContainText('Typed into a dead link');
 
   link.restore();

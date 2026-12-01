@@ -209,9 +209,12 @@ leftover `jot:draft` to the new note's `jot:pending:<id>` under the Web Lock
 `jot:legacy-draft`, re-reading the draft inside it, and removes the draft only once the copy
 reads back; it never rejects, so storage or lock failures just open the note. `editor/legacy.ts`
 runs when a note page opens: each `jot:pending:<id>` has no generation the note can check, so
-it is uploaded to its note's offline edits as a record of its own (`uploadMaterial`, the
-handoff's upload), never merged into the note, and removed once the object acknowledges it
-or refuses it for good; after four failed attempts it stays for the next page.
+it becomes a `legacy` capture of its note on this device (D38), never merged into the note
+as it is, and is removed from localStorage once stored; its blocks go into the note as
+leftovers. Where this browser has no store, it is uploaded to its note's offline edits as a
+record of its own (`uploadMaterial`, the handoff's upload), and removed once the object
+acknowledges it or refuses it for good; after four failed attempts it stays for the next
+page.
 
 **The generation fence** (D34). `session.ts` keeps the generation the page's document
 belongs to, adopted when a full sync with the note completes, and presents it in the
@@ -223,14 +226,15 @@ release's `@lexical/y` reads and writes layout 4 only (MIN_LAYOUT 4), and a new 
 layout 1, 2 or 3 is migrated by its object on its first open, before any page is served. The note's verdict (message 65) comes first: admit
 and bootstrap sync as before; refuse-layout reloads the page once (a guard in
 sessionStorage, `jot:fence-reload:<id>`), then shows "This note was upgraded. Reload to
-keep editing."; stale runs the handoff (`editor/handoff.ts`): the provider stops,
-`onBeforeHandoff` listeners stop the example's peers and jot AI, `binding.quiesce()`
-commits what the editor holds and stops the binding writing, and the whole document (plus
-a draft only for what could not be committed) is uploaded with its SHA-256 and retried with
-the same bytes until the object acknowledges exactly that upload: the same note, replica,
-source generation and SHA-256 (`acknowledges`); a bare hash acknowledges nothing. Then `onReplace` has `NotePage`
-open a fresh session (its effect is keyed on the id and a generation key), which bootstraps
-from the note. The uploaded hash is kept in sessionStorage (`jot:uploaded:<id>`).
+keep editing."; stale runs the handoff: the provider stops, `onBeforeHandoff` listeners
+stop the example's peers and jot AI, and the offline session (D38, below) freezes the
+binding and stores what it holds as a capture on this device. Only where that fails (no
+store here, or the store refused it) does `editor/handoff.ts` upload the whole document
+(plus a draft only for what could not be committed), with its SHA-256, retried with the
+same bytes until the object acknowledges exactly that upload: the same note, replica,
+source generation and SHA-256 (`acknowledges`); a bare hash acknowledges nothing. Then
+`onReplace` has `NotePage` open a fresh session (its effect is keyed on the id and a
+generation key), which bootstraps from the note and recovers the capture. The uploaded hash is kept in sessionStorage (`jot:uploaded:<id>`).
 `editor/recovery/` is the feature that shows records: a banner for this browser's own
 (matched by `jot:clients` or an uploaded hash; Dismiss is remembered in
 `jot:recovery-seen:<id>`) and ⋯ → Offline edits for every record that holds something the
@@ -238,6 +242,47 @@ note lacks; a record renders read only, with Copy text and Export (the raw bytes
 `recovery/render.ts`, a chunk only the recovery view loads, reads the record's source view
 headless (`readYState`) with `jotNodesExtension` (`shared/nodes.ts`, jot's node set without
 styles or DOM) and the higher of jot's schema version and the one the view records.
+
+**Local edits** (D38, `editor/offline.ts`, `@lexical/y/offline`). One IndexedDB store per
+page (`lexical-y-offline`, the library's), opened on the first note page; an open that fails
+is not remembered, so the next note page tries again. Before `NotePage` builds a session,
+`prepareNote(id)` waits for any session of this page still letting go of the note
+(`noteReleasing`: in-app navigation), then reads the newest slot whose rows no live tab
+holds (a reload, a closed tab, this page's last session of the note; a tab still open keeps
+its own); a slot past 90 days is removed instead, and a slot whose rows don't all read is
+kept as a capture of what does. The session's `Y.Doc` starts from that slot (`createYDoc`
+with the stored state: a fresh client id, never one of the stored rows'), its handshake
+presents the slot's generation and says it holds material, and the fence decides: admitted,
+the stored edits sync with the note (the provider's sync step 2); stale, they become a
+capture.
+
+- **The offline session** (`attachYOfflineSession`, stage `replay`, `persist: 'unsynced'`,
+  no write delay, a flush on `pagehide` and on dispose) stores every local update the moment
+  it is made, as rows of the slot keyed by the note id and its generation. The fence's admit
+  verdict is its epoch (`serverEpoch`); the `'same'` verdict's `markSynced()` runs once the
+  page is synced and confirmed, nothing is unacknowledged and that has held for 3 s (the
+  relay writes the note to storage within about 2 s of an echo), and never after the relay
+  refused an update (the cap): the slot is then replaced by a base and holds nothing.
+- **Recovery.** After the first confirmed sync, `recoverYOfflineEdits` turns slots left at
+  another generation into captures, describes each capture against the note and writes it
+  back in one editor update, one undo step (`autoReplay: 'replayable'`). jot stores no block
+  ids, so no block is replayable: every block the person added or changed goes into the note
+  at the top as leftovers, a bold line "Offline edits that didn't merge · <time>" and the
+  blocks as quotes (`wrapLeftoversAsQuote`), claimed once across tabs and reloads. A capture
+  the note already holds in full is deleted; one that can't be read or written stays on the
+  device and is listed under ⋯ → Offline edits ("On this device": View, Export, Remove).
+- **When it can't keep them.** `offline.problem` says why (the store's error code: no store,
+  quota, a limit, a blocked database, a corrupt row, a newer row, or a throw), and the page
+  shows it above the note in a sentence while edits are waiting; a write that later succeeds
+  clears it. `onDevice` is true while there is a store and no problem; `atRisk` (unsaved and
+  not on the device) is the only thing that makes `beforeunload` ask. A session that throws
+  while it attaches runs without a store and says so.
+- **Expiry and clearing.** Copies older than 90 days go: on every page load, once idle,
+  where the database exists (`startupPurge.ts` checks `indexedDB.databases()` before it
+  fetches the offline module, so the landing page loads nothing more), and per note when it
+  opens. ⋯ → Local copies (`localCopies.tsx`) counts the notes holding a slot with unsynced
+  edits or a capture and clears every key (`store.clear(key, {slots: 'all', captures:
+'all'})`); the open note's session then starts over, keeping what is typed next.
 
 **`editor/session.ts`** creates a note session for an id: a `Y.Doc`, an `Awareness`, the
 editor with `YCollabExtension`, a `WebsocketProvider`, and signals for connection, sync,
@@ -286,16 +331,19 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
   counts, the people registry's doesn't), which makes the pill's steady word "Saved" rather
   than "Synced", and holds "Saving…" only after an edit: a write that isn't one (the people
   registry's entry before jot AI's edit) says "Saving…" while unacknowledged, and the
-  binding's seed comes before the first confirmation, so it reads as "Connecting…". A
-  `beforeunload` listener, attached only while `unsaved` (so the page stays eligible for the
-  back/forward cache otherwise), asks before leaving.
+  binding's seed comes before the first confirmation, so it reads as "Connecting…". The
+  pill's offline word says the edits waiting are "saved on this device" while `onDevice`
+  (D38), and counts them otherwise. A `beforeunload` listener, attached only while
+  `offline.atRisk` (so the page stays eligible for the back/forward cache otherwise), asks
+  before leaving.
 - **Size and cap:** the size is the larger of the server's note-status figure and a local
   estimate (measured a second after changes, and on each sync): the page's state
   re-encoded from a relay document (`createYDoc`, `size.ts`), the way the room compacts it. The page's
   own encoding would count content the binding's undo stack keeps alive, so replacing a
   large passage a few times would look full long before the stored note is. It
   drives the pill, Note info and the cap state; a rejection makes the note read only at
-  once.
+  once, and `refused` keeps the full banner saying the edits that didn't fit are kept on this
+  device (or only in this tab), with Copy your version.
 
 **The chrome** (`editor/`):
 
@@ -500,9 +548,6 @@ lines on GitHub. The live inspector (`Inspector.tsx`) is a lazy chunk of its own
 editor on a local `Y.Doc` beside the `lexical-y` root as rows (`yjsTree.ts`), whose lines
 pair in document order with the editor's line elements (`lines.ts`). Its editor adds a
 theme of its own over jot's, so its blocks take the article's smaller sizes.
-
-There is no Yjs 14 IndexedDB provider yet, so a note's offline edits live in memory
-until the socket reconnects (D13).
 
 **Prerendering** (D31). The landing page, every docs page and the 404 page are HTML at
 build time; a note's page is not. `main.tsx` hydrates a root that has children

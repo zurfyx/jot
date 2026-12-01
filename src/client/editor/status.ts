@@ -24,6 +24,8 @@ export interface NoteStatusInput {
   saving: boolean;
   /** This page has made an edit since it opened. */
   edited: boolean;
+  /** Every edit the server lacks is kept on this device (D38). */
+  onDevice: boolean;
 }
 
 /** "Saving 3 edits…", "Saving 1 edit…". */
@@ -57,7 +59,11 @@ export function noteStatus(input: NoteStatusInput): { label: string; tone: Tone 
     return { label: `Full · ${size}`, tone: 'bad' };
   }
   if (workOffline || (connection === 'offline' && everSynced)) {
-    return { label: `Offline · ${editsWaiting(pending)}`, tone: 'muted' };
+    // Edits waiting are kept on this device (D38), so they come back after a
+    // reload, a closed tab or a move to another note; where this device keeps
+    // nothing, they are counted, and leaving asks first.
+    const waiting = pending > 0 && input.onDevice ? 'saved on this device' : editsWaiting(pending);
+    return { label: `Offline · ${waiting}`, tone: 'muted' };
   }
   if (!confirmed && pending > 0) {
     // Back online, and the server has not confirmed the offline spell's edits yet.

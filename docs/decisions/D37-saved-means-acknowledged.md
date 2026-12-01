@@ -1,4 +1,4 @@
-# D37: "Saved" means the relay acknowledged it; leaving with edits unacknowledged asks first
+# D37: "Saved" means the relay acknowledged it; leaving asks only where nothing is kept
 
 Status: `PROPOSED`
 
@@ -30,7 +30,8 @@ the relay's echo (or its sync step 1, `confirm.ts`) covers it.
     seed, before it, reads as "Connecting…");
   - "Saved · <size>" once it is empty and this page has made an edit; "Synced · <size>"
     when the page has made none (it only reads the note);
-  - "Offline · N edits waiting" without a connection, and "Saving N edits…" while a
+  - "Offline · saved on this device" without a connection ("Offline · N edits waiting"
+    where this device keeps nothing, D38), and "Saving N edits…" while a
     reconnect's edits are confirmed.
 
   It never says Saved or Synced while anything is unacknowledged. "Saved" waits until
@@ -41,20 +42,15 @@ the relay's echo (or its sync step 1, `confirm.ts`) covers it.
   the note's document in memory; it writes the document to storage within about two
   seconds (sooner when a socket leaves). A Durable Object restart in that window loses
   what it held, as it always could; the open tab sends it again on its next sync.
-- **A leave prompt** (`beforeunload`) while `unconfirmedUpdates` holds anything: online
-  that is a split second after each keystroke, offline it is until the reconnect. Leaving
-  anyway loses the edits, as D13 says. The browser decides whether to ask: not before the
-  person has interacted with the page, not in iOS Safari, and not when a phone swipes the
-  tab away or Chrome discards a background tab. The fence's automatic reload (D34) asks
-  too while edits are unacknowledged, so they can be copied first.
+- **A leave prompt** (`beforeunload`) only while `unconfirmedUpdates` holds anything and
+  this device isn't keeping it (D38): no store in this browser, or one that is failing.
+  Everywhere else the unacknowledged edits are on the device and the next open sends them,
+  so nothing asks. Where it does ask, leaving anyway loses the edits, and the browser
+  decides whether to ask at all: not before the person has interacted with the page, not in
+  iOS Safari, and not when a phone swipes the tab away or Chrome discards a background tab.
 - The in-tab peers' writes (D20) are the page's edits, so the example note says "Saved"
   once its demo collaborators have written.
 - A note whose migration failed (D34) applies nothing and keeps what arrives in a record,
-  with no echo, so its pill stays on "Saving…" and leaving asks, although the server holds
-  a copy under Offline edits.
-
-## Revisit when
-
-A Yjs 14 IndexedDB provider ships (D13): edits kept on the device change what the leave
-prompt guards (and close the gap where browsers never ask), and the pill could say "Saved
-on this device" offline.
+  with no echo, so its pill stays on "Saving…", although the server holds a copy under
+  Offline edits and this device keeps one too.
+- Offline, the pill says "Offline · saved on this device" (D38).
