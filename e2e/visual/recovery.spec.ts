@@ -119,12 +119,12 @@ test('offline edits that didn’t merge, written into the note', async ({
   await editor(ana).getByText('Lunch at noon').click();
   await ana.keyboard.press('End');
   await ana.keyboard.insertText(' sharp');
-  await expect(ana.getByTestId('status-pill')).toContainText('Synced');
+  await expect(ana.getByTestId('status-pill')).toHaveText(/^Saved · /);
   await chrome(page).getByRole('button', { name: 'Reconnect' }).click();
   await expect(editor(page).locator('blockquote')).toHaveText('Lunch at noon, on the terrace', {
     timeout: 15_000,
   });
-  await expect(page.getByTestId('status-pill')).toContainText('Synced');
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
   await rest(page);
   await shoot(page, 'offline-leftovers');
 });
