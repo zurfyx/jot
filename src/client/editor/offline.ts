@@ -296,8 +296,8 @@ export async function setAsideLoaded(prepared: PreparedNote, id: string): Promis
   }
   try {
     const now = Date.now();
-    const put = await store.putCapture({
-      id: `set-aside-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    const kept = await putOnce(store, {
+      id: `set-aside-${await contentId(loaded.state)}`,
       key: id,
       epoch: loaded.epoch,
       reason: 'stale',
@@ -309,10 +309,10 @@ export async function setAsideLoaded(prepared: PreparedNote, id: string): Promis
       base: loaded.base,
       claimed: false,
     });
-    if (put.ok) {
+    if (kept) {
       await loaded.slot?.discard();
     }
-    return put.ok;
+    return kept;
   } catch {
     return false;
   } finally {
@@ -335,8 +335,8 @@ async function keepSalvage(
   if (state === null) {
     return;
   }
-  const put = await store.putCapture({
-    id: `salvage-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+  const kept = await putOnce(store, {
+    id: `salvage-${await contentId(state)}`,
     key: id,
     epoch,
     reason: 'stale',
@@ -348,7 +348,7 @@ async function keepSalvage(
     base: null,
     claimed: false,
   });
-  if (put.ok) {
+  if (kept) {
     await store.clear(id, { slots: { epoch }, captures: 'none' });
   }
 }
@@ -409,13 +409,35 @@ export async function recoverIntoNote(input: {
       }
     }
   }
-  // The captures this call wrote leftovers for, by when they were taken: the
-  // wrap runs inside the replay's editor update.
-  const wrapped = new Set<number>();
-  const wrap = OFFLINE_LEFTOVERS.wrap!;
+  // A capture's leftovers are recorded in the note in the same task as the
+  // replay's write: the replay (one editor update, written to Yjs at once)
+  // calls `wrap`, then marks the capture resolved, whose store write starts
+  // synchronously, here. The record follows the leftovers in the document, so
+  // a record means they were written; a crash in between can at worst leave
+  // the leftovers without it (a retake writes them again: seen twice, never
+  // lost). Exact by capture id: no capture is recorded that wasn't written.
+  let wrote = false;
+  const wrap = OFFLINE_LEFTOVERS.wrap;
+  const watched = new Proxy(store, {
+    get(target, name, receiver) {
+      if (name === 'putCapture') {
+        return (capture: YOfflineCapture) => {
+          if (wrote && capture.resolved !== undefined) {
+            recordWritten(doc, [capture]);
+          }
+          wrote = false;
+          return target.putCapture(capture);
+        };
+      }
+      const value: unknown = Reflect.get(target, name, receiver);
+      return typeof value === 'function'
+        ? (value as (...args: unknown[]) => unknown).bind(target)
+        : value;
+    },
+  });
   const result = await recoverYOfflineEdits({
     binding: input.binding,
-    store,
+    store: watched,
     key,
     epoch: input.epoch,
     stage: mayWrite ? OFFLINE_STAGE : 'persist',
@@ -423,7 +445,7 @@ export async function recoverIntoNote(input: {
     leftovers: {
       placement: OFFLINE_LEFTOVERS.placement,
       wrap: (blocks, context) => {
-        wrapped.add(context.capturedAt);
+        wrote = true;
         return wrap(blocks, context);
       },
     },
@@ -431,31 +453,8 @@ export async function recoverIntoNote(input: {
     session: input.session,
   });
   if (!result.ok) {
-    // The recovery stopped on a store write: a capture it wrote and could not
-    // mark resolved is still claimed by it, and its leftovers are in the note.
-    if (wrapped.size > 0) {
-      const after = await store.captures(key);
-      if (after.ok) {
-        recordWritten(
-          doc,
-          after.value.filter(
-            (capture) =>
-              capture.claimed && capture.resolved === undefined && wrapped.has(capture.capturedAt),
-          ),
-        );
-      }
-    }
     return result;
   }
-  recordWritten(
-    doc,
-    result.value
-      .filter(
-        ({ replay }) =>
-          replay !== null && (replay.inserted.length > 0 || replay.applied.length > 0),
-      )
-      .map(({ capture }) => capture),
-  );
   const kept: YOfflineRecovered[] = [];
   for (const entry of result.value) {
     if (written.has(entry.capture.id) || entry.replay !== null) {
@@ -470,6 +469,21 @@ export async function recoverIntoNote(input: {
     }
   }
   return { ok: true, value: kept };
+}
+
+/**
+ * Stores `capture` unless a capture of that id is already stored: with an id
+ * from the content, two pages taking the same copy at once (two tabs, React's
+ * double mount in development) make one capture, and one already claimed or
+ * written is left as it is. True when it is stored, now or before.
+ */
+async function putOnce(store: YOfflineStore, capture: YOfflineCapture): Promise<boolean> {
+  const existing = await store.captures(capture.key);
+  if (existing.ok && existing.value.some((each) => each.id === capture.id)) {
+    return true;
+  }
+  const put = await store.putCapture(capture);
+  return put.ok;
 }
 
 /** A capture id from its content: the same copy, read twice, is one capture. */
@@ -496,13 +510,8 @@ export async function captureLegacyCopy(
   if (store === null) {
     return false;
   }
-  const captureId = `legacy-${await contentId(state)}`;
-  const existing = await store.captures(id);
-  if (existing.ok && existing.value.some((each) => each.id === captureId)) {
-    return true;
-  }
-  const capture: YOfflineCapture = {
-    id: captureId,
+  return putOnce(store, {
+    id: `legacy-${await contentId(state)}`,
     key: id,
     epoch: null,
     reason: 'legacy',
@@ -513,9 +522,7 @@ export async function captureLegacyCopy(
     differs: false,
     base: null,
     claimed: false,
-  };
-  const result = await store.putCapture(capture);
-  return result.ok;
+  });
 }
 
 /**
@@ -615,6 +622,8 @@ export async function countLocalCopies(store: YOfflineStore): Promise<LocalCopie
 const CLEARED_CHANNEL = 'jot:local-copies-cleared';
 const clearedListeners = new Set<() => void>();
 let clearedChannel: BroadcastChannel | null = null;
+/** This page, in its own messages: a page hears its own clear once, directly. */
+const PAGE_ID = Math.random().toString(36).slice(2);
 
 /**
  * Calls `listener` when local copies are cleared, in this page or another tab
@@ -625,7 +634,10 @@ export function onLocalCopiesCleared(listener: () => void): () => void {
   clearedListeners.add(listener);
   if (clearedChannel === null && typeof BroadcastChannel === 'function') {
     clearedChannel = new BroadcastChannel(CLEARED_CHANNEL);
-    clearedChannel.onmessage = () => {
+    clearedChannel.onmessage = (event: MessageEvent) => {
+      if (event.data === PAGE_ID) {
+        return;
+      }
       for (const each of clearedListeners) {
         each();
       }
@@ -666,7 +678,7 @@ export async function clearLocalCopies(store: YOfflineStore): Promise<boolean> {
   }
   try {
     const channel = new BroadcastChannel(CLEARED_CHANNEL);
-    channel.postMessage('cleared');
+    channel.postMessage(PAGE_ID);
     channel.close();
   } catch {
     // No BroadcastChannel: other tabs find out on their next open.

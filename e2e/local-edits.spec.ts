@@ -566,3 +566,63 @@ test('Clear local copies in one tab restarts another tab’s copy, so what it ty
   await openNote(other, id);
   await expect(editor(other)).toContainText('B after the clear');
 });
+
+test('a copy on this device with a row that doesn’t read: the page says so, and what reads goes into the note once', async ({
+  context,
+  otherContext,
+}) => {
+  const id = freshNoteId();
+  const page = await context.newPage();
+  await openNote(page, id);
+  await editor(page).click();
+  await page.keyboard.type('Shared start');
+  await expect(pill(page)).toHaveText(/^Saved · /);
+  await page.getByTestId('status-pill').click();
+  await appendLine(page, 'Kept from the readable rows');
+  await settleWrites(page);
+  await appendLine(page, 'In the row that breaks');
+  await settleWrites(page);
+  expect(await closeAndRecordPrompts(page)).toEqual([]);
+
+  // A later row of that copy stops reading (the store didn't write it so).
+  const tamper = await context.newPage();
+  await tamper.goto('/');
+  await tamper.evaluate(
+    (id) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('lexical-y-offline');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('updates', 'readwrite');
+          // The newest row: every earlier one still reads.
+          const cursor = tx
+            .objectStore('updates')
+            .openCursor(IDBKeyRange.bound([id], [id, []]), 'prev');
+          cursor.onsuccess = () => {
+            const at = cursor.result;
+            if (at !== null) {
+              at.update({ ...(at.value as object), u: new Uint8Array([255, 255, 255]) });
+            }
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    id,
+  );
+
+  const back = await context.newPage();
+  await openNote(back, id);
+  await expect(back.getByTestId('load-problem')).toContainText(
+    'Part of this device’s copy of the note couldn’t be read',
+  );
+  await expect(editor(back)).toContainText('Kept from the readable rows', { timeout: 15_000 });
+  await expect(editor(back).getByText('Kept from the readable rows')).toHaveCount(1);
+  const other = await otherContext.newPage();
+  await openNote(other, id);
+  await expect(editor(other)).toContainText('Kept from the readable rows');
+});

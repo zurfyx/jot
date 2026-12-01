@@ -45,6 +45,7 @@ import {
   purgeExpired,
   purgeExpiredOnStartup,
   recordWritten,
+  setAsideLoaded,
   recoverIntoNote,
   resetOfflineStore,
   writtenCaptures,
@@ -475,6 +476,138 @@ describe('a replay whose record of being written is lost (D38)', () => {
   });
 });
 
+describe('the record of written leftovers is exact (D38)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** A note at g1:second and the store, holding the captures `make` puts. */
+  async function noteWithCaptures(
+    make: (store: YOfflineStore, server: ReturnType<typeof createYDoc>) => Promise<void>,
+  ) {
+    const { store } = await offlineStore(idb());
+    const server = createYDoc();
+    const first = bound(server);
+    type(first.editor, 'Shared start');
+    await make(store!, server);
+    first.editor.dispose();
+    return { store: store!, server };
+  }
+
+  /** A capture of the note with one line of its own, never synced. */
+  async function capture(
+    store: YOfflineStore,
+    server: ReturnType<typeof createYDoc>,
+    id: string,
+    line: string,
+    extra: Partial<Parameters<YOfflineStore['putCapture']>[0]> = {},
+  ) {
+    const page = bound(createYDoc(Y.encodeStateAsUpdate(server)));
+    type(page.editor, line);
+    await store.putCapture({
+      id,
+      key: ID,
+      epoch: 'g1:first',
+      reason: 'stale',
+      capturedAt: 1000,
+      state: Y.encodeStateAsUpdate(page.collab.binding.doc),
+      json: null,
+      text: null,
+      differs: false,
+      base: Y.encodeStateAsUpdate(server),
+      claimed: false,
+      ...extra,
+    });
+    page.editor.dispose();
+  }
+
+  /** A page opening the note: recovery into a fresh copy of the server's document. */
+  async function open(
+    store: YOfflineStore,
+    server: ReturnType<typeof createYDoc>,
+    { holdResolve = false }: { holdResolve?: boolean } = {},
+  ) {
+    const doc = createYDoc(Y.encodeStateAsUpdate(server));
+    const fresh = bound(doc);
+    const session = attachYOfflineSession({
+      binding: fresh.collab,
+      key: ID,
+      epoch: 'g1:second',
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+    const target = holdResolve
+      ? (new Proxy(store, {
+          get(base, name, receiver) {
+            if (name === 'putCapture') {
+              return (put: Parameters<YOfflineStore['putCapture']>[0]) =>
+                put.resolved !== undefined
+                  ? new Promise(() => {}) // The tab closes before it lands.
+                  : base.putCapture(put);
+            }
+            const value: unknown = Reflect.get(base, name, receiver);
+            return typeof value === 'function'
+              ? (value as (...args: unknown[]) => unknown).bind(base)
+              : value;
+          },
+        }) as YOfflineStore)
+      : store;
+    const done = recoverIntoNote({
+      doc,
+      binding: fresh.collab,
+      store: target,
+      key: ID,
+      epoch: 'g1:second',
+      session,
+      mayWrite: true,
+    });
+    if (holdResolve) {
+      // What the page wrote before it closed reaches the note; nothing after.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } else {
+      await done;
+    }
+    Y.applyUpdate(server, Y.encodeStateAsUpdate(doc));
+    session.dispose();
+    fresh.editor.dispose();
+  }
+
+  const noteText = (server: ReturnType<typeof createYDoc>) =>
+    JSON.stringify(createYDoc(Y.encodeStateAsUpdate(server)).get('lexical-y').toJSON());
+
+  it('a tab that closes before marking a capture resolved: the next open writes it once', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { store, server } = await noteWithCaptures((store, server) =>
+      capture(store, server, 'c1', 'Written once'),
+    );
+    await open(store, server, { holdResolve: true });
+    expect(noteText(server).split('Written once').length - 1).toBe(1);
+    vi.setSystemTime(Date.now() + 61_000);
+    await open(store, server);
+    expect(noteText(server).split('Written once').length - 1).toBe(1);
+  });
+
+  it('records only the capture it wrote: another taken at the same moment, by a tab that died, still goes in', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { store, server } = await noteWithCaptures(async (store, server) => {
+      await capture(store, server, 'c1', 'From this page');
+      // Claimed by a tab that closed before it wrote anything.
+      await capture(store, server, 'c2', 'From the tab that died', {
+        claimed: true,
+        claimedAt: Date.now(),
+      });
+    });
+    await open(store, server, { holdResolve: true });
+    expect(noteText(server)).toContain('From this page');
+    expect(writtenCaptures(server)).toEqual(new Set(['c1']));
+    vi.setSystemTime(Date.now() + 61_000);
+    await open(store, server);
+    const text = noteText(server);
+    expect(text.split('From this page').length - 1).toBe(1);
+    expect(text.split('From the tab that died').length - 1).toBe(1);
+  });
+});
+
 describe('captures written into the note (D38)', () => {
   it('are recorded in the note, and the record reads back', async () => {
     const doc = createYDoc();
@@ -695,6 +828,21 @@ describe('Clear local copies (D38)', () => {
   });
 });
 
+describe('a copy the note can’t be opened from (D38)', () => {
+  it('is set aside as one capture, however many pages do it at once, and its slot goes', async () => {
+    const { store } = await offlineStore(idb());
+    await storedEdit(store!, ID, 'Set aside, not lost');
+    const [first, second] = await Promise.all([prepareNote(ID), prepareNote(ID)]);
+    expect(first.loaded).not.toBeNull();
+    await Promise.all([setAsideLoaded(first, ID), setAsideLoaded(second, ID)]);
+    const captures = await store!.captures(ID);
+    expect(captures.ok && captures.value.length).toBe(1);
+    const kept = createYDoc(captures.ok ? captures.value[0]!.state : null);
+    expect(JSON.stringify(kept.get('lexical-y').toJSON())).toContain('Set aside, not lost');
+    expect((await prepareNote(ID)).loaded).toBeNull();
+  });
+});
+
 describe('a copy on this device that does not read', () => {
   it('keeps what reads as a capture of the note, and says why', async () => {
     const indexed = idb();
@@ -757,7 +905,8 @@ describe('a copy on this device that does not read', () => {
         tx.onerror = () => reject(tx.error);
       };
     });
-    const prepared = await prepareNote(ID);
+    // Two pages read the broken copy at once: one capture between them.
+    const [prepared] = await Promise.all([prepareNote(ID), prepareNote(ID)]);
     expect(prepared.problem).toBe('corrupt');
     expect(prepared.loaded).toBeNull();
     const captures = await store!.captures(ID);

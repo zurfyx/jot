@@ -65,7 +65,12 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   `unavailable`; slots and captures past 90 days go (every note's), a slot that old is never
   loaded, and the startup purge creates no database where there was none; Clear local
   copies counts the notes with unsynced edits and clears them all; a slot with a row that
-  doesn't read is kept as a capture of the rows that do;
+  doesn't read is kept as a capture of the rows that do, once however many pages read it at
+  once, and so is a copy set aside because the note couldn't be built from it; a capture
+  whose resolved mark is refused, or never lands because the tab closes, goes in once on the
+  next open after the stale-claim time, and another capture taken at the same moment by a
+  tab that died is not recorded as written and still goes in; a D18 copy taken by two pages
+  at once is one capture;
 - blame: two peers' documents turn into lines of runs (a heading, bold text, a line break,
   a list, typing inside someone else's line), matching Lexical's lines; shares in
   characters; unregistered clients stay unattributed; two people with one colour are
@@ -412,7 +417,9 @@ Durable Objects, over real WebSockets.
   as the server has it; edits restored from the device whose sync step 2 is dropped keep the
   pill off Saved and the copy stored, and a new connection gets them through, echoed, before
   the copy goes; after Clear local copies, the open note's unsynced edit is counted, said to
-  be only in this tab, and closing asks, until the next edit stores both lines again;
+  be only in this tab, and closing asks, until the next edit stores both lines again, and the
+  same when another tab clears; a copy with a row that doesn't read says so above the note
+  and writes what reads into it once;
 - new notes (D23): "Start a new note" opens a synced `/n/<id>` that a second browser joins
   and that survives a reload; `/new` replaces itself with a fresh note each time; ⋯ → New
   note and ⌘K → New note open another empty one; a `jot:draft` left by the earlier version

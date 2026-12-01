@@ -284,6 +284,15 @@ server; a load problem beside a working store is `offline.loadProblem`, said abo
   on the device or a write to it still on its way) is the only thing that makes
   `beforeunload` ask. A session that throws
   while it attaches runs without a store and says so.
+- **Leftovers once.** A capture's leftovers are recorded in the note itself (the
+  `jot-leftovers` root: capture id to when it was taken) in the same task as the replay's
+  write: `recoverIntoNote` watches the store write that marks the capture resolved, which the
+  library starts synchronously after the replay's one editor update, and records exactly
+  that capture. The record follows the leftovers in the document, so a record means they
+  were written. The next recovery deletes recorded captures first (a lost resolve write, a
+  closed tab), and writes nothing while one of them can't go. Salvaged, set-aside and D18
+  captures take an id from their content and are stored once, so two pages taking the same
+  copy make one capture.
 - **Expiry and clearing.** Copies older than 90 days go: on every page load, once idle,
   where the database exists (`startupPurge.ts` checks `indexedDB.databases()` before it
   fetches the offline module, so the landing page loads nothing more), and per note when it
