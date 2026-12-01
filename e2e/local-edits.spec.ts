@@ -141,7 +141,7 @@ test('offline, type, reload, then reconnect: the edit merges into the note', asy
   await expect(pill(page)).toHaveText('Connecting…');
   expect(noteText(await readRawNote(baseURL!, id))).not.toContain('Typed with no server');
   sockets.blocked = false;
-  await expect(pill(page)).toHaveText(/^Synced · /, { timeout: 30_000 });
+  await expect(pill(page)).toHaveText(/^Saved · /, { timeout: 30_000 });
   await expect(editor(page)).toContainText('Typed with no server');
   await expect
     .poll(async () => noteText(await readRawNote(baseURL!, id)))
@@ -191,7 +191,7 @@ test('reopened twice before it syncs, a copy still applies once', async ({ conte
   await page.reload();
   await expect(pill(page)).toHaveText('Connecting…');
   sockets.blocked = false;
-  await expect(pill(page)).toHaveText(/^Synced · /, { timeout: 30_000 });
+  await expect(pill(page)).toHaveText(/^Saved · /, { timeout: 30_000 });
   await expect(editor(page).getByText('Opened twice offline')).toHaveCount(1);
   await expect
     .poll(async () => count(noteText(await readRawNote(baseURL!, id)), 'Opened twice offline'))
@@ -217,7 +217,7 @@ test('in-app navigation with unsynced edits loses nothing: New note, then Back',
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(id));
   await context.setOffline(false);
-  await expect(pill(page)).toHaveText(/^Synced · /, { timeout: 30_000 });
+  await expect(pill(page)).toHaveText(/^Saved · /, { timeout: 30_000 });
   await expect(editor(page)).toContainText('Typed, then left in the app');
   await expect
     .poll(async () => noteText(await readRawNote(baseURL!, id)))
@@ -237,7 +237,7 @@ test('in-app navigation online, mid-save: Back finds every edit', async ({ conte
   await page.getByRole('menuitem', { name: 'New note' }).click();
   await expect(page).not.toHaveURL(new RegExp(id));
   await page.goBack();
-  await expect(pill(page)).toHaveText(/^Synced · /, { timeout: 15_000 });
+  await expect(pill(page)).toHaveText(/^(Synced|Saved) · /, { timeout: 15_000 });
   await expect(editor(page).getByText('Left the moment it was typed')).toHaveCount(1);
   await expect
     .poll(async () => noteText(await readRawNote(baseURL!, id)))
@@ -418,4 +418,151 @@ test('⋯ → Local copies counts the notes with unsynced edits, and clears them
   await page.goto(`/n/${first}`);
   await expect(pill(page)).toHaveText(/^Synced · /, { timeout: 15_000 });
   await expect(editor(page)).not.toContainText('Unsynced on the first note');
+});
+
+test('edits restored from the device count as saved only once the relay echoes them', async ({
+  context,
+  otherContext,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const link = { blocked: false, dropStep2: false, dropped: 0 };
+  await context.routeWebSocket(/\/api\/n\//, (ws) => {
+    if (link.blocked) {
+      ws.close({ code: 4000, reason: 'blocked by the test' });
+      return;
+    }
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      // The page's sync step 2 (message 0, step 2) lost on the way.
+      if (link.dropStep2 && typeof message !== 'string' && message[0] === 0 && message[1] === 1) {
+        link.dropped++;
+        return;
+      }
+      server.send(message);
+    });
+  });
+  const id = freshNoteId();
+  const page = await context.newPage();
+  await openNote(page, id);
+  await editor(page).click();
+  await page.keyboard.type('Shared start');
+  await expect(pill(page)).toHaveText(/^Saved · /);
+
+  link.blocked = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await appendLine(page, 'Restored line');
+  await expect(pill(page)).toHaveText('Offline · saved on this device');
+  await settleWrites(page);
+  await page.reload();
+  await expect(pill(page)).toHaveText('Connecting…');
+
+  // Back, but the step 2 carrying the restored line never arrives.
+  link.blocked = false;
+  link.dropStep2 = true;
+  await expect.poll(() => link.dropped, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(5000);
+  await expect(pill(page)).not.toHaveText(/^(Synced|Saved) · /);
+  expect(await storedRows(page, id)).toBeGreaterThan(0);
+  expect(noteText(await readRawNote(baseURL!, id))).not.toContain('Restored line');
+
+  // A new connection gets it through: the echo confirms it, and only then does the copy go.
+  link.dropStep2 = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(pill(page)).toHaveText(/^Saved · /, { timeout: 30_000 });
+  await expect
+    .poll(async () => noteText(await readRawNote(baseURL!, id)))
+    .toContain('Restored line');
+  await expect.poll(() => storedRows(page, id), { timeout: 15_000 }).toBe(0);
+  const other = await otherContext.newPage();
+  await openNote(other, id);
+  await expect(editor(other)).toContainText('Restored line');
+});
+
+test('after Clear local copies, the open note’s unsynced edits are said to be only in this tab until the next edit', async ({
+  context,
+  otherContext,
+}) => {
+  const id = freshNoteId();
+  const page = await context.newPage();
+  await openNote(page, id);
+  await editor(page).click();
+  await page.keyboard.type('Shared start');
+  await expect(pill(page)).toHaveText(/^Saved · /);
+  await context.setOffline(true);
+  await appendLine(page, 'Typed, then cleared');
+  await expect(pill(page)).toHaveText('Offline · saved on this device');
+  await settleWrites(page);
+
+  await page.getByTestId('dock').getByRole('button', { name: 'More' }).click();
+  await page.getByTestId('local-copies-item').click();
+  const panel = page.getByTestId('local-copies-panel');
+  await panel.getByTestId('local-copies-clear').click();
+  await expect(panel).toContainText('Local copies cleared.');
+  await page.keyboard.press('Escape');
+  expect(await storedRows(page, id)).toBe(0);
+  // Only in this tab now: counted, said, and leaving asks.
+  await expect(pill(page)).toHaveText(/^Offline · [1-9]\d* edits? waiting$/);
+  await expect(page.getByTestId('local-problem')).toContainText('Local copies were cleared');
+  await context.newPage();
+  const dialog = page.waitForEvent('dialog');
+  void page.close({ runBeforeUnload: true });
+  const leave = await dialog;
+  expect(leave.type()).toBe('beforeunload');
+  await leave.dismiss();
+
+  // The next edit stores the note again, the cleared line included.
+  await appendLine(page, 'Typed after clearing');
+  await expect(pill(page)).toHaveText('Offline · saved on this device');
+  await expect(page.getByTestId('local-problem')).toHaveCount(0);
+  await settleWrites(page);
+  expect(await closeAndRecordPrompts(page)).toEqual([]);
+  await context.setOffline(false);
+  const again = await context.newPage();
+  await openNote(again, id);
+  await expect(editor(again)).toContainText('Typed, then cleared');
+  await expect(editor(again)).toContainText('Typed after clearing');
+  const other = await otherContext.newPage();
+  await openNote(other, id);
+  await expect(editor(other)).toContainText('Typed after clearing');
+});
+
+test('Clear local copies in one tab restarts another tab’s copy, so what it types next is kept whole', async ({
+  context,
+  otherContext,
+}) => {
+  const id = freshNoteId();
+  const a = await context.newPage();
+  const b = await context.newPage();
+  await openNote(a, id);
+  await openNote(b, id);
+  await editor(b).click();
+  await b.keyboard.type('Shared start');
+  await expect(pill(b)).toHaveText(/^Saved · /);
+  // B works offline and types; A clears this browser's local copies.
+  await b.getByTestId('status-pill').click();
+  await appendLine(b, 'B before the clear');
+  await expect(pill(b)).toHaveText('Offline · saved on this device');
+  await settleWrites(b);
+  await a.getByTestId('dock').getByRole('button', { name: 'More' }).click();
+  await a.getByTestId('local-copies-item').click();
+  await a.getByTestId('local-copies-clear').click();
+  await expect(a.getByTestId('local-copies-panel')).toContainText('Local copies cleared.');
+  // B hears of it: its unsynced edit is only in that tab now.
+  await expect(pill(b)).toHaveText(/^Offline · [1-9]\d* edits? waiting$/);
+  await expect(b.getByTestId('local-problem')).toContainText('Local copies were cleared');
+  // B types again: the note is kept whole again, and closing loses nothing.
+  await appendLine(b, 'B after the clear');
+  await expect(pill(b)).toHaveText('Offline · saved on this device');
+  await settleWrites(b);
+  expect(await closeAndRecordPrompts(b)).toEqual([]);
+
+  const again = await context.newPage();
+  await openNote(again, id);
+  await expect(editor(again)).toContainText('B before the clear');
+  await expect(editor(again)).toContainText('B after the clear');
+  const other = await otherContext.newPage();
+  await openNote(other, id);
+  await expect(editor(other)).toContainText('B after the clear');
 });

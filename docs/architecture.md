@@ -254,12 +254,18 @@ kept as a capture of what does. The session's `Y.Doc` starts from that slot (`cr
 with the stored state: a fresh client id, never one of the stored rows'), its handshake
 presents the slot's generation and says it holds material, and the fence decides: admitted,
 the stored edits sync with the note (the provider's sync step 2); stale, they become a
-capture.
+capture. What the slot holds beyond its base goes into `unconfirmedUpdates` before the
+first connection (`confirm.ts`'s `unconfirmedSince`), so only the relay's echo confirms it:
+until then the pill doesn't say Saved and the copy stays. A session that can't be built
+from the slot (it throws) sets it aside as a capture (`setAsideLoaded`) and opens from the
+server; a load problem beside a working store is `offline.loadProblem`, said above the note.
 
 - **The offline session** (`attachYOfflineSession`, stage `replay`, `persist: 'unsynced'`,
   no write delay, a flush on `pagehide` and on dispose) stores every local update the moment
   it is made, as rows of the slot keyed by the note id and its generation. The fence's admit
-  verdict is its epoch (`serverEpoch`); the `'same'` verdict's `markSynced()` runs once the
+  verdict is its epoch (`serverEpoch`); a stale verdict captures with `freeze()` (never
+  `serverEpoch`, which would adopt the new generation for a session that never learnt one);
+  the `'same'` verdict's `markSynced()` runs once the
   page is synced and confirmed, nothing is unacknowledged and that has held for 3 s (the
   relay writes the note to storage within about 2 s of an echo), and never after the relay
   refused an update (the cap): the slot is then replaced by a base and holds nothing.
@@ -272,17 +278,21 @@ capture.
   the note already holds in full is deleted; one that can't be read or written stays on the
   device and is listed under ⋯ → Offline edits ("On this device": View, Export, Remove).
 - **When it can't keep them.** `offline.problem` says why (the store's error code: no store,
-  quota, a limit, a blocked database, a corrupt row, a newer row, or a throw), and the page
+  quota, a limit, a blocked database, a corrupt row, a newer row, a throw, or `cleared`), and the page
   shows it above the note in a sentence while edits are waiting; a write that later succeeds
-  clears it. `onDevice` is true while there is a store and no problem; `atRisk` (unsaved and
-  not on the device) is the only thing that makes `beforeunload` ask. A session that throws
+  clears it. `onDevice` is true while there is a store and no problem; `atRisk` (unsaved, and not
+  on the device or a write to it still on its way) is the only thing that makes
+  `beforeunload` ask. A session that throws
   while it attaches runs without a store and says so.
 - **Expiry and clearing.** Copies older than 90 days go: on every page load, once idle,
   where the database exists (`startupPurge.ts` checks `indexedDB.databases()` before it
   fetches the offline module, so the landing page loads nothing more), and per note when it
   opens. ⋯ → Local copies (`localCopies.tsx`) counts the notes holding a slot with unsynced
-  edits or a capture and clears every key (`store.clear(key, {slots: 'all', captures:
-'all'})`); the open note's session then starts over, keeping what is typed next.
+  edits or an unresolved capture and clears every key (`store.clear(key, {slots: 'all',
+captures: 'all'})`). Every open note hears of it (`onLocalCopiesCleared`: this page's
+  listeners, and a BroadcastChannel to other tabs): its session starts over, and while it
+  holds unsynced edits its problem is `cleared` (not on the device: counted, and leaving
+  asks) until its next own edit stores the note again.
 
 **`editor/session.ts`** creates a note session for an id: a `Y.Doc`, an `Awareness`, the
 editor with `YCollabExtension`, a `WebsocketProvider`, and signals for connection, sync,

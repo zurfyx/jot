@@ -12,7 +12,7 @@ import { Avatars } from './people';
 import { RemoteCarets } from './RemoteCarets';
 import { pushLegacyCopies } from './legacy';
 import { readOnlyMessage } from './readOnly';
-import { localProblemText, prepareNote } from './offline';
+import { localProblemText, prepareNote, setAsideLoaded } from './offline';
 import { createNoteSession, type NoteSession } from './session';
 import { ShareButton } from './ShareButton';
 import { StatusPill } from './StatusPill';
@@ -166,18 +166,36 @@ export default function NotePage({ id }: { id: string }) {
     let created: NoteSession | null = null;
     let stopReplace = () => {};
     let cancelled = false;
-    void prepareNote(id).then((prepared) => {
+    const open = async () => {
+      let prepared = await prepareNote(id);
       if (cancelled) {
         // Unmounted first: let go of the slot it read.
         prepared.loaded?.slot?.close();
         return;
       }
-      created = createNoteSession(id, prepared);
+      try {
+        created = createNoteSession(id, prepared);
+      } catch (error) {
+        if (prepared.loaded === null) {
+          throw error;
+        }
+        // The note can't be opened from what this device kept: that becomes a
+        // capture (leftovers once the note opens), and the note opens from
+        // the server, saying why (D38).
+        console.error('jot: the note did not open from this device’s copy', error);
+        await setAsideLoaded(prepared, id);
+        prepared = { store: prepared.store, problem: 'threw', loaded: null };
+        if (cancelled) {
+          return;
+        }
+        created = createNoteSession(id, prepared);
+      }
       stopReplace = created.onReplace(() => setGenerationKey((key) => key + 1));
       setSession(created);
       // Notes an earlier version of jot kept in this browser go to the note's offline edits.
       pushLegacyCopies();
-    });
+    };
+    void open();
     return () => {
       cancelled = true;
       stopReplace();
@@ -246,6 +264,7 @@ function NoteBody({ session }: { session: NoteSession }) {
   const onDevice = useSignal(session.offline.onDevice);
   const pendingEdits = useSignal(session.pendingEdits);
   const unsaved = useSignal(session.unsaved);
+  const loadProblem = useSignal(session.offline.loadProblem);
   const refused = useSignal(session.refused);
   const empty = useEmptyAndTitle(session);
   useRecentVisit(session);
@@ -319,6 +338,18 @@ function NoteBody({ session }: { session: NoteSession }) {
             Start a new note
           </a>{' '}
           to keep writing.
+        </p>
+      )}
+      {loadProblem !== null && fence === 'ok' && (
+        <p
+          {...stylex.props(styles.message, styles.notice)}
+          role="status"
+          data-own-press=""
+          data-testid="load-problem"
+        >
+          {loadProblem === 'corrupt'
+            ? 'Part of this device’s copy of the note couldn’t be read. What could be read is added to the note.'
+            : 'This device’s copy of the note couldn’t be opened. It’s kept, and goes into the note when it can.'}
         </p>
       )}
       {offlineProblem !== null && (unsaved || pendingEdits > 0) && fence === 'ok' && (

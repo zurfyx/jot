@@ -22,7 +22,7 @@ import {
 import { $createCodeNode } from '@lexical/code-core';
 import { $createListItemNode, $createListNode } from '@lexical/list';
 import { $createHeadingNode } from '@lexical/rich-text';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SCHEMA_VERSION } from '../../shared/schema';
 import { jotEditorExtension } from './extensions';
@@ -44,7 +44,10 @@ import {
   prepareNote,
   purgeExpired,
   purgeExpiredOnStartup,
+  recordWritten,
+  recoverIntoNote,
   resetOfflineStore,
+  writtenCaptures,
 } from './offline';
 import { hasLocalCopies, LOCAL_COPIES_DATABASE } from '../startupPurge';
 
@@ -392,7 +395,114 @@ describe('the leftovers label', () => {
   });
 });
 
+describe('a replay whose record of being written is lost (D38)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('never writes the same leftovers twice: the note records what went in', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { store: real } = await offlineStore(idb());
+    // The store refuses only the write that marks a capture resolved.
+    const store = new Proxy(real!, {
+      get(target, name, receiver) {
+        if (name === 'putCapture') {
+          return (capture: Parameters<typeof target.putCapture>[0]) =>
+            capture.resolved !== undefined
+              ? Promise.resolve({ ok: false, error: { code: 'failed', message: 'refused' } })
+              : target.putCapture(capture);
+        }
+        const value: unknown = Reflect.get(target, name, receiver);
+        return typeof value === 'function'
+          ? (value as (...args: unknown[]) => unknown).bind(target)
+          : value;
+      },
+    });
+    const server = createYDoc();
+    const first = bound(server);
+    type(first.editor, 'Shared start');
+    const page = bound(createYDoc(Y.encodeStateAsUpdate(server)));
+    const session = attachYOfflineSession({
+      binding: page.collab,
+      key: ID,
+      epoch: 'g1:first',
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+    await markSynced(session, 'g1:first');
+    type(page.editor, 'Written once');
+    await session.flush();
+    expect((await session.serverEpoch('g1:second', { reason: 'stale' })).kind).toBe('moved');
+
+    const open = async () => {
+      const doc = createYDoc(Y.encodeStateAsUpdate(server));
+      const fresh = bound(doc);
+      const freshSession = attachYOfflineSession({
+        binding: fresh.collab,
+        key: ID,
+        epoch: 'g1:second',
+        loaded: null,
+        offline: { stage: OFFLINE_STAGE, store, persist: 'unsynced' },
+        stopSync: () => {},
+        onError: () => {},
+      });
+      const result = await recoverIntoNote({
+        doc,
+        binding: fresh.collab,
+        store,
+        key: ID,
+        epoch: 'g1:second',
+        session: freshSession,
+        mayWrite: true,
+      });
+      // The first open stops on the refused write; the note records what went in.
+      void result;
+      // What this page wrote reaches the note (the server's copy).
+      Y.applyUpdate(server, Y.encodeStateAsUpdate(doc));
+      freshSession.dispose();
+      fresh.editor.dispose();
+    };
+    await open();
+    // Past the library's stale-claim time, a later page opens the note.
+    vi.setSystemTime(Date.now() + 61_000);
+    await open();
+    const text = JSON.stringify(
+      createYDoc(Y.encodeStateAsUpdate(server)).get('lexical-y').toJSON(),
+    );
+    expect(text.split('Written once').length - 1).toBe(1);
+    page.editor.dispose();
+    first.editor.dispose();
+  });
+});
+
+describe('captures written into the note (D38)', () => {
+  it('are recorded in the note, and the record reads back', async () => {
+    const doc = createYDoc();
+    expect(writtenCaptures(doc)).toEqual(new Set());
+    recordWritten(doc, [
+      { id: 'c1', capturedAt: 5 } as Parameters<typeof recordWritten>[1][number],
+    ]);
+    // Another client's copy of the note has the record too.
+    const other = createYDoc(Y.encodeStateAsUpdate(doc));
+    expect(writtenCaptures(other)).toEqual(new Set(['c1']));
+  });
+});
+
 describe('copies an earlier jot kept in localStorage (D18)', () => {
+  it('make one capture however often they are taken: its id is its content', async () => {
+    const { store } = await offlineStore(idb());
+    const doc = createYDoc();
+    doc.get('lexical-y').insert(0, 'the same copy');
+    const state = Y.encodeStateAsUpdate(doc);
+    await Promise.all([
+      captureLegacyCopy(store, ID, state, 1000),
+      captureLegacyCopy(store, ID, state, 2000),
+    ]);
+    expect(await captureLegacyCopy(store, ID, state, 3000)).toBe(true);
+    const captures = await store!.captures(ID);
+    expect(captures.ok && captures.value.length).toBe(1);
+  });
+
   it('become captures of their note on this device, never merged', async () => {
     const { store } = await offlineStore(idb());
     const doc = createYDoc();
@@ -532,9 +642,13 @@ describe('expiry (D38)', () => {
     const now = 400 * day;
     await storedEdit(await storeAt(indexed, now - LOCAL_COPY_MAX_AGE_MS - day), ID, 'Old');
     await storedEdit(await storeAt(indexed, now - day), 'BBBBBBBBBBBBBBBBBBBBBB', 'Recent');
-    const state = Y.encodeStateAsUpdate(createYDoc());
-    await captureLegacyCopy(store, ID, state, now - LOCAL_COPY_MAX_AGE_MS - 1);
-    await captureLegacyCopy(store, ID, state, now - 1000);
+    const copy = (text: string) => {
+      const doc = createYDoc();
+      doc.get('lexical-y').insert(0, text);
+      return Y.encodeStateAsUpdate(doc);
+    };
+    await captureLegacyCopy(store, ID, copy('old copy'), now - LOCAL_COPY_MAX_AGE_MS - 1);
+    await captureLegacyCopy(store, ID, copy('recent copy'), now - 1000);
     expect(await purgeExpired(store!, now)).toBe(2);
     const old = await store!.slots(ID);
     expect(old.ok && old.value).toEqual([]);

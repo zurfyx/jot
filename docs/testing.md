@@ -409,7 +409,10 @@ Durable Objects, over real WebSockets.
   edits are kept on this device with Copy your version, stays stored, and is refused again
   after a reload; a copy older than 90 days is gone after the landing page loads with the
   clock moved on; ⋯ → Local copies counts two notes, clears them, and the note then opens
-  as the server has it;
+  as the server has it; edits restored from the device whose sync step 2 is dropped keep the
+  pill off Saved and the copy stored, and a new connection gets them through, echoed, before
+  the copy goes; after Clear local copies, the open note's unsynced edit is counted, said to
+  be only in this tab, and closing asks, until the next edit stores both lines again;
 - new notes (D23): "Start a new note" opens a synced `/n/<id>` that a second browser joins
   and that survives a reload; `/new` replaces itself with a fresh note each time; ⋯ → New
   note and ⌘K → New note open another empty one; a `jot:draft` left by the earlier version

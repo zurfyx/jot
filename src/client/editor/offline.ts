@@ -10,13 +10,18 @@
 import type { HeadlessYConfig } from '@lexical/y/headless';
 import {
   openYOfflineStore,
+  recoverYOfflineEdits,
   wrapLeftoversAsQuote,
   Y_OFFLINE_DEFAULTS,
   type YAutoReplay,
   type YLeftovers,
   type YOfflineCapture,
   type YOfflineErrorCode,
+  type YOfflineBinding,
   type YOfflineLoaded,
+  type YOfflineRecovered,
+  type YOfflineResult,
+  type YOfflineSession,
   type YOfflineLocks,
   type YOfflineStage,
   type YOfflineStore,
@@ -25,6 +30,7 @@ import {
 import * as Y from '@y/y';
 
 import { jotNodesExtension } from '../../shared/nodes';
+import { LEFTOVERS_ROOT } from '../../shared/protocol';
 import { SCHEMA_VERSION } from '../../shared/schema';
 
 /**
@@ -56,7 +62,7 @@ export function leftoversLabel(capturedAt: number): string {
  * label line, then each block, a paragraph as a quote. Nothing typed is
  * dropped, and the person merges by hand.
  */
-export const OFFLINE_LEFTOVERS: YLeftovers = {
+export const OFFLINE_LEFTOVERS: YLeftovers & { wrap: NonNullable<YLeftovers['wrap']> } = {
   wrap: wrapLeftoversAsQuote((context) => leftoversLabel(context.capturedAt)),
   placement: 'after-block',
 };
@@ -93,7 +99,7 @@ export const OFFLINE_CONFIG: HeadlessYConfig = {
  * tab holds an older version of the database open), `corrupt`, `closed`,
  * `newer`, `failed`; `threw` for anything that threw instead of answering.
  */
-export type LocalProblem = YOfflineErrorCode | 'threw';
+export type LocalProblem = YOfflineErrorCode | 'threw' | 'cleared';
 
 /** What the page says about a {@link LocalProblem}: why, in a few words. */
 export function localProblemText(problem: LocalProblem): string {
@@ -107,6 +113,8 @@ export function localProblemText(problem: LocalProblem): string {
       return 'Another jot tab is holding this device’s copy open; reload the other tabs';
     case 'newer':
       return 'A newer jot wrote this device’s copy; reload to update';
+    case 'cleared':
+      return 'Local copies were cleared';
     default:
       return 'Edits couldn’t be saved on this device';
   }
@@ -275,6 +283,44 @@ export async function prepareNote(
 }
 
 /**
+ * A slot this page could not open the note from (building the session from it
+ * threw): its state becomes a capture of the note, written into it as
+ * leftovers once it opens without it, and the rows this page loaded go (a live
+ * tab's stay). False when it could not be kept: the slot then stays as it was.
+ */
+export async function setAsideLoaded(prepared: PreparedNote, id: string): Promise<boolean> {
+  const { store, loaded } = prepared;
+  if (store === null || loaded === null || loaded.state === null) {
+    loaded?.slot?.close();
+    return false;
+  }
+  try {
+    const now = Date.now();
+    const put = await store.putCapture({
+      id: `set-aside-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      key: id,
+      epoch: loaded.epoch,
+      reason: 'stale',
+      capturedAt: now,
+      state: loaded.state,
+      json: null,
+      text: null,
+      differs: false,
+      base: loaded.base,
+      claimed: false,
+    });
+    if (put.ok) {
+      await loaded.slot?.discard();
+    }
+    return put.ok;
+  } catch {
+    return false;
+  } finally {
+    loaded.slot?.close();
+  }
+}
+
+/**
  * The rows of a slot that still read become a capture (no base, so its blocks
  * go into the note as leftovers), and the slot goes. With nothing readable, or
  * if the capture isn't stored, the slot stays as it was.
@@ -307,10 +353,139 @@ async function keepSalvage(
   }
 }
 
+/** Origin of the transaction that records captures written into the note. */
+export const LEFTOVERS_ORIGIN = 'jot-leftovers';
+
+/** The ids of the captures already written into `doc` as leftovers (D38). */
+export function writtenCaptures(doc: Y.Doc): Set<string> {
+  try {
+    return new Set(Object.keys(doc.get(LEFTOVERS_ROOT).getAttrs()));
+  } catch {
+    return new Set();
+  }
+}
+
+/** Records in `doc` that these captures were written into it. */
+export function recordWritten(doc: Y.Doc, captures: readonly YOfflineCapture[]): void {
+  if (captures.length === 0) {
+    return;
+  }
+  doc.transact(() => {
+    const root = doc.get(LEFTOVERS_ROOT);
+    for (const capture of captures) {
+      root.setAttr(capture.id, capture.capturedAt);
+    }
+  }, LEFTOVERS_ORIGIN);
+}
+
+/**
+ * Puts what this device captured of note `key` back into it (D38), once: a
+ * capture the note already records as written (its own record of being
+ * written was lost to a failed write or a closed tab) is deleted first, and
+ * without block ids a second replay would write it again, so if it can't go,
+ * nothing is written this time. Then `recoverYOfflineEdits` writes each capture
+ * in, and what went in is recorded in the note beside the leftovers. Answers
+ * the captures still worth a look (not written, and holding something the note
+ * lacks); one the note holds in full is deleted once nothing rests on it.
+ */
+export async function recoverIntoNote(input: {
+  doc: Y.Doc;
+  binding: YOfflineBinding;
+  store: YOfflineStore;
+  key: string;
+  epoch: string;
+  session: YOfflineSession;
+  mayWrite: boolean;
+}): Promise<YOfflineResult<YOfflineRecovered[]>> {
+  const { doc, store, key } = input;
+  const written = writtenCaptures(doc);
+  let mayWrite = input.mayWrite;
+  const before = await store.captures(key);
+  if (before.ok) {
+    for (const capture of before.value) {
+      if (written.has(capture.id)) {
+        const deleted = await store.deleteCapture(key, capture.id);
+        mayWrite &&= deleted.ok;
+      }
+    }
+  }
+  // The captures this call wrote leftovers for, by when they were taken: the
+  // wrap runs inside the replay's editor update.
+  const wrapped = new Set<number>();
+  const wrap = OFFLINE_LEFTOVERS.wrap!;
+  const result = await recoverYOfflineEdits({
+    binding: input.binding,
+    store,
+    key,
+    epoch: input.epoch,
+    stage: mayWrite ? OFFLINE_STAGE : 'persist',
+    autoReplay: OFFLINE_AUTO_REPLAY,
+    leftovers: {
+      placement: OFFLINE_LEFTOVERS.placement,
+      wrap: (blocks, context) => {
+        wrapped.add(context.capturedAt);
+        return wrap(blocks, context);
+      },
+    },
+    config: OFFLINE_CONFIG,
+    session: input.session,
+  });
+  if (!result.ok) {
+    // The recovery stopped on a store write: a capture it wrote and could not
+    // mark resolved is still claimed by it, and its leftovers are in the note.
+    if (wrapped.size > 0) {
+      const after = await store.captures(key);
+      if (after.ok) {
+        recordWritten(
+          doc,
+          after.value.filter(
+            (capture) =>
+              capture.claimed && capture.resolved === undefined && wrapped.has(capture.capturedAt),
+          ),
+        );
+      }
+    }
+    return result;
+  }
+  recordWritten(
+    doc,
+    result.value
+      .filter(
+        ({ replay }) =>
+          replay !== null && (replay.inserted.length > 0 || replay.applied.length > 0),
+      )
+      .map(({ capture }) => capture),
+  );
+  const kept: YOfflineRecovered[] = [];
+  for (const entry of result.value) {
+    if (written.has(entry.capture.id) || entry.replay !== null) {
+      continue;
+    }
+    if (holdsNothingNew(entry.capture.state, doc)) {
+      if (!input.session.hasUnsyncedEdits) {
+        await store.deleteCapture(key, entry.capture.id);
+      }
+    } else {
+      kept.push(entry);
+    }
+  }
+  return { ok: true, value: kept };
+}
+
+/** A capture id from its content: the same copy, read twice, is one capture. */
+async function contentId(state: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', state as Uint8Array<ArrayBuffer>),
+  );
+  return [...digest.slice(0, 12)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * Puts a copy an earlier jot kept in localStorage (D18) on this device as a
- * capture of its note, never merged into it. False when it could not be
- * stored (no store here): the caller keeps the copy.
+ * capture of its note, never merged into it. Its id comes from its content,
+ * so two tabs taking the same copy make one capture, and a capture already
+ * stored (written into the note, or not yet) is left as it is. False when it
+ * could not be stored (no store here): the caller keeps the copy.
  */
 export async function captureLegacyCopy(
   store: YOfflineStore | null,
@@ -321,8 +496,13 @@ export async function captureLegacyCopy(
   if (store === null) {
     return false;
   }
+  const captureId = `legacy-${await contentId(state)}`;
+  const existing = await store.captures(id);
+  if (existing.ok && existing.value.some((each) => each.id === captureId)) {
+    return true;
+  }
   const capture: YOfflineCapture = {
-    id: `legacy-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    id: captureId,
     key: id,
     epoch: null,
     reason: 'legacy',
@@ -421,7 +601,8 @@ export async function countLocalCopies(store: YOfflineStore): Promise<LocalCopie
       const captures = await store.captures(key);
       const unsynced =
         (slots.ok && slots.value.some((info) => info.hasUnsyncedEdits)) ||
-        (captures.ok && captures.value.length > 0);
+        // A resolved capture is already in its note, as leftovers.
+        (captures.ok && captures.value.some((capture) => capture.resolved === undefined));
       notes += unsynced ? 1 : 0;
     }
     return { notes };
@@ -430,26 +611,67 @@ export async function countLocalCopies(store: YOfflineStore): Promise<LocalCopie
   }
 }
 
+/** Tabs of this browser hear of a Clear local copies here. */
+const CLEARED_CHANNEL = 'jot:local-copies-cleared';
+const clearedListeners = new Set<() => void>();
+let clearedChannel: BroadcastChannel | null = null;
+
+/**
+ * Calls `listener` when local copies are cleared, in this page or another tab
+ * of this browser: an open note's session starts over, and until it has kept
+ * the note again it says its unsynced edits are only in this tab.
+ */
+export function onLocalCopiesCleared(listener: () => void): () => void {
+  clearedListeners.add(listener);
+  if (clearedChannel === null && typeof BroadcastChannel === 'function') {
+    clearedChannel = new BroadcastChannel(CLEARED_CHANNEL);
+    clearedChannel.onmessage = () => {
+      for (const each of clearedListeners) {
+        each();
+      }
+    };
+  }
+  return () => {
+    clearedListeners.delete(listener);
+    if (clearedListeners.size === 0 && clearedChannel !== null) {
+      clearedChannel.close();
+      clearedChannel = null;
+    }
+  };
+}
+
 /**
  * Clear local copies (D38): removes everything this device keeps for every
- * note, other tabs' unsynced edits included. A page still open keeps what it
- * holds in memory and syncs it when it can. True when every note was cleared.
+ * note, other tabs' unsynced edits included, and tells every open note (this
+ * page's and other tabs'). A page still open keeps what it holds in memory and
+ * syncs it when it can. True when every note was cleared.
  */
 export async function clearLocalCopies(store: YOfflineStore): Promise<boolean> {
+  let ok = true;
   try {
     const keys = await store.keys();
     if (!keys.ok) {
-      return false;
+      ok = false;
+    } else {
+      for (const key of keys.value) {
+        const cleared = await store.clear(key, { slots: 'all', captures: 'all' });
+        ok &&= cleared.ok;
+      }
     }
-    let ok = true;
-    for (const key of keys.value) {
-      const cleared = await store.clear(key, { slots: 'all', captures: 'all' });
-      ok &&= cleared.ok;
-    }
-    return ok;
   } catch {
-    return false;
+    ok = false;
   }
+  for (const listener of clearedListeners) {
+    listener();
+  }
+  try {
+    const channel = new BroadcastChannel(CLEARED_CHANNEL);
+    channel.postMessage('cleared');
+    channel.close();
+  } catch {
+    // No BroadcastChannel: other tabs find out on their next open.
+  }
+  return ok;
 }
 
 /**

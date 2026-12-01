@@ -199,7 +199,8 @@ test('the server’s sync step 1 alone acknowledges an edit whose echo was lost'
   link.dropEchoes = true;
   await appendLine(page, 'Echo lost');
   await expect(pill(page)).toHaveText('Saving…');
-  // Kept on this device (D38): nothing to ask.
+  // Kept on this device (D38), once its write there has landed: nothing to ask.
+  await page.waitForTimeout(500);
   expect(await asksBeforeLeaving(page)).toBe(false);
 
   // Reconnecting: the server's sync step 1 shows it has the edit, but its
@@ -249,6 +250,8 @@ test('cutting the network shows Offline at once; closing the tab keeps the edits
   await context.setOffline(true);
   await appendLine(page, 'Typed after the cut');
   await expect(pill(page)).toHaveText('Offline · saved on this device', { timeout: 2000 });
+  // Once its write to this device has landed (milliseconds), nothing asks.
+  await page.waitForTimeout(500);
   expect(await asksBeforeLeaving(page)).toBe(false);
 
   // The explorer's repro: close the tab five seconds after the cut.
@@ -292,6 +295,8 @@ test('reloading with edits waiting asks nothing, and the note opens with them (J
   await expect(pill(page)).toHaveText('Offline · no edits waiting');
   await appendLine(page, 'Waiting line');
   await expect(pill(page)).toHaveText('Offline · saved on this device');
+  // Each update is stored as it is made; a person reloads a moment after typing.
+  await page.waitForTimeout(500);
 
   const dialogs: string[] = [];
   page.on('dialog', (dialog) => {
@@ -300,8 +305,9 @@ test('reloading with edits waiting asks nothing, and the note opens with them (J
   });
   await page.reload();
   expect(dialogs).toEqual([]);
-  // Work offline doesn't survive a reload: the page syncs what this device kept.
-  await expect(pill(page)).toHaveText(/^Synced · /, { timeout: 15_000 });
+  // Work offline doesn't survive a reload: the page syncs what this device
+  // kept, and says Saved once the relay has echoed it.
+  await expect(pill(page)).toHaveText(/^Saved · /, { timeout: 15_000 });
   await expect(editor(page)).toContainText('Saved line');
   await expect(editor(page)).toContainText('Waiting line');
   const other = await (await newContext()).newPage();

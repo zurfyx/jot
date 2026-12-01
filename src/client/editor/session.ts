@@ -17,10 +17,10 @@ import {
 } from '@lexical/y';
 import {
   attachYOfflineSession,
-  recoverYOfflineEdits,
   type YOfflineRecovered,
   type YOfflineSession,
   type YOfflineStage,
+  type YOfflineVerdict,
 } from '@lexical/y/offline';
 import { Awareness } from '@y/protocols/awareness';
 import { WebsocketProvider } from '@y/websocket';
@@ -41,23 +41,21 @@ import {
   NOTE_STATUS_REJECTED,
   SYNC_STEP_1,
 } from '../../shared/protocol';
-import { excludeServerState, type Unconfirmed } from './confirm';
+import { excludeServerState, type Unconfirmed, unconfirmedSince } from './confirm';
 import { REGISTRY_ORIGIN } from './blame/registry';
 import { jotEditorExtension } from './extensions';
 import { localUser } from './presence';
 import { handOff, handOffCapture, type HandoffResult } from './handoff';
 import { guardLeave, listenToNetwork } from './network';
 import {
-  OFFLINE_AUTO_REPLAY,
-  OFFLINE_CONFIG,
-  OFFLINE_LEFTOVERS,
   OFFLINE_STAGE,
   OFFLINE_WRITE_DELAY_MS,
-  holdsNothingNew,
   type LocalProblem,
   noteReleasing,
+  onLocalCopiesCleared,
   type PreparedNote,
   purgeExpired,
+  recoverIntoNote,
 } from './offline';
 import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
@@ -87,6 +85,12 @@ export interface NoteOffline {
    * that keeps failing. Null while every edit the server lacks is on the device.
    */
   problem: ReadonlySignal<LocalProblem | null>;
+  /**
+   * Why this device's copy of the note couldn't be opened from, when it
+   * couldn't (`corrupt`: what read was kept as a capture; `threw`, `failed`: it
+   * stays for the next open). Not a reason edits aren't kept.
+   */
+  loadProblem: ReadonlySignal<LocalProblem | null>;
   /** Every edit the server lacks is kept on this device (a store, and no problem). */
   onDevice: ReadonlySignal<boolean>;
   /**
@@ -242,6 +246,12 @@ export function createNoteSession(
     prepared.store === null ? (prepared.problem ?? 'unavailable') : null,
   );
   const offlineCaptures = signal<YOfflineRecovered[] | null>(null);
+  // Why what this device kept of the note couldn't be opened from, or put
+  // back (`corrupt`, `threw`, `failed`): said above the note; not a reason
+  // edits aren't kept.
+  const loadProblem = signal<LocalProblem | null>(
+    prepared.store === null ? null : prepared.problem,
+  );
   const attachOffline = (
     store: PreparedNote['store'],
     from: { epoch: string | null; loaded: typeof stored } = {
@@ -279,9 +289,24 @@ export function createNoteSession(
   // copy synced, so a document of a replaced note never makes its unsynced
   // edits the base (D38).
   let markSynced: (() => void) | null = null;
-  // A write that succeeds again clears the problem.
+  // A local update on its way to this device: `writingLocally` until the
+  // session's flush after the latest one settles.
+  const writingLocally = signal(false);
+  let writes = 0;
+  const trackLocalWrite = () => {
+    const mine = ++writes;
+    writingLocally.value = true;
+    void offline.flush().finally(() => {
+      if (mine === writes) {
+        writingLocally.value = false;
+      }
+    });
+  };
+  // A write that succeeds again clears the problem (a cleared slot waits for
+  // the page's next own edit, below).
   const onAfterTransaction = () => {
-    if (offlineProblem.peek() !== null && offlineStage !== 'off') {
+    const problem = offlineProblem.peek();
+    if (problem !== null && problem !== 'cleared' && offlineStage !== 'off') {
       void offline.flush().then((result) => {
         if (result.ok && offline.persisted) {
           offlineProblem.value = null;
@@ -386,6 +411,18 @@ export function createNoteSession(
         }
       }
     }
+    if (origin !== provider && offlineStage !== 'off') {
+      trackLocalWrite();
+    }
+    // After Clear local copies, the page's next own edit stores the note
+    // again (the restarted session's first row is the whole document).
+    if (origin !== provider && offlineProblem.peek() === 'cleared') {
+      void offline.flush().then((result) => {
+        if (result.ok && offline.persisted && offlineProblem.peek() === 'cleared') {
+          offlineProblem.value = null;
+        }
+      });
+    }
     // The provider's own update listener ran first (it was added first), so
     // a local update is already unconfirmed here.
     refreshUnsaved();
@@ -415,6 +452,17 @@ export function createNoteSession(
     params: handshakeParams(handshake()),
   });
 
+  let restored: Unconfirmed | null = null;
+  // Edits restored from this device are the page's own, unacknowledged until
+  // the relay echoes the sync step 2 that carries them (D38): only then may
+  // the device's copy go, and until then the pill says so.
+  if (stored !== null && stored.hasUnsyncedEdits && stored.state !== null) {
+    restored = unconfirmedSince(stored.state, stored.base);
+    if (restored !== null) {
+      provider.unconfirmedUpdates.push(restored);
+    }
+  }
+
   // The fence's verdict, first on every connection (D34).
   provider.messageHandlers[MESSAGE_NOTE_FENCE] = (_encoder, decoder) => {
     const verdict = decoding.readVarUint(decoder);
@@ -422,7 +470,7 @@ export function createNoteSession(
     decoding.readVarUint(decoder);
     if (verdict === FENCE_STALE) {
       offered = null;
-      startHandoff(roomGeneration);
+      startHandoff();
     } else if (verdict === FENCE_REFUSE_LAYOUT) {
       offered = null;
       provider.disconnect();
@@ -436,7 +484,7 @@ export function createNoteSession(
       // are captured and the page opens the note afresh, as for stale.
       void offline.serverEpoch(roomGeneration).then((result) => {
         if (result.kind === 'moved') {
-          startHandoff(roomGeneration);
+          startHandoff(result);
         } else if (result.kind === 'same') {
           markSynced = result.markSynced;
           confirmToStore();
@@ -446,7 +494,9 @@ export function createNoteSession(
   };
 
   let handoff: Promise<HandoffResult> | null = null;
-  const startHandoff = (roomGeneration: string) => {
+  // `moved`: the offline session already froze the binding and answered with
+  // its capture (an admit verdict at a generation it wasn't made against).
+  const startHandoff = (moved?: Extract<YOfflineVerdict, { kind: 'moved' }>) => {
     provider.disconnect();
     if (handoff !== null) {
       return;
@@ -460,10 +510,19 @@ export function createNoteSession(
       }
     }
     handoff = (async (): Promise<HandoffResult> => {
-      // On this device first (D38): the session freezes the binding and
-      // keeps what it holds as a capture, which the fresh session lists.
-      const result = await offline.serverEpoch(roomGeneration, { reason: 'stale' });
-      if (result.kind === 'moved') {
+      // On this device first (D38): the session freezes the binding and keeps
+      // what it holds as a capture, which the fresh session writes into the
+      // note. `freeze`, not `serverEpoch`: a session that never learnt its
+      // epoch would adopt the new one, and its edits would then sync.
+      let result: YOfflineVerdict | null = moved ?? null;
+      if (result === null && offlineStage !== 'off' && !offline.ended) {
+        try {
+          result = await offline.freeze({ reason: 'stale' });
+        } catch (error) {
+          console.error('jot: the offline edits could not be kept on this device', error);
+        }
+      }
+      if (result !== null && result.kind === 'moved') {
         if (result.saved.ok || result.capture === null) {
           return 'saved';
         }
@@ -476,7 +535,7 @@ export function createNoteSession(
           clients: [...ownClients],
         });
       }
-      // No store here (stage off): the record upload (D34).
+      // No store here (stage off), or the capture threw: the record upload (D34).
       return handOff({
         noteId: id,
         binding: collab.binding,
@@ -484,16 +543,21 @@ export function createNoteSession(
         clients: [...ownClients],
       });
     })();
-    void handoff.then((result) => {
-      if (result === 'saved') {
-        fence.value = 'saved';
-        for (const listener of replaceListeners) {
-          listener();
+    void handoff
+      .catch((error: unknown) => {
+        console.error('jot: the offline edits could not be handed off', error);
+        return 'refused' as HandoffResult;
+      })
+      .then((result) => {
+        if (result === 'saved') {
+          fence.value = 'saved';
+          for (const listener of replaceListeners) {
+            listener();
+          }
+        } else {
+          fence.value = 'failed';
         }
-      } else {
-        fence.value = 'failed';
-      }
-    });
+      });
   };
 
   // jot's own message: the stored size, and whether an update was rejected.
@@ -552,6 +616,15 @@ export function createNoteSession(
     handleSync(encoder, decoder, ...rest);
     if (stateVector !== null) {
       provider.unconfirmedUpdates = excludeServerState(provider.unconfirmedUpdates, stateVector);
+      // What the server lacked of the restored edits is this page's edit
+      // ("Saved" once echoed); what it already had was saved before.
+      if (restored !== null) {
+        // (Deletions it already had are confirmed by its step 2, next.)
+        if (provider.unconfirmedUpdates.includes(restored) && !restored.ids.inserts.isEmpty()) {
+          edited.value = true;
+        }
+        restored = null;
+      }
     }
     settle();
     refreshUnsaved();
@@ -642,44 +715,29 @@ export function createNoteSession(
       offlineCaptures.value = [];
       return;
     }
-    const active = collab.status.peek() === 'active';
     try {
       await purgeExpired(store, Date.now(), [id]);
-      const result = await recoverYOfflineEdits({
+      const result = await recoverIntoNote({
+        doc,
         binding: collab.collab,
         store,
         key: id,
         epoch: generation,
-        // Replay writes into the note: only into an editable one.
-        stage: active ? offlineStage : 'persist',
-        autoReplay: OFFLINE_AUTO_REPLAY,
-        leftovers: OFFLINE_LEFTOVERS,
-        config: OFFLINE_CONFIG,
         session: offline,
+        // Replay writes into the note: only into an editable one.
+        mayWrite: collab.status.peek() === 'active',
       });
       if (result.ok) {
-        // A capture the note already holds all of goes (once the server has
-        // everything this page holds, so nothing rests on it).
-        const kept: YOfflineRecovered[] = [];
-        for (const entry of result.value) {
-          if (holdsNothingNew(entry.capture.state, doc)) {
-            if (!offline.hasUnsyncedEdits) {
-              await store.deleteCapture(id, entry.capture.id);
-            }
-          } else {
-            kept.push(entry);
-          }
-        }
-        offlineCaptures.value = kept;
+        offlineCaptures.value = result.value;
       } else {
-        offlineProblem.value = result.error.code;
+        loadProblem.value = result.error.code;
         offlineCaptures.value = await rawCaptures();
       }
     } catch (error) {
       // The captures stay on this device; ⋯ → Offline edits lists them as
       // they are (View, Export), and the page says why.
       console.error('jot: offline edits could not be put back', error);
-      offlineProblem.value = 'threw';
+      loadProblem.value = 'threw';
       offlineCaptures.value = await rawCaptures();
     }
   };
@@ -742,7 +800,10 @@ export function createNoteSession(
   // Every edit the server lacks is on this device, or the page asks before it
   // goes: the only leave prompt (D38).
   const onDevice = computed(() => offlineStage !== 'off' && offlineProblem.value === null);
-  const atRisk = computed(() => save.unsaved.value && !onDevice.value);
+  // Also while a write to this device is still on its way (each update is its
+  // own IndexedDB transaction): normally a few milliseconds after a keystroke,
+  // longer on a busy device, and leaving in that window would lose it.
+  const atRisk = computed(() => save.unsaved.value && (!onDevice.value || writingLocally.value));
   const stopGuard = guardLeave(window, atRisk);
 
   // Connect in a task, so React Strict Mode's mount, unmount, mount opens one
@@ -758,6 +819,37 @@ export function createNoteSession(
   };
   const stopCap = cap.subscribe(holdReadOnly);
   const stopEditable = editor.registerEditableListener(holdReadOnly);
+
+  // Clear local copies, here or in another tab: this note's slot went too, so
+  // the session starts over. What the page holds unsynced is then only in
+  // this tab: the pill counts it and leaving asks, until the next own edit
+  // stores the note again.
+  function clearedLocally() {
+    if (offlineStage === 'off' || offline.ended || prepared.store === null) {
+      return;
+    }
+    offline.dispose();
+    markSynced = null;
+    if (syncedTimer !== null) {
+      clearTimeout(syncedTimer);
+      syncedTimer = null;
+    }
+    offline = attachOffline(prepared.store, { epoch: generation, loaded: null });
+    offlineCaptures.value = [];
+    if (provider.unconfirmedUpdates.length > 0 || pendingEdits.peek() > 0) {
+      offlineProblem.value = 'cleared';
+    }
+    if (generation !== null) {
+      const confirmedAt = generation;
+      void offline.serverEpoch(confirmedAt).then((result) => {
+        if (result.kind === 'same' && generation === confirmedAt) {
+          markSynced = result.markSynced;
+          confirmToStore();
+        }
+      });
+    }
+  }
+  const stopCleared = onLocalCopiesCleared(clearedLocally);
 
   return {
     noteId: id,
@@ -798,6 +890,7 @@ export function createNoteSession(
     offline: {
       stage: offlineStage,
       problem: offlineProblem,
+      loadProblem,
       onDevice,
       atRisk,
       captures: offlineCaptures,
@@ -808,24 +901,7 @@ export function createNoteSession(
         }
         await refreshCaptures();
       },
-      cleared() {
-        if (offlineStage === 'off' || offline.ended || prepared.store === null) {
-          return;
-        }
-        offline.dispose();
-        markSynced = null;
-        offline = attachOffline(prepared.store, { epoch: generation, loaded: null });
-        offlineCaptures.value = [];
-        if (generation !== null) {
-          const confirmedAt = generation;
-          void offline.serverEpoch(confirmedAt).then((result) => {
-            if (result.kind === 'same' && generation === confirmedAt) {
-              markSynced = result.markSynced;
-              confirmToStore();
-            }
-          });
-        }
-      },
+      cleared: clearedLocally,
     },
     generation: () => generation,
     onBeforeHandoff(listener) {
@@ -863,6 +939,7 @@ export function createNoteSession(
       stopGuard();
       save.dispose();
       stopConfirmed();
+      stopCleared();
       window.removeEventListener('pagehide', onPageHide);
       doc.off('afterTransaction', onAfterTransaction);
       // What is stored stays; the session lets go of its slot, and the note

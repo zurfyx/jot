@@ -26,9 +26,12 @@ fix for edits lost on navigation, reload or close (2026-11-30).
 - **The epoch is the note's generation** (D34): a page starts from the newest slot no live tab
   holds, presents its generation in the handshake, and the fence decides. Admitted, the edits
   sync with the note; stale, they become a capture. A tab still open keeps its own rows.
-- **Synced means the server held it for a while.** The `'same'` verdict's `markSynced()` runs
-  once the page is synced, nothing is unacknowledged and that has held for 3 s, longer than the
-  relay takes to write the note to storage (D37). Never after the relay refused an update.
+- **Synced means the server echoed it, and held it for a while.** Edits restored from the
+  device are unacknowledged like any local edit (the relay's echo of the page's sync step 2
+  confirms them, never the sync alone), so the pill says "Saved" only once they are back. The
+  `'same'` verdict's `markSynced()` runs once the page is synced, nothing is unacknowledged and
+  that has held for 3 s, longer than the relay takes to write the note to storage (D37); never
+  after the relay refused an update.
 - **Captures go into the note.** After the first confirmed sync, slots left at another
   generation become captures, and each capture is written into the note once, as one undo step
   (`autoReplay: 'replayable'`). jot stores no block ids, so no block is replayable: every block
@@ -46,10 +49,14 @@ fix for edits lost on navigation, reload or close (2026-11-30).
     later write that succeeds clears it;
   - a capture the store doesn't keep on a stale verdict goes to the note's offline edits as
     a record (D34); if that fails too, the page keeps it read only with Copy your version;
-  - a slot whose rows don't all read becomes a capture of what does; a recovery that throws
+  - a slot whose rows don't all read becomes a capture of what does, and the page says part of
+    its copy couldn't be read; a slot the note can't be opened from (building it throws) is set
+    aside as a capture and the note opens from the server, saying so; a recovery that throws
     lists the captures as stored; a session that throws while attaching runs without a store.
 - **The leave prompt asks only where this device keeps nothing**: an unacknowledged edit and
-  no store, or a store that is failing. Otherwise nothing asks, because nothing is lost.
+  no store, or a store that is failing, or a write to the device still on its way (a few
+  milliseconds after a keystroke, longer on a busy device). Otherwise nothing asks, because
+  nothing is lost.
 - **The pill** says "Offline · saved on this device" while edits wait on this device, and
   "Offline · N edits waiting" where they don't. "Saving…" and "Saved" still mean the server's
   acknowledgement (D37).
@@ -61,7 +68,9 @@ fix for edits lost on navigation, reload or close (2026-11-30).
   or capture whose newest write is older is purged on every page load once idle (where the
   database exists, so a visit that never opened a note creates nothing), and never loaded into
   a note. ⋯ → Local copies says how many notes hold unsynced edits here and clears them all,
-  warning that unsynced edits are lost; the open note keeps what is typed next.
+  warning that unsynced edits are lost. Every open note hears of it (in this tab and, over a
+  BroadcastChannel, in others): its session starts over, its unsynced edits are said to be only
+  in that tab (counted, and leaving asks) until its next edit stores the note again.
 
 ## Why
 
@@ -76,8 +85,8 @@ fix for edits lost on navigation, reload or close (2026-11-30).
 ## Consequences
 
 - The copy is per browser: another browser, or a cleared site, doesn't have it.
-- A tab closed in the same instant as a keystroke can lose that keystroke (each update is its
-  own IndexedDB transaction).
+- A tab closed in the same instant as a keystroke can lose that keystroke where the browser
+  doesn't ask (each update is its own IndexedDB transaction).
 - A page still needs the server to open a note: a note opened with no connection shows nothing
   until it syncs (D13's limit, unchanged).
 - A copy written into a note that moved on lands at the top with its label, in front of

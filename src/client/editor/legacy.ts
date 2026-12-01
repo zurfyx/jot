@@ -113,6 +113,25 @@ export const LEGACY_PUSH_ATTEMPTS = 4;
  * next note page.
  */
 async function pushCopy(id: string): Promise<void> {
+  pushing.add(id);
+  try {
+    // One tab at a time per copy (others wait, then find it gone), so two
+    // tabs never take it twice; its content-derived capture id is the guard
+    // where Web Locks are missing.
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    if (locks === undefined) {
+      await pushCopyNow(id);
+    } else {
+      await locks.request(`jot:legacy-copy:${id}`, () => pushCopyNow(id));
+    }
+  } catch (error) {
+    console.error('jot: a copy from an earlier jot was not handed on', error);
+  } finally {
+    pushing.delete(id);
+  }
+}
+
+async function pushCopyNow(id: string): Promise<void> {
   const key = `${LEGACY_PENDING_PREFIX}${id}`;
   const stored = readStored(key);
   const update = isNoteId(id) ? parseLegacyCopy(stored) : null;
@@ -121,8 +140,7 @@ async function pushCopy(id: string): Promise<void> {
     removeStored(key, stored);
     return;
   }
-  pushing.add(id);
-  try {
+  {
     const { store } = await offlineStore();
     if (await captureLegacyCopy(store, id, update)) {
       removeStored(key, stored);
@@ -153,7 +171,5 @@ async function pushCopy(id: string): Promise<void> {
     if (result !== 'later') {
       removeStored(key, stored);
     }
-  } finally {
-    pushing.delete(id);
   }
 }

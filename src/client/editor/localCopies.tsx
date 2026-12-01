@@ -103,9 +103,8 @@ export function LocalCopiesPanel({
   const clear = () => {
     setClearing('clearing');
     void offlineStore().then(async ({ store }) => {
+      // Every open note, this one included, hears of it and starts over.
       const ok = store !== null && (await clearLocalCopies(store));
-      // This note's slot went too: its session starts over.
-      session.offline.cleared();
       setClearing(ok ? 'cleared' : 'failed');
       again();
     });
@@ -141,8 +140,8 @@ export function LocalCopiesPanel({
       )}
       {session.unsaved.peek() && (
         <p {...stylex.props(styles.text, infoStyles.muted)}>
-          This note&rsquo;s unsynced edits stay in this tab; once you type again, this device keeps
-          the note until it syncs.
+          This note&rsquo;s unsynced edits then stay only in this tab, and leaving asks first, until
+          you type again: this device then keeps them until they sync.
         </p>
       )}
       <button

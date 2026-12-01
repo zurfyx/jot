@@ -37,3 +37,26 @@ export function unconfirmedDocument(doc: Y.Doc): Unconfirmed {
     created: Date.now() - 1000,
   };
 }
+
+/**
+ * What a document restored from this device (D38) holds that its base, the
+ * state the server was last known to hold, does not: as unconfirmed, so the
+ * relay's echo of the page's sync step 2 is what confirms it, never the sync
+ * alone. Deletions the base already had are left out (no echo would confirm
+ * them). With no base, the whole document. Null when there is nothing.
+ */
+export function unconfirmedSince(state: Uint8Array, base: Uint8Array | null): Unconfirmed | null {
+  let ids = Y.createContentIdsFromUpdate(state);
+  if (base !== null) {
+    ids = Y.excludeContentIds(ids, Y.createContentIdsFromUpdate(base));
+  }
+  if (ids.inserts.isEmpty() && ids.deletes.isEmpty()) {
+    return null;
+  }
+  return {
+    ids,
+    // Older than the provider's 500 ms merge window, so later edits get
+    // entries of their own.
+    created: Date.now() - 1000,
+  };
+}
