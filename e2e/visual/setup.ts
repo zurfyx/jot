@@ -40,7 +40,8 @@ export const ANA: Person = { name: 'Ana', color: 1, rank: 2 };
  * from a `Uint32Array(8)`, and nothing else in jot asks for eight 32-bit
  * words at once, so only client ids change: bit 20 is always set (every id
  * encodes to the same number of bytes), then the rank, then a per-page
- * counter, then random bits that keep ids unique. `BlockIdExtension` draws a
+ * counter, then random bits that keep ids unique. Two words at once (a capture
+ * id, a writer's id) get a fixed number of base-36 digits. `BlockIdExtension` draws a
  * block id from a `Uint8Array(21)` (D38), shown by the docs' inspector: it
  * becomes the rank and a per-page counter, unique on the page.
  */
@@ -61,6 +62,14 @@ export async function asPerson(context: BrowserContext, person: Person): Promise
       if (array instanceof Uint32Array && array.length === 8) {
         counter = (counter + 1) & 0xff;
         array[0] = 0x100000 | (rank << 16) | (counter << 8) | (array[0]! & 0xff);
+      } else if (array instanceof Uint32Array && array.length === 2) {
+        // `@lexical/y/offline` writes a capture id as these two words in base
+        // 36, and a capture written into a note leaves a receipt under it
+        // (D38): a word in [0x82000000, 0x84000000) is always 7 digits long,
+        // so the note's size is the same every run. Still random below.
+        for (let i = 0; i < 2; i++) {
+          array[i] = 0x82000000 | (array[i]! & 0x01ffffff);
+        }
       } else if (array instanceof Uint8Array && array.length === 21) {
         // Each byte is read as one of 64 characters (its low six bits).
         blocks++;
