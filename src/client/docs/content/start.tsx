@@ -117,12 +117,15 @@ export function QuickStart() {
         any other.
       </P>
       <P>
-        The extension's output also has a <C>status</C> signal: <C>'pending'</C> until the first
-        sync, then <C>'active'</C>, or <C>'readonly'</C> when the binding can't write the note
-        safely: a newer schema version or layout, content with no layout record, node types the
-        editor doesn't register, a type recorded with a storage kind this editor can't use, or an
-        older layout's root that needs converting. jot then says "Read only" and keeps the note
-        readable.
+        The binding reports every status with its cause through <C>onYStatus</C>, which{' '}
+        <C>YCollabExtension</C> requires: a handler, or <C>null</C> to read the extension's{' '}
+        <C>status</C> signal instead. It is <C>'pending'</C> until the first sync, then{' '}
+        <C>'active'</C>, or <C>'readonly'</C> when the binding can't write the note safely: a newer
+        schema version or layout, content with no layout record, node types the editor doesn't
+        register, a type recorded with a storage kind this editor can't use, an older layout's root
+        that needs converting, or a change the editor made that the layout can't store. jot's
+        handler keeps the cause, and its banner says what helps: a reload for a newer jot, a copy
+        first when the editor holds a change the note can't keep.
       </P>
       <H2>Install</H2>
       <Code source={SNIPPETS.install} />

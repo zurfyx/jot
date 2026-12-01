@@ -490,8 +490,10 @@ export class NoteRoom extends DurableObject<Env> {
     if (!prepared.changed) {
       return;
     }
-    // Everything a migration stores comes together (`write`): the state, its
-    // generation, the old generation's base and any pending material.
+    // What an in-place migration stores comes together (`write`): the state,
+    // its generation, the old generation's base and any pending material. A
+    // state past the cap starts a fresh document instead; there, pending
+    // material is kept only in the old base, as before this release.
     const { write } = prepared;
     if (write.state.byteLength > this.maxBytes()) {
       this.freshDocument(room, stored, write.state);
