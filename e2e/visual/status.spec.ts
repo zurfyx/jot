@@ -47,14 +47,14 @@ test('Connecting', async ({ context }) => {
   await shootElement(chrome(page), 'pill-connecting');
 });
 
-test('Offline, with edits waiting', async ({ context }) => {
+test('Offline, with edits saved on this device', async ({ context }) => {
   const page = await pageFor(context, GERARD);
   await openNote(page, freshNoteId());
   await pill(page).click();
   await editor(page).click();
   // One insertion, one edit: the count in the pill is the same every run.
   await page.keyboard.insertText('Written offline');
-  await expect(pill(page)).toHaveText('Offline · 1 edit waiting');
+  await expect(pill(page)).toHaveText('Offline · saved on this device');
   await rest(page);
   await shootElement(chrome(page), 'pill-offline');
 });

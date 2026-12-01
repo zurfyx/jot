@@ -28,7 +28,7 @@ out of the migrated note.
   exactly as that release read it, and every character, marker and node keeps its Yjs id.
 - Not adopted here: `QuoteContainerNode` (a quote stored as a container: every stored quote,
   a line, would open read only under the replacement until reseeded, so it needs its own
-  schema bump and decision), `@lexical/y/offline` (D13 stays deferred until jot chooses
+  schema bump and decision), `@lexical/y/offline` (adopted with local edits, D38, after jot chose
   to keep notes on the device) and the new setup API (the existing one keeps working).
 
 ## Why

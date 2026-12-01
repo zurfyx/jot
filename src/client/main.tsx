@@ -8,6 +8,7 @@ import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 
 import { App } from './App';
+import { purgeLocalCopiesWhenIdle } from './startupPurge';
 
 const root = document.getElementById('root')!;
 const app = (
@@ -22,3 +23,5 @@ if (root.hasChildNodes()) {
 } else {
   createRoot(root).render(app);
 }
+// Local copies past 90 days go, once the page is idle (D38).
+purgeLocalCopiesWhenIdle();

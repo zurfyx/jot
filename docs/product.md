@@ -62,16 +62,23 @@ version of the engine.
   request at a time; Esc or Stop cancels it (D21, D26).
 - **See the note's state.** The status pill says "Synced · 238 KB" (the note's Yjs size),
   "Saving…" the moment you type, "Saved · 238 KB" once the server has acknowledged every
-  edit you made, "Connecting…", "Offline · 3 edits waiting" (as soon as the browser reports
-  the network gone), "Saving 3 edits…" while reconnecting, or "Back online · merged". It
-  never says Saved or Synced while an edit of yours is still on its way. ⋯ → Note info shows
+  edit you made, "Connecting…", "Offline · saved on this device" (as soon as the browser
+  reports the network gone), "Saving 3 edits…" while reconnecting, or "Back online ·
+  merged". It never says Saved or Synced while an edit of yours is still on its way. ⋯ → Note info shows
   the size against the 2 MB cap, who is here, and until when the note is kept.
 - **Work offline on purpose.** ⋯ → Work offline, or a click on the pill, disconnects the
   note and keeps it editable, so a merge can be tried: edit in two windows, then
   Reconnect; blame then shows for four seconds, so the merge is visible. Losing the network
-  behaves the same way. Edits made offline stay in the page until it reconnects; closing or
-  reloading the tab while any edit is unacknowledged asks first where the browser allows
-  (not iOS Safari), and leaving anyway loses them (D13, D37).
+  behaves the same way.
+- **Keep typing through anything.** Every edit the server hasn't taken yet is kept on this
+  device (the browser's IndexedDB) until it has. Reload, close the tab, go to another note
+  and back, or lose the network: the note opens with those edits next time and sends them.
+  Nothing asks before you leave, because nothing is lost; only where this browser can't keep
+  them (a private window, storage turned off or full) does the page say so, count the edits
+  waiting, and ask before the tab closes (D38).
+- **Clear what this device keeps.** On a shared computer, ⋯ → Local copies says how many
+  notes hold unsynced edits here and clears them all, warning that unsynced edits are lost.
+  Local copies also expire on their own 90 days after they were written (D38).
 - **Read how it works.** `/docs` is a short guide for Lexical developers: a quick start,
   how a note is stored in Yjs (with a live inspector: type, and watch the Yjs tree change),
   presence, offline merging, blame, the AI peer, size limits, the relay and server-side
@@ -89,14 +96,18 @@ nofollow` and, with the links that create a note, disallowed in `robots.txt`; on
   Markdown for assistants (`llms.txt`) (D17, D32).
 - **Notes are small.** A note holds up to 2 MB of Yjs state. At 1.6 MB the page says
   "This note is almost full"; when an edit no longer fits, the page goes read only and says
-  "This note is full. Start a new note to keep writing." (D05).
-- **Offline edits are never lost.** If a note changed underneath a page that was offline
-  (it was created again after expiring, or upgraded to a newer layout), the page's edits
-  are saved apart under ⋯ → Offline edits, read only, to copy back in, for 90 days (D34).
+  "This note is full. Start a new note to keep writing.", and that the edits that didn't fit
+  are kept on this device, with Copy your version (D05, D38).
+- **Offline edits are never lost.** Edits kept on this device go into the note the next
+  time it opens. If the note changed underneath them meanwhile (it was created again after
+  expiring, or upgraded to a newer layout), they go in as leftovers, at the top under
+  "Offline edits that didn't merge · <time>", for the person to merge; a copy that can't be
+  put back waits under ⋯ → Offline edits, read only, to copy back in (D34, D38).
 - **Newer notes open read only.** A note written in a document layout this version of the
   binding can't write opens read only rather than being misread.
 
 ## Not in scope
 
 Accounts, permissions, version history, comments, search, export, private drafts, and
-keeping notes on the device. jot is a playground, not a place to keep things.
+keeping notes on the device: this device keeps only edits the server hasn't taken yet, and
+opening a note still needs the server. jot is a playground, not a place to keep things.

@@ -50,7 +50,27 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   and leaves one retry loop (none while the page keeps the provider off); `online` connects
   at once between retries, or closes the attempt in flight and lets its retry run, with the
   backoff reset (not while the page keeps the provider off); both go when stopped; the leave
-  guard asks only while an edit is unacknowledged and listens for `beforeunload` only then;
+  guard asks only while its signal is true and listens for `beforeunload` only then; the
+  pill says "Offline · saved on this device" while the edits waiting are kept on this
+  device, and counts them where they aren't (D38);
+- local edits (`editor/offline.test.ts`, D38, IndexedDB from `fake-indexeddb`, Web Locks
+  faked): a page's edits are stored under the note and its generation and a reload starts
+  from them, with a client id none of the stored rows has; a tab still open keeps its rows;
+  nothing is stored once the server holds everything; a note opened again in the same page
+  (in-app navigation) waits for the session that let go of it and starts from what it
+  stored; a note that moved on gets them as leftovers at the top under the label, the
+  note's version of a block both sides changed kept (paragraphs, list items, headings, code
+  blocks, check items), in what the binding stored as well as what the editor shows, and one
+  undo takes them out; a store that won't open is tried again by the next page and reads as
+  `unavailable`; slots and captures past 90 days go (every note's), a slot that old is never
+  loaded, and the startup purge creates no database where there was none; Clear local
+  copies counts the notes with unsynced edits and clears them all; a slot with a row that
+  doesn't read is kept as a capture of the rows that do, once however many pages read it at
+  once, and so is a copy set aside because the note couldn't be built from it; a capture
+  whose resolved mark is refused, or never lands because the tab closes, goes in once on the
+  next open after the stale-claim time, and another capture taken at the same moment by a
+  tab that died is not recorded as written and still goes in; a D18 copy taken by two pages
+  at once is one capture;
 - blame: two peers' documents turn into lines of runs (a heading, bold text, a line break,
   a list, typing inside someone else's line), matching Lexical's lines; shares in
   characters; unregistered clients stay unattributed; two people with one colour are
@@ -364,34 +384,54 @@ Durable Objects, over real WebSockets.
 - Work offline in two windows (from ⋯ and from the pill): edits wait on both sides, both
   stay editable, Reconnect merges both and shows "Back online · merged", then "Saved";
   the browser's `online` event doesn't end Work offline;
-- a dropped socket shows "Offline · N edits waiting" and syncs on reconnect;
+- a dropped socket shows "Offline · saved on this device" and syncs on reconnect;
 - edits typed into a link that died silently (the page still connected, its content
   swallowed) keep the pill on "Saving…", count as waiting once the drop is noticed, and
   merge when the link is back;
 - with the page's content held back (`page.routeWebSocket`), reconnecting stays "Saving N
   edits…" until the server has the edits, then shows "Back online · merged";
-- the save state (`save-state.spec.ts`, D37): typing goes "Synced" → "Saving…" → "Saved"
-  (recorded from the pill), and a reload then asks nothing; a collaborator's edits leave the
-  pill on "Synced" with no leave prompt; with the page's content held back while connected,
-  the pill stays "Saving…" and a reload asks first, then "Saved" once it is released; an
-  edit whose echo is lost is acknowledged by the next connection's sync step 1 alone, with
-  its step 2 held back: the pill says "Connecting…" within 500 ms of step 1 (not at the
-  provider's own 4 s status check) and leaving asks nothing; cutting the network
-  (`context.setOffline`, J-001) shows "Offline · N edits waiting" within 2 s, closing the
-  tab asks first, staying keeps the edits, and back online they merge and another browser
-  has them; with Work offline edits waiting, a reload asks first, and leaving anyway loses
-  them (D13);
+- the save state (`save-state.spec.ts`, D37, D38): typing goes "Synced" → "Saving…" →
+  "Saved" (recorded from the pill), and a reload then asks nothing; a collaborator's edits
+  leave the pill on "Synced" with no leave prompt; with the page's content held back while
+  connected, the pill stays "Saving…" and nothing asks (the edit is on this device), then
+  "Saved" once it is released; with IndexedDB refusing to open, the same held edit says why
+  above the note and a reload asks first; an edit whose echo is lost is acknowledged by the
+  next connection's sync step 1 alone, with its step 2 held back: the pill says
+  "Connecting…" within 500 ms of step 1 (not at the provider's own 4 s status check);
+  cutting the network (`context.setOffline`, the jot explorer's J-001 repro) shows
+  "Offline · saved on this device" within 2 s, closing the tab five seconds later asks
+  nothing, and the note opens online with the edit, which another browser then has; with
+  Work offline edits waiting (J-003), a reload asks nothing and the note opens with them;
+- local edits (`local-edits.spec.ts`, D38): with the note's sockets refused, an edit typed,
+  a reload, then the server back: the edit merges, and another browser has it; offline,
+  typed, the tab closed, reopened online: the edit is replayed, the copy goes once the
+  server holds it, and after two more reloads the note holds the line once (on the page,
+  on the server, in another browser); a copy reopened twice before it syncs still applies
+  once; ⋯ → New note then Back, offline, and again online the moment after typing, loses
+  nothing; two clients, one offline with its tab closed, merge on reopen; with IndexedDB
+  refusing to open, the pill counts the edits, the page says why, ⋯ has no Local copies,
+  and closing asks; an edit the relay refuses at the 2 MB cap keeps the note full, says the
+  edits are kept on this device with Copy your version, stays stored, and is refused again
+  after a reload; a copy older than 90 days is gone after the landing page loads with the
+  clock moved on; ⋯ → Local copies counts two notes, clears them, and the note then opens
+  as the server has it; edits restored from the device whose sync step 2 is dropped keep the
+  pill off Saved and the copy stored, and a new connection gets them through, echoed, before
+  the copy goes; after Clear local copies, the open note's unsynced edit is counted, said to
+  be only in this tab, and closing asks, until the next edit stores both lines again, and the
+  same when another tab clears; a copy with a row that doesn't read says so above the note
+  and writes what reads into it once;
 - new notes (D23): "Start a new note" opens a synced `/n/<id>` that a second browser joins
   and that survives a reload; `/new` replaces itself with a fresh note each time; ⋯ → New
   note and ⌘K → New note open another empty one; a `jot:draft` left by the earlier version
   shows up in the next new note exactly once (its two lines, no extra empty one), reaches
   a second browser, and is cleared; with the editor chunk held back, a start claims
   nothing and the draft survives the page closing; with `localStorage` throwing, `/new` and
-  "Start a new note" still open fresh notes; a leftover draft lands in the new note's
-  offline edits, once; a `jot:pending:<id>` copy reaches its own note's offline edits (not
-  either note) when a note page opens, shows as this browser's and as another visitor's
-  elsewhere, and is cleared; a copy the server already holds, with a deletion, is cleared
-  and asks nobody to look at it; a copy is uploaded once, not on every page;
+  "Start a new note" still open fresh notes; a leftover draft goes into the new note as
+  labelled leftovers (D38), once, and another browser has them; a `jot:pending:<id>` copy
+  goes into its own note (not the new one) as leftovers when a page opens it, another
+  browser has them, and it is cleared; a copy the server already holds, with a deletion, is
+  cleared and asks nobody to look at it; a copy is taken onto this device once and never
+  uploaded;
 - Aa is disabled on a read-only note, and an open Aa menu closes when the note turns read
   only;
 - blame, with two people in separate browser contexts: off, nothing is painted; on,
@@ -441,10 +481,16 @@ Durable Objects, over real WebSockets.
   code block has the light thumb;
 - a note a newer jot wrote opens read only with its banner (Aa disabled);
 - the generation fence (`e2e/fence.spec.ts`): a page offline while its note moved on (a
-  development-only route gives the note a new incarnation and closes its sockets) hands
-  its edits off and reconnects into the note as it is; its edits are under its banner and
-  ⋯ → Offline edits (another visitor's in another browser), read only, and never in the
-  note; Dismiss is remembered; a client from before the fence, on a note it may not join,
+  development-only route gives the note a new incarnation and closes its sockets) keeps
+  its edits on this device and reconnects into the note as it is, with them written in as
+  leftovers, which the other page and the server then have, and nothing left under
+  Offline edits; with no store in that browser, it hands them off instead: they are under
+  its banner and ⋯ → Offline edits (another visitor's in another browser), read only, and
+  never in the note; Dismiss is remembered; local edits across a moved generation
+  (`e2e/offline-device.spec.ts`): a reload syncs what Work offline kept, a tab closed
+  before the note moved on has its edit written in as leftovers once, a line both sides
+  changed keeps the note's version with the person's beside it under the label, and a
+  store that refuses writes says so and still syncs on reconnect; a client from before the fence, on a note it may not join,
   receives only the signal and an empty sync step 2, keeps its own text, and its document
   shows under Offline edits; a note this release cannot read reloads the page once, then
   says so;

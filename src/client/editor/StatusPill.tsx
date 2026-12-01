@@ -89,6 +89,7 @@ export function useNoteStatus(session: NoteSession): { label: string; tone: Tone
     unsaved: useSignal(session.unsaved),
     saving: useSignal(session.saving),
     edited: useSignal(session.edited),
+    onDevice: useSignal(session.offline.onDevice),
   });
 }
 

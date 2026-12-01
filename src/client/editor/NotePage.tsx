@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import { $getRoot, $isElementNode } from 'lexical';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { copyNoteLink, startNewNote } from './actions';
+import { copyNoteLink, copyText, startNewNote } from './actions';
 import { registerClickToFocus } from './clickToFocus';
 import { CommandMenu } from './CommandMenu';
 import { Dock, isMac } from './Dock';
@@ -12,6 +12,7 @@ import { Avatars } from './people';
 import { RemoteCarets } from './RemoteCarets';
 import { pushLegacyCopies } from './legacy';
 import { readOnlyMessage } from './readOnly';
+import { localProblemText, prepareNote, setAsideLoaded } from './offline';
 import { createNoteSession, type NoteSession } from './session';
 import { ShareButton } from './ShareButton';
 import { StatusPill } from './StatusPill';
@@ -114,6 +115,13 @@ const styles = stylex.create({
     color: 'inherit',
     fontWeight: 600,
   },
+  // A banner's action that is a button, set like its links.
+  bannerButton: {
+    padding: 0,
+    fontSize: 'inherit',
+    textDecorationLine: 'underline',
+    cursor: 'pointer',
+  },
   notice: {
     color: colors['--muted'],
   },
@@ -154,15 +162,44 @@ export default function NotePage({ id }: { id: string }) {
   useEffect(() => {
     // The session is an external system (socket, document, editor) whose
     // lifetime is this effect's; React state only hands it to the children.
-    const created = createNoteSession(id);
-    const stopReplace = created.onReplace(() => setGenerationKey((key) => key + 1));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSession(created);
-    // Notes an earlier version of jot kept in this browser go to the note's offline edits.
-    pushLegacyCopies();
+    // It starts from what this device holds for the note (D38).
+    let created: NoteSession | null = null;
+    let stopReplace = () => {};
+    let cancelled = false;
+    const open = async () => {
+      let prepared = await prepareNote(id);
+      if (cancelled) {
+        // Unmounted first: let go of the slot it read.
+        prepared.loaded?.slot?.close();
+        return;
+      }
+      try {
+        created = createNoteSession(id, prepared);
+      } catch (error) {
+        if (prepared.loaded === null) {
+          throw error;
+        }
+        // The note can't be opened from what this device kept: that becomes a
+        // capture (leftovers once the note opens), and the note opens from
+        // the server, saying why (D38).
+        console.error('jot: the note did not open from this device’s copy', error);
+        await setAsideLoaded(prepared, id);
+        prepared = { store: prepared.store, problem: 'threw', loaded: null };
+        if (cancelled) {
+          return;
+        }
+        created = createNoteSession(id, prepared);
+      }
+      stopReplace = created.onReplace(() => setGenerationKey((key) => key + 1));
+      setSession(created);
+      // Notes an earlier version of jot kept in this browser go to the note's offline edits.
+      pushLegacyCopies();
+    };
+    void open();
     return () => {
+      cancelled = true;
       stopReplace();
-      created.dispose();
+      created?.dispose();
       setSession(null);
     };
   }, [id, generationKey]);
@@ -223,6 +260,12 @@ function NoteBody({ session }: { session: NoteSession }) {
   const cap = useSignal(session.cap);
   const fence = useSignal(session.fence);
   const readOnlyCause = useSignal(session.readOnlyCause);
+  const offlineProblem = useSignal(session.offline.problem);
+  const onDevice = useSignal(session.offline.onDevice);
+  const pendingEdits = useSignal(session.pendingEdits);
+  const unsaved = useSignal(session.unsaved);
+  const loadProblem = useSignal(session.offline.loadProblem);
+  const refused = useSignal(session.refused);
   const empty = useEmptyAndTitle(session);
   useRecentVisit(session);
   const editable = useEditable(session.editor);
@@ -249,8 +292,8 @@ function NoteBody({ session }: { session: NoteSession }) {
       )}
       {fence === 'failed' && (
         <p {...stylex.props(styles.message, styles.banner)} role="status" data-own-press="">
-          Your offline edits couldn&rsquo;t be saved to this note. Copy what you need before you
-          close this page.
+          Your offline edits couldn&rsquo;t be saved, on this device or to this note. Copy them
+          before you close this page. <CopyYourVersion session={session} />
         </p>
       )}
       {fence === 'reload' && (
@@ -277,6 +320,13 @@ function NoteBody({ session }: { session: NoteSession }) {
       {cap === 'full' && (
         <p {...stylex.props(styles.message, styles.banner)} role="status" data-own-press="">
           This note is full.{' '}
+          {refused && (
+            <>
+              Your last edits didn&rsquo;t fit, so they&rsquo;re{' '}
+              {onDevice ? 'kept on this device' : 'only in this tab'}.{' '}
+              <CopyYourVersion session={session} />{' '}
+            </>
+          )}
           <a
             {...stylex.props(styles.bannerLink)}
             href="/new"
@@ -288,6 +338,29 @@ function NoteBody({ session }: { session: NoteSession }) {
             Start a new note
           </a>{' '}
           to keep writing.
+        </p>
+      )}
+      {loadProblem !== null && fence === 'ok' && (
+        <p
+          {...stylex.props(styles.message, styles.notice)}
+          role="status"
+          data-own-press=""
+          data-testid="load-problem"
+        >
+          {loadProblem === 'corrupt'
+            ? 'Part of this device’s copy of the note couldn’t be read. What could be read is added to the note.'
+            : 'This device’s copy of the note couldn’t be opened. It’s kept, and goes into the note when it can.'}
+        </p>
+      )}
+      {offlineProblem !== null && (unsaved || pendingEdits > 0) && fence === 'ok' && (
+        <p
+          {...stylex.props(styles.message, styles.notice)}
+          role="status"
+          data-own-press=""
+          data-testid="local-problem"
+        >
+          {localProblemText(offlineProblem)}, so edits waiting to sync are only in this tab. Keep it
+          open until they sync.
         </p>
       )}
       {cap === 'warn' && (
@@ -350,4 +423,24 @@ function useEmptyAndTitle(session: NoteSession): boolean {
     return editor.registerUpdateListener(read);
   }, [session]);
   return empty;
+}
+
+/**
+ * Copies the note as this page holds it, edits the server hasn't taken
+ * included: the way to keep words a banner says are only here (D38).
+ */
+function CopyYourVersion({ session }: { session: NoteSession }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      {...stylex.props(styles.bannerLink, styles.bannerButton)}
+      onClick={() => {
+        const text = session.editor.getRootElement()?.innerText ?? '';
+        void copyText(text).then(setCopied);
+      }}
+    >
+      {copied ? 'Copied' : 'Copy your version'}
+    </button>
+  );
 }

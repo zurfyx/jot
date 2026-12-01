@@ -180,10 +180,10 @@ export function Offline() {
       <H2>Work offline</H2>
       <P>
         jot makes this something you can try: ⋯ → Work offline, or a click on the status pill,
-        closes the note's socket and keeps it editable. The pill counts what's waiting ("Offline · 3
-        edits waiting") until you press Reconnect; once the server has confirmed every edit, it says
-        "Back online · merged" for a few seconds. Open the note in two windows, take one offline,
-        type in both, and reconnect.
+        closes the note's socket and keeps it editable. The pill says the edits are kept ("Offline ·
+        saved on this device") until you press Reconnect; once the server has confirmed every edit,
+        it says "Back online · merged" for a few seconds. Open the note in two windows, take one
+        offline, type in both, and reconnect.
       </P>
       <Code source={SNIPPETS.workOffline} />
       <H2>What happens on reconnect</H2>
@@ -208,10 +208,29 @@ export function Offline() {
       <Code source={SNIPPETS.reconnect} />
       <H2>Where offline edits live</H2>
       <P>
-        In memory. There's no Yjs 14 IndexedDB provider yet, so a note's unsynced edits stay in the
-        page until the socket is back, and closing its tab while offline loses them. A full note is
-        the one exception to "nothing is lost": an edit that would pass{' '}
-        <DocLink slug="size">2 MB</DocLink> is refused when it arrives.
+        On this device, until the server has them. Every note runs <C>@lexical/y/offline</C>
+        &rsquo;s offline session with <C>persist: &apos;unsynced&apos;</C>: each edit goes to
+        IndexedDB as it is made, under the note&rsquo;s id and the generation its document belongs
+        to, and goes once the server has held it for a few seconds. A page reloaded, a tab closed,
+        or a note left for another in the app, with edits waiting, starts from them next time and
+        syncs them, so nothing asks before you leave. It reads only rows no open tab holds:
+      </P>
+      <Code source={SNIPPETS.prepareNote} />
+      <P>
+        The note&rsquo;s generation is the session&rsquo;s epoch: the server names it before any
+        sync message, on every connection (<C>session.serverEpoch</C>). When the note moved on
+        meanwhile (it was migrated to a newer layout, or created again after it expired), the edits
+        never sync: the session freezes the editor and keeps them as a capture, and the page opens
+        the note afresh. Then <C>recoverYOfflineEdits</C> writes them in, in one undo step: jot
+        stores no block ids, so every block you added or changed goes in at the top, under
+        &ldquo;Offline edits that didn&rsquo;t merge &middot; &lt;time&gt;&rdquo;, for you to merge,
+        and nothing goes over anyone&rsquo;s text.
+      </P>
+      <P>
+        A browser that keeps nothing (a private window, storage off or full) keeps the edits in the
+        page, says why, and asks before the tab closes. Copies expire after 90 days, and ⋯ → Local
+        copies clears them all. An edit that would pass <DocLink slug="size">2 MB</DocLink> is
+        refused when it arrives; it stays on this device, and the page says so.
       </P>
     </>
   );
