@@ -17,6 +17,10 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   is what the relay would store, not the deleted content an undo stack keeps alive;
 - size and copy formatting for the pill and Note info ("238 KB", "1.72 MB", "2 MB", edits
   waiting, the kept-until date);
+- the read-only banner (`editor/readOnly.test.ts`): a newer schema or layout (or no cause)
+  asks for a reload, an older layout says it is being upgraded, an edit the note can't keep
+  asks to copy first and then reload, and content or records this release can't read ask for a
+  copy without promising a reload;
 - the migration from local drafts (D23): a leftover draft moves to the new note's pending
   copy under the Web Lock (none taken without a draft); of two tabs claiming at once only
   one gets it, and the draft is re-read inside the lock; with no room for the copy the

@@ -252,6 +252,16 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
   client id never comes back as an echo); the provider removes what the relay echoes. The
   session is `confirmed` once synced and every update that was unconfirmed at the sync has
   been confirmed.
+- **Status.** The binding reports every status with its cause (`onYStatus`, required by
+  `@lexical/y`): `readOnlyCause` holds it while the note is read only, and the page's banner
+  says what helps (`readOnly.ts`): a reload for a newer jot (a newer layout, schema, feature or
+  node set) or for an older layout the note's object upgrades on open; a copy first, then a
+  reload, when the editor holds a change the note can't store (`unstorable-change`); a copy,
+  and no promise, for content or records this release can't read (`unreadable-content`,
+  `malformed-record`, `unsupported-doc`). In-tab peers pass `onYStatus: null` and read the
+  binding's status signal before they write; the docs' inspector and tests pass `null` and
+  ignore it. The lint rule `@lexical/y-collab-status` (`@lexical/eslint-plugin`, from the same
+  Lexical build, D04) fails a config that passes neither.
 - **The network** (`network.ts`): the browser's `online` event reconnects at once (the
   backoff reset), and its `offline` event closes the socket at once, so the pill says
   Offline the moment the browser reports the network gone rather than when the provider's
