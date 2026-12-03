@@ -296,19 +296,20 @@ export async function setAsideLoaded(prepared: PreparedNote, id: string): Promis
   }
   try {
     const now = Date.now();
-    const kept = await putOnce(store, {
-      id: `set-aside-${await contentId(loaded.state)}`,
-      key: id,
-      epoch: loaded.epoch,
-      reason: 'stale',
-      capturedAt: now,
-      state: loaded.state,
-      json: null,
-      text: null,
-      differs: false,
-      base: loaded.base,
-      claimed: false,
-    });
+    const kept =
+      (await putOnce(store, {
+        id: `set-aside-${await contentId(loaded.state)}`,
+        key: id,
+        epoch: loaded.epoch,
+        reason: 'stale',
+        capturedAt: now,
+        state: loaded.state,
+        json: null,
+        text: null,
+        differs: false,
+        base: loaded.base,
+        claimed: false,
+      })) === 'stored';
     if (kept) {
       await loaded.slot?.discard();
     }
@@ -335,19 +336,20 @@ async function keepSalvage(
   if (state === null) {
     return;
   }
-  const kept = await putOnce(store, {
-    id: `salvage-${await contentId(state)}`,
-    key: id,
-    epoch,
-    reason: 'stale',
-    capturedAt: now,
-    state,
-    json: null,
-    text: null,
-    differs: false,
-    base: null,
-    claimed: false,
-  });
+  const kept =
+    (await putOnce(store, {
+      id: `salvage-${await contentId(state)}`,
+      key: id,
+      epoch,
+      reason: 'stale',
+      capturedAt: now,
+      state,
+      json: null,
+      text: null,
+      differs: false,
+      base: null,
+      claimed: false,
+    })) === 'stored';
   if (kept) {
     await store.clear(id, { slots: { epoch }, captures: 'none' });
   }
@@ -592,24 +594,26 @@ export async function rawUnwrittenCaptures(
   }
 }
 
+type PutOnceResult = 'stored' | 'read-failed' | 'write-failed';
+
 /**
  * Stores `capture` unless a capture of that id is already stored: with an id
  * from the content, two pages taking the same copy at once (two tabs, React's
  * double mount in development) make one capture, and one already claimed or
- * written is left as it is. Fails closed (false) if existing captures can't be
- * read, so a transient read failure never overwrites a claimed or resolved
- * capture. True when it is stored, now or before.
+ * written is left as it is. Fails closed (`'read-failed'`) if existing captures
+ * can't be read, so a transient read failure never overwrites a claimed or
+ * resolved capture.
  */
-async function putOnce(store: YOfflineStore, capture: YOfflineCapture): Promise<boolean> {
+async function putOnce(store: YOfflineStore, capture: YOfflineCapture): Promise<PutOnceResult> {
   const existing = await store.captures(capture.key);
   if (!existing.ok) {
-    return false;
+    return 'read-failed';
   }
   if (existing.value.some((each) => each.id === capture.id)) {
-    return true;
+    return 'stored';
   }
   const put = await store.putCapture(capture);
-  return put.ok;
+  return put.ok ? 'stored' : 'write-failed';
 }
 
 /** A capture id from its content: the same copy, read twice, is one capture. */
@@ -621,17 +625,18 @@ async function contentId(state: Uint8Array): Promise<string> {
 }
 
 /** Outcome of moving a D18 localStorage copy into this device's offline store. */
-export type LegacyCaptureResult = 'stored' | 'no-store' | 'later';
+export type LegacyCaptureResult = 'stored' | 'later' | 'unavailable';
 
 /**
  * Puts a copy an earlier jot kept in localStorage (D18) on this device as a
  * capture of its note, never merged into it. Its id comes from its content,
  * so two tabs taking the same copy make one capture, and a capture already
  * stored (written into the note, or not yet) is left as it is. Answers
- * `'stored'` once stored (now or before), `'no-store'` when this browser has
- * no store (so the caller uploads a server record, D34), and `'later'` when
- * the store exists but could not read or write the capture (so the caller
- * keeps the localStorage copy and retries on the next page).
+ * `'stored'` once stored (now or before), `'later'` when existing captures
+ * could not be read (so the caller keeps the localStorage copy and retries on
+ * the next page instead of uploading a possible duplicate), and `'unavailable'`
+ * when this browser has no store or refused the write after confirming the
+ * capture is not stored (so the caller uploads a server record, D34).
  */
 export async function captureLegacyCopy(
   store: YOfflineStore | null,
@@ -640,9 +645,9 @@ export async function captureLegacyCopy(
   now = Date.now(),
 ): Promise<LegacyCaptureResult> {
   if (store === null) {
-    return 'no-store';
+    return 'unavailable';
   }
-  const kept = await putOnce(store, {
+  const outcome = await putOnce(store, {
     id: `legacy-${await contentId(state)}`,
     key: id,
     epoch: null,
@@ -655,7 +660,10 @@ export async function captureLegacyCopy(
     base: null,
     claimed: false,
   });
-  return kept ? 'stored' : 'later';
+  if (outcome === 'stored') {
+    return 'stored';
+  }
+  return outcome === 'read-failed' ? 'later' : 'unavailable';
 }
 
 /**

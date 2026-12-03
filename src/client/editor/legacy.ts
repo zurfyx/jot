@@ -107,12 +107,13 @@ export const LEGACY_PUSH_ATTEMPTS = 4;
  * the note, before it expired and was created again), so it is never merged
  * into the note as it is: it becomes a capture on this device (D38), written
  * into the note as leftovers, and is removed from localStorage once stored.
- * When this device has a store whose read or write fails, the copy stays in
- * localStorage for the next note page instead of uploading a duplicate record.
- * Without a store here it is uploaded as a record of its own (D34), removed
- * once the server acknowledges it or refuses it for good (malformed, too
- * large, the note keeps too many); one that could not reach the server waits
- * for the next note page.
+ * When this device has a store whose capture list could not be read, the copy
+ * stays in localStorage for the next note page instead of uploading a possible
+ * duplicate record. Without a store here (or when the store refuses the write
+ * after confirming the capture is not stored) it is uploaded as a record of
+ * its own (D34), removed once the server acknowledges it or refuses it for
+ * good (malformed, too large, the note keeps too many); one that could not
+ * reach the server waits for the next note page.
  */
 export async function pushLegacyCopy(id: string): Promise<void> {
   pushing.add(id);

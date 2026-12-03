@@ -668,7 +668,7 @@ describe('copies an earlier jot kept in localStorage (D18)', () => {
     expect(captures.ok && captures.value.map((c) => [c.reason, c.epoch, c.base])).toEqual([
       ['legacy', null, null],
     ]);
-    expect(await captureLegacyCopy(null, ID, Y.encodeStateAsUpdate(doc))).toBe('no-store');
+    expect(await captureLegacyCopy(null, ID, Y.encodeStateAsUpdate(doc))).toBe('unavailable');
   });
 });
 
@@ -1418,80 +1418,87 @@ describe('failed preflight and receipt races during recovery (D38, J-009)', () =
           },
         });
 
-        const runB = recoverIntoNote({
-          doc,
-          binding: page.collab,
-          store: storeForB,
-          key: ID,
-          epoch: 'g1:second',
-          session,
-          mayWrite: true,
-        });
-        await waitForBPreflight;
+        let runB: Promise<Awaited<ReturnType<typeof recoverIntoNote>>> | null = null;
+        try {
+          runB = recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: storeForB,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          await waitForBPreflight;
 
-        // Call A writes the leftovers + receipt, and its resolved-mark write aborts.
-        const resA = await recoverIntoNote({
-          doc,
-          binding: page.collab,
-          store: real,
-          key: ID,
-          epoch: 'g1:second',
-          session,
-          mayWrite: true,
-        });
-        expect(resA).toMatchObject({ ok: false, error: { code: 'failed' } });
-        expect(faults.resolvedAborts).toBe(1);
-        expect(session.hasUnsyncedEdits).toBe(true);
+          // Call A writes the leftovers + receipt, and its resolved-mark write aborts.
+          const resA = await recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: real,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          expect(resA).toMatchObject({ ok: false, error: { code: 'failed' } });
+          expect(faults.resolvedAborts).toBe(1);
+          expect(session.hasUnsyncedEdits).toBe(true);
 
-        // Now release B: it sees the receipt in `writtenAfter` while unsynced.
-        releaseB();
-        const resB = await runB;
-        expect(resB).toEqual({ ok: true, value: [] });
-        expect(
-          readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf).filter(
-            (line) => line === 'quote: Unsynced durable',
-          ),
-        ).toHaveLength(1);
-        // Overlapping unsynced refresh must NOT delete the capture before sync.
-        const afterOverlap = await real.captures(ID);
-        expect(afterOverlap.ok && afterOverlap.value).toHaveLength(1);
+          // Now release B: it sees the receipt in `writtenAfter` while unsynced.
+          releaseB();
+          const resB = await runB;
+          runB = null;
+          expect(resB).toEqual({ ok: true, value: [] });
+          expect(
+            readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf).filter(
+              (line) => line === 'quote: Unsynced durable',
+            ),
+          ).toHaveLength(1);
+          // Overlapping unsynced refresh must NOT delete the capture before sync.
+          const afterOverlap = await real.captures(ID);
+          expect(afterOverlap.ok && afterOverlap.value).toHaveLength(1);
 
-        // Serial unsynced refresh (past stale-claim timeout) must neither reinsert
-        // nor delete the capture before sync.
-        vi.setSystemTime(Date.now() + 61_000);
-        const resSerial = await recoverIntoNote({
-          doc,
-          binding: page.collab,
-          store: real,
-          key: ID,
-          epoch: 'g1:second',
-          session,
-          mayWrite: true,
-        });
-        expect(resSerial).toEqual({ ok: true, value: [] });
-        expect(
-          readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf).filter(
-            (line) => line === 'quote: Unsynced durable',
-          ),
-        ).toHaveLength(1);
-        const afterSerial = await real.captures(ID);
-        expect(afterSerial.ok && afterSerial.value).toHaveLength(1);
+          // Serial unsynced refresh (past stale-claim timeout) must neither reinsert
+          // nor delete the capture before sync.
+          vi.setSystemTime(Date.now() + 61_000);
+          const resSerial = await recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: real,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          expect(resSerial).toEqual({ ok: true, value: [] });
+          expect(
+            readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf).filter(
+              (line) => line === 'quote: Unsynced durable',
+            ),
+          ).toHaveLength(1);
+          const afterSerial = await real.captures(ID);
+          expect(afterSerial.ok && afterSerial.value).toHaveLength(1);
 
-        // Once synced, cleanup deletes the receipted capture cleanly.
-        await markSynced(session, 'g1:second');
-        expect(session.hasUnsyncedEdits).toBe(false);
-        const resSynced = await recoverIntoNote({
-          doc,
-          binding: page.collab,
-          store: real,
-          key: ID,
-          epoch: 'g1:second',
-          session,
-          mayWrite: true,
-        });
-        expect(resSynced).toEqual({ ok: true, value: [] });
-        const afterSynced = await real.captures(ID);
-        expect(afterSynced.ok && afterSynced.value).toEqual([]);
+          // Once synced, cleanup deletes the receipted capture cleanly.
+          await markSynced(session, 'g1:second');
+          expect(session.hasUnsyncedEdits).toBe(false);
+          const resSynced = await recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: real,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          expect(resSynced).toEqual({ ok: true, value: [] });
+          const afterSynced = await real.captures(ID);
+          expect(afterSynced.ok && afterSynced.value).toEqual([]);
+        } finally {
+          releaseB();
+          await runB?.catch(() => {});
+        }
       } finally {
         session.dispose();
         page.editor.dispose();
@@ -1504,6 +1511,9 @@ describe('failed preflight and receipt races during recovery (D38, J-009)', () =
   });
 
   it('rawUnwrittenCaptures omits already-receipted captures while listing unreceipted ones', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
     const faults = installCaptureAbortSpies({ abortResolvedPut: true });
     const opened = await offlineStore(idb());
     const store = opened.store!;
@@ -1514,6 +1524,8 @@ describe('failed preflight and receipt races during recovery (D38, J-009)', () =
       seed.editor.dispose();
 
       await createStaleCapture(store, server, 'Capture A written');
+      // Distinct timestamps ensure A always sorts strictly before B by capturedAt.
+      vi.setSystemTime(Date.now() + 1_000);
       await createStaleCapture(store, server, 'Capture B pending');
       const initial = await store.captures(ID);
       expect(initial.ok && initial.value).toHaveLength(2);

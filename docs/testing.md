@@ -77,8 +77,8 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   before or during claim blocks duplicate insertion; the failed-recovery fallback omits
   already-receipted captures while listing unreceipted ones; `putOnce` fails closed on a
   failed read instead of overwriting a claimed or resolved capture, and `legacy.ts` keeps the
-  localStorage copy to retry instead of uploading a duplicate server record; a D18 copy taken
-  by two pages at once is one capture;
+  localStorage copy to retry on a failed read while uploading when there is no store or a
+  write is refused; a D18 copy taken by two pages at once is one capture;
 - blame: two peers' documents turn into lines of runs (a heading, bold text, a line break,
   a list, typing inside someone else's line), matching Lexical's lines; shares in
   characters; unregistered clients stay unattributed; two people with one colour are
