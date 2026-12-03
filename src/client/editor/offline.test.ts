@@ -9,7 +9,7 @@ import {
   type YOfflineStore,
 } from '@lexical/y/offline';
 import * as Y from '@y/y';
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
 import {
   $createParagraphNode,
   $createTextNode,
@@ -938,5 +938,560 @@ describe('a copy on this device that does not read', () => {
     // The slot went with its bad row; the capture holds what read.
     const slots = await store!.slots(ID);
     expect(slots.ok && slots.value).toEqual([]);
+  });
+});
+
+describe('failed preflight and receipt races during recovery (D38, J-009)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function attach(page: ReturnType<typeof bound>, store: YOfflineStore, epoch: string) {
+    return attachYOfflineSession({
+      binding: page.collab,
+      key: ID,
+      epoch,
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+  }
+
+  /** Creates one real stale capture for `text` on `server` at `g1:first` -> `g1:second`. */
+  async function createStaleCapture(
+    store: YOfflineStore,
+    server: ReturnType<typeof createYDoc>,
+    text: string,
+  ): Promise<void> {
+    const offlineDoc = createYDoc(Y.encodeStateAsUpdate(server));
+    const offlinePage = bound(offlineDoc);
+    const offlineSession = attach(offlinePage, store, 'g1:first');
+    try {
+      await markSynced(offlineSession, 'g1:first');
+      type(offlinePage.editor, text);
+      await offlineSession.flush();
+      const moved = await offlineSession.serverEpoch('g1:second', { reason: 'stale' });
+      expect(moved.kind).toBe('moved');
+      expect(moved.kind === 'moved' && moved.saved.ok).toBe(true);
+    } finally {
+      offlineSession.dispose();
+      offlinePage.editor.dispose();
+      offlineDoc.destroy();
+    }
+  }
+
+  /** Opens a synced page at `g1:second`, runs recovery, verifies stored state, and relays to `server`. */
+  async function openAndRecover(store: YOfflineStore, server: ReturnType<typeof createYDoc>) {
+    const doc = createYDoc(Y.encodeStateAsUpdate(server));
+    const page = bound(doc);
+    const session = attach(page, store, 'g1:second');
+    try {
+      await markSynced(session, 'g1:second');
+      const result = await recoverIntoNote({
+        doc,
+        binding: page.collab,
+        store,
+        key: ID,
+        epoch: 'g1:second',
+        session,
+        mayWrite: true,
+      });
+      const editorLines = page.editor.read(linesOf);
+      const storedLines = readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf);
+      expect(storedLines).toEqual(editorLines);
+      Y.applyUpdate(server, Y.encodeStateAsUpdate(doc));
+      await session.flush();
+      return { result, editorLines, storedLines };
+    } finally {
+      session.dispose();
+      page.editor.dispose();
+      doc.destroy();
+    }
+  }
+
+  // Real fake-indexeddb transaction aborts on the resolved-mark write and the
+  // preflight captures() read; no capture, claim or receipt row is forged.
+  it.each([
+    ['fault', true, true],
+    ['retry-control', true, false],
+    ['no-failure-control', false, false],
+  ] as const)(
+    '%s: a receipted capture is never inserted again, even when preflight enumeration aborts',
+    async (_scenario, abortResolve, abortRead) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
+      const text = 'Written once';
+      let abortNextResolvedPut = abortResolve;
+      let abortNextCaptureRead = false;
+      let resolvedAborts = 0;
+      let readAborts = 0;
+      let trackRetry = false;
+      let retryCapturesCalls = 0;
+      let retryClaimCalls = 0;
+
+      const originalPut = IDBObjectStore.prototype.put;
+      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+        this: IDBObjectStore,
+        value: unknown,
+        key?: IDBValidKey,
+      ) {
+        const request = Reflect.apply(originalPut, this, [value, key]);
+        if (
+          this.name === 'captures' &&
+          typeof value === 'object' &&
+          value !== null &&
+          'resolved' in value &&
+          value.resolved !== undefined &&
+          abortNextResolvedPut
+        ) {
+          abortNextResolvedPut = false;
+          resolvedAborts++;
+          this.transaction.abort();
+        }
+        return request;
+      });
+      const originalGetAll = IDBObjectStore.prototype.getAll;
+      vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+        this: IDBObjectStore,
+        query?: IDBValidKey | IDBKeyRange | null,
+        count?: number,
+      ) {
+        const request = Reflect.apply(originalGetAll, this, [query, count]);
+        if (
+          this.name === 'captures' &&
+          this.transaction.mode === 'readonly' &&
+          abortNextCaptureRead
+        ) {
+          abortNextCaptureRead = false;
+          readAborts++;
+          this.transaction.abort();
+        }
+        return request;
+      });
+
+      const opened = await offlineStore(idb());
+      expect(opened.store).not.toBeNull();
+      const real = opened.store!;
+      const store = new Proxy(real, {
+        get(target, name, receiver) {
+          if (name === 'captures') {
+            return async (key: string) => {
+              if (trackRetry) {
+                retryCapturesCalls++;
+              }
+              return target.captures(key);
+            };
+          }
+          if (name === 'claimCapture') {
+            return async (...args: Parameters<YOfflineStore['claimCapture']>) => {
+              if (trackRetry) {
+                retryClaimCalls++;
+              }
+              return target.claimCapture(...args);
+            };
+          }
+          const value: unknown = Reflect.get(target, name, receiver);
+          return typeof value === 'function'
+            ? (value as (...args: unknown[]) => unknown).bind(target)
+            : value;
+        },
+      });
+
+      const server = createYDoc();
+      try {
+        const seed = bound(server);
+        type(seed.editor, 'Shared start');
+        seed.editor.dispose();
+
+        await createStaleCapture(store, server, text);
+        const initial = await real.captures(ID);
+        expect(initial.ok && initial.value.length).toBe(1);
+        if (!initial.ok) {
+          throw new Error(initial.error.message);
+        }
+        const captureId = initial.value[0]!.id;
+
+        const first = await openAndRecover(store, server);
+        expect(first.storedLines.filter((line) => line === `quote: ${text}`)).toHaveLength(1);
+        expect(writtenCaptures(server).has(captureId)).toBe(true);
+        const afterFirst = await real.captures(ID);
+        expect(afterFirst.ok && afterFirst.value.length).toBe(1);
+        if (!afterFirst.ok) {
+          throw new Error(afterFirst.error.message);
+        }
+        expect(afterFirst.value[0]!.resolved === undefined).toBe(abortResolve);
+        if (abortResolve) {
+          expect(first.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+          expect(afterFirst.value[0]!.claimed).toBe(true);
+          expect(afterFirst.value[0]!.claimedWrite).toBeUndefined();
+        } else {
+          expect(first.result.ok).toBe(true);
+        }
+
+        // Past the 60 s stale-claim timeout, reopen with the fault injection active.
+        vi.setSystemTime(Date.now() + 61_000);
+        abortNextCaptureRead = abortRead;
+        trackRetry = true;
+        const retry = await openAndRecover(store, server);
+        trackRetry = false;
+
+        expect(resolvedAborts).toBe(abortResolve ? 1 : 0);
+        expect(readAborts).toBe(abortRead ? 1 : 0);
+        expect(retry.storedLines.filter((line) => line === `quote: ${text}`)).toHaveLength(1);
+
+        const afterRetry = await real.captures(ID);
+        expect(afterRetry.ok).toBe(true);
+        if (!afterRetry.ok) {
+          throw new Error(afterRetry.error.message);
+        }
+
+        if (abortRead) {
+          // Failed preflight fails closed: never enters replay, preserves the capture.
+          expect(retry.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+          expect(retryCapturesCalls).toBe(1);
+          expect(retryClaimCalls).toBe(0);
+          expect(afterRetry.value).toHaveLength(1);
+
+          // A later clean open still works: deletes the receipted capture without reinserting.
+          const clean = await openAndRecover(store, server);
+          expect(clean.result).toEqual({ ok: true, value: [] });
+          expect(clean.storedLines.filter((line) => line === `quote: ${text}`)).toHaveLength(1);
+          const afterClean = await real.captures(ID);
+          expect(afterClean.ok && afterClean.value).toEqual([]);
+        } else {
+          expect(retry.result).toEqual({ ok: true, value: [] });
+          expect(afterRetry.value).toEqual([]);
+        }
+      } finally {
+        real.close();
+        server.destroy();
+      }
+    },
+  );
+
+  it('preserves pending captures on a failed preflight read and recovers them on the next clean open', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
+    let abortNextResolvedPut = true;
+    let abortNextCaptureRead = false;
+    const originalPut = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      const request = Reflect.apply(originalPut, this, [value, key]);
+      if (
+        this.name === 'captures' &&
+        typeof value === 'object' &&
+        value !== null &&
+        'resolved' in value &&
+        value.resolved !== undefined &&
+        abortNextResolvedPut
+      ) {
+        abortNextResolvedPut = false;
+        this.transaction.abort();
+      }
+      return request;
+    });
+    const originalGetAll = IDBObjectStore.prototype.getAll;
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+      this: IDBObjectStore,
+      query?: IDBValidKey | IDBKeyRange | null,
+      count?: number,
+    ) {
+      const request = Reflect.apply(originalGetAll, this, [query, count]);
+      if (
+        this.name === 'captures' &&
+        this.transaction.mode === 'readonly' &&
+        abortNextCaptureRead
+      ) {
+        abortNextCaptureRead = false;
+        this.transaction.abort();
+      }
+      return request;
+    });
+
+    const opened = await offlineStore(idb());
+    const store = opened.store!;
+    const server = createYDoc();
+    try {
+      const seed = bound(server);
+      type(seed.editor, 'Shared start');
+      seed.editor.dispose();
+
+      // First capture is written and receipted, but its resolved mark aborts.
+      await createStaleCapture(store, server, 'Already in note');
+      const first = await openAndRecover(store, server);
+      expect(first.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+      expect(first.storedLines.filter((line) => line === 'quote: Already in note')).toHaveLength(1);
+
+      // A second offline capture arrives before the next open.
+      vi.setSystemTime(Date.now() + 61_000);
+      await createStaleCapture(store, server, 'Pending second capture');
+      const bothBefore = await store.captures(ID);
+      expect(bothBefore.ok && bothBefore.value).toHaveLength(2);
+
+      // Failed preflight defers everything and preserves both captures.
+      abortNextCaptureRead = true;
+      const deferred = await openAndRecover(store, server);
+      expect(deferred.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+      expect(deferred.storedLines.filter((line) => line === 'quote: Already in note')).toHaveLength(
+        1,
+      );
+      expect(
+        deferred.storedLines.filter((line) => line === 'quote: Pending second capture'),
+      ).toHaveLength(0);
+      const preserved = await store.captures(ID);
+      expect(preserved.ok && preserved.value).toHaveLength(2);
+
+      // Next clean open deletes the receipted capture and replays the pending one once.
+      const clean = await openAndRecover(store, server);
+      expect(clean.result).toEqual({ ok: true, value: [] });
+      expect(clean.storedLines.filter((line) => line === 'quote: Already in note')).toHaveLength(1);
+      expect(
+        clean.storedLines.filter((line) => line === 'quote: Pending second capture'),
+      ).toHaveLength(1);
+      const afterClean = await store.captures(ID);
+      expect(afterClean.ok && afterClean.value).toHaveLength(1);
+      expect(afterClean.ok && afterClean.value[0]!.resolved).toBeDefined();
+    } finally {
+      store.close();
+      server.destroy();
+    }
+  });
+
+  it('does not reinsert a receipted capture when preflight deleteCapture fails, and cleans up later', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
+    let failResolve = true;
+    let failDelete = false;
+    const opened = await offlineStore(idb());
+    const real = opened.store!;
+    const store = new Proxy(real, {
+      get(target, name, receiver) {
+        if (name === 'putCapture') {
+          return (capture: Parameters<YOfflineStore['putCapture']>[0]) => {
+            if (capture.resolved !== undefined && failResolve) {
+              failResolve = false;
+              return Promise.resolve({
+                ok: false as const,
+                error: { code: 'failed' as const, message: 'refused' },
+              });
+            }
+            return target.putCapture(capture);
+          };
+        }
+        if (name === 'deleteCapture') {
+          return (key: string, captureId: string) => {
+            if (failDelete) {
+              return Promise.resolve({
+                ok: false as const,
+                error: { code: 'failed' as const, message: 'delete refused' },
+              });
+            }
+            return target.deleteCapture(key, captureId);
+          };
+        }
+        const value: unknown = Reflect.get(target, name, receiver);
+        return typeof value === 'function'
+          ? (value as (...args: unknown[]) => unknown).bind(target)
+          : value;
+      },
+    });
+
+    const server = createYDoc();
+    try {
+      const seed = bound(server);
+      type(seed.editor, 'Shared start');
+      seed.editor.dispose();
+
+      await createStaleCapture(store, server, 'Delete failed once');
+      const first = await openAndRecover(store, server);
+      expect(first.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+
+      vi.setSystemTime(Date.now() + 61_000);
+      failDelete = true;
+      const blocked = await openAndRecover(store, server);
+      expect(blocked.result).toEqual({ ok: true, value: [] });
+      expect(
+        blocked.storedLines.filter((line) => line === 'quote: Delete failed once'),
+      ).toHaveLength(1);
+      const stillStored = await real.captures(ID);
+      expect(stillStored.ok && stillStored.value).toHaveLength(1);
+
+      failDelete = false;
+      const clean = await openAndRecover(store, server);
+      expect(clean.result).toEqual({ ok: true, value: [] });
+      expect(clean.storedLines.filter((line) => line === 'quote: Delete failed once')).toHaveLength(
+        1,
+      );
+      const cleared = await real.captures(ID);
+      expect(cleared.ok && cleared.value).toEqual([]);
+    } finally {
+      real.close();
+      server.destroy();
+    }
+  });
+
+  it('putOnce fails closed on a failed captures() read instead of overwriting a claimed/resolved capture', async () => {
+    const opened = await offlineStore(idb());
+    const store = opened.store!;
+    try {
+      const doc = createYDoc();
+      doc.get('lexical-y').insert(0, 'legacy edits');
+      const state = Y.encodeStateAsUpdate(doc);
+      doc.destroy();
+
+      expect(await captureLegacyCopy(store, ID, state, 1000)).toBe(true);
+      const before = await store.captures(ID);
+      expect(before.ok && before.value).toHaveLength(1);
+      if (!before.ok) {
+        throw new Error(before.error.message);
+      }
+      const existing = before.value[0]!;
+      const resolvedMark = { at: 2000, inserted: [], vector: new Uint8Array([0]) };
+      const marked = await store.putCapture({
+        ...existing,
+        claimed: true,
+        claimedAt: 2000,
+        resolved: resolvedMark,
+      });
+      expect(marked.ok).toBe(true);
+
+      let abortNextCaptureRead = true;
+      const originalGetAll = IDBObjectStore.prototype.getAll;
+      vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+        this: IDBObjectStore,
+        query?: IDBValidKey | IDBKeyRange | null,
+        count?: number,
+      ) {
+        const request = Reflect.apply(originalGetAll, this, [query, count]);
+        if (
+          this.name === 'captures' &&
+          this.transaction.mode === 'readonly' &&
+          abortNextCaptureRead
+        ) {
+          abortNextCaptureRead = false;
+          this.transaction.abort();
+        }
+        return request;
+      });
+
+      expect(await captureLegacyCopy(store, ID, state, 3000)).toBe(false);
+      const after = await store.captures(ID);
+      expect(after.ok && after.value).toHaveLength(1);
+      if (!after.ok) {
+        throw new Error(after.error.message);
+      }
+      expect(after.value[0]!.claimed).toBe(true);
+      expect(after.value[0]!.claimedAt).toBe(2000);
+      expect(after.value[0]!.resolved).toBeDefined();
+    } finally {
+      store.close();
+    }
+  });
+
+  it('does not insert leftovers when a remote receipt arrives after preflight before claim completes', async () => {
+    const opened = await offlineStore(idb());
+    const real = opened.store!;
+    const server = createYDoc();
+    try {
+      const seed = bound(server);
+      type(seed.editor, 'Shared start');
+      seed.editor.dispose();
+
+      await createStaleCapture(real, server, 'Raced receipt');
+      const initial = await real.captures(ID);
+      expect(initial.ok && initial.value).toHaveLength(1);
+      if (!initial.ok) {
+        throw new Error(initial.error.message);
+      }
+      const capture = initial.value[0]!;
+
+      // Another tab's update that already wrote the leftovers and recorded the receipt.
+      const peerIndexed = idb();
+      const peerOpened = await openYOfflineStore({
+        idb: { indexedDB: peerIndexed.indexedDB, IDBKeyRange: peerIndexed.IDBKeyRange },
+        locks: peerIndexed.locks,
+      });
+      if (!peerOpened.ok) {
+        throw new Error(peerOpened.error.message);
+      }
+      const peerStore = peerOpened.value;
+      const peerDoc = createYDoc(Y.encodeStateAsUpdate(server));
+      const peerPage = bound(peerDoc);
+      const peerSession = attach(peerPage, peerStore, 'g1:second');
+      await markSynced(peerSession, 'g1:second');
+      await peerStore.putCapture({ ...capture, claimed: false });
+      const peerResult = await recoverIntoNote({
+        doc: peerDoc,
+        binding: peerPage.collab,
+        store: peerStore,
+        key: ID,
+        epoch: 'g1:second',
+        session: peerSession,
+        mayWrite: true,
+      });
+      expect(peerResult.ok).toBe(true);
+      const peerUpdate = Y.encodeStateAsUpdate(peerDoc);
+      peerSession.dispose();
+      peerPage.editor.dispose();
+      peerDoc.destroy();
+      peerStore.close();
+
+      // This tab opens before receiving peerUpdate; peerUpdate arrives during claimCapture.
+      const doc = createYDoc(Y.encodeStateAsUpdate(server));
+      const page = bound(doc);
+      const session = attach(page, real, 'g1:second');
+      let injected = false;
+      const racingStore = new Proxy(real, {
+        get(target, name, receiver) {
+          if (name === 'claimCapture') {
+            return async (...args: Parameters<YOfflineStore['claimCapture']>) => {
+              const claimed = await target.claimCapture(...args);
+              if (!injected) {
+                injected = true;
+                Y.applyUpdate(doc, peerUpdate);
+              }
+              return claimed;
+            };
+          }
+          const value: unknown = Reflect.get(target, name, receiver);
+          return typeof value === 'function'
+            ? (value as (...args: unknown[]) => unknown).bind(target)
+            : value;
+        },
+      });
+      try {
+        await markSynced(session, 'g1:second');
+        const result = await recoverIntoNote({
+          doc,
+          binding: page.collab,
+          store: racingStore,
+          key: ID,
+          epoch: 'g1:second',
+          session,
+          mayWrite: true,
+        });
+        expect(result).toEqual({ ok: true, value: [] });
+        const storedLines = readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf);
+        expect(storedLines.filter((line) => line === 'quote: Raced receipt')).toHaveLength(1);
+        const remaining = await real.captures(ID);
+        expect(remaining.ok && remaining.value).toEqual([]);
+      } finally {
+        session.dispose();
+        page.editor.dispose();
+        doc.destroy();
+      }
+    } finally {
+      real.close();
+      server.destroy();
+    }
   });
 });

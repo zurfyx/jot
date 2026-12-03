@@ -56,6 +56,7 @@ import {
   type PreparedNote,
   purgeExpired,
   recoverIntoNote,
+  writtenCaptures,
 } from './offline';
 import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
@@ -749,8 +750,9 @@ export function createNoteSession(
       if (captures === undefined || !captures.ok) {
         return [];
       }
+      const written = writtenCaptures(doc);
       return captures.value
-        .filter((capture) => capture.resolved === undefined)
+        .filter((capture) => capture.resolved === undefined && !written.has(capture.id))
         .map((capture) => ({
           capture,
           report: {

@@ -424,11 +424,14 @@ export function recordWritten(doc: Y.Doc, captures: readonly YOfflineCapture[]):
  * Puts what this device captured of note `key` back into it (D38), once: a
  * capture the note already records as written (its own record of being
  * written was lost to a failed write or a closed tab) is deleted first, and
- * without block ids a second replay would write it again, so if it can't go,
- * nothing is written this time. Then `recoverYOfflineEdits` writes each capture
- * in, and what went in is recorded in the note beside the leftovers. Answers
- * the captures still worth a look (not written, and holding something the note
- * lacks); one the note holds in full is deleted once nothing rests on it.
+ * without block ids a second replay would write it again, so if captures can't
+ * be listed recovery fails closed for the next open, and if a written capture
+ * can't be deleted nothing is written this time. `claimCapture` also rechecks
+ * the note's receipts in case one arrives after preflight. Then
+ * `recoverYOfflineEdits` writes each capture in, and what went in is recorded
+ * in the note beside the leftovers. Answers the captures still worth a look
+ * (not written, and holding something the note lacks); one the note holds in
+ * full is deleted once nothing rests on it.
  */
 export async function recoverIntoNote(input: {
   doc: Y.Doc;
@@ -443,11 +446,16 @@ export async function recoverIntoNote(input: {
   const written = writtenCaptures(doc);
   let mayWrite = input.mayWrite;
   const before = await store.captures(key);
-  if (before.ok) {
-    for (const capture of before.value) {
-      if (written.has(capture.id)) {
-        const deleted = await store.deleteCapture(key, capture.id);
-        mayWrite &&= deleted.ok;
+  if (!before.ok) {
+    return before;
+  }
+  const failedDeletes = new Set<string>();
+  for (const capture of before.value) {
+    if (written.has(capture.id)) {
+      const deleted = await store.deleteCapture(key, capture.id);
+      if (!deleted.ok) {
+        failedDeletes.add(capture.id);
+        mayWrite = false;
       }
     }
   }
@@ -459,15 +467,43 @@ export async function recoverIntoNote(input: {
   // the leftovers without it (a retake writes them again: seen twice, never
   // lost). Exact by capture id: no capture is recorded that wasn't written.
   let wrote = false;
+  let activeCapture: string | null = null;
   const wrap = OFFLINE_LEFTOVERS.wrap;
   const watched = new Proxy(store, {
     get(target, name, receiver) {
+      if (name === 'claimCapture') {
+        return async (
+          captureKey: string,
+          captureId: string,
+          options?: Parameters<YOfflineStore['claimCapture']>[2],
+        ) => {
+          wrote = false;
+          activeCapture = null;
+          if (writtenCaptures(doc).has(captureId)) {
+            return { ok: true as const, value: false };
+          }
+          const claimed = await target.claimCapture(captureKey, captureId, options);
+          if (claimed.ok && claimed.value) {
+            if (writtenCaptures(doc).has(captureId)) {
+              return { ok: true as const, value: false };
+            }
+            activeCapture = captureId;
+          }
+          return claimed;
+        };
+      }
       if (name === 'putCapture') {
         return (capture: YOfflineCapture) => {
-          if (wrote && capture.resolved !== undefined) {
+          if (wrote && capture.resolved !== undefined && capture.id === activeCapture) {
             recordWritten(doc, [capture]);
           }
           wrote = false;
+          if (
+            capture.id === activeCapture &&
+            (capture.resolved !== undefined || !capture.claimed)
+          ) {
+            activeCapture = null;
+          }
           return target.putCapture(capture);
         };
       }
@@ -497,9 +533,16 @@ export async function recoverIntoNote(input: {
   if (!result.ok) {
     return result;
   }
+  const writtenAfter = writtenCaptures(doc);
   const kept: YOfflineRecovered[] = [];
   for (const entry of result.value) {
-    if (written.has(entry.capture.id) || entry.replay !== null) {
+    if (entry.replay !== null) {
+      continue;
+    }
+    if (writtenAfter.has(entry.capture.id)) {
+      if (!failedDeletes.has(entry.capture.id)) {
+        await store.deleteCapture(key, entry.capture.id);
+      }
       continue;
     }
     if (holdsNothingNew(entry.capture.state, doc)) {
@@ -517,11 +560,16 @@ export async function recoverIntoNote(input: {
  * Stores `capture` unless a capture of that id is already stored: with an id
  * from the content, two pages taking the same copy at once (two tabs, React's
  * double mount in development) make one capture, and one already claimed or
- * written is left as it is. True when it is stored, now or before.
+ * written is left as it is. Fails closed (false) if existing captures can't be
+ * read, so a transient read failure never overwrites a claimed or resolved
+ * capture. True when it is stored, now or before.
  */
 async function putOnce(store: YOfflineStore, capture: YOfflineCapture): Promise<boolean> {
   const existing = await store.captures(capture.key);
-  if (existing.ok && existing.value.some((each) => each.id === capture.id)) {
+  if (!existing.ok) {
+    return false;
+  }
+  if (existing.value.some((each) => each.id === capture.id)) {
     return true;
   }
   const put = await store.putCapture(capture);
