@@ -9,7 +9,7 @@ import {
   type YOfflineStore,
 } from '@lexical/y/offline';
 import * as Y from '@y/y';
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
 import {
   $createParagraphNode,
   $createTextNode,
@@ -44,6 +44,7 @@ import {
   prepareNote,
   purgeExpired,
   purgeExpiredOnStartup,
+  rawUnwrittenCaptures,
   recordWritten,
   setAsideLoaded,
   recoverIntoNote,
@@ -653,7 +654,7 @@ describe('copies an earlier jot kept in localStorage (D18)', () => {
       captureLegacyCopy(store, ID, state, 1000),
       captureLegacyCopy(store, ID, state, 2000),
     ]);
-    expect(await captureLegacyCopy(store, ID, state, 3000)).toBe(true);
+    expect(await captureLegacyCopy(store, ID, state, 3000)).toBe('stored');
     const captures = await store!.captures(ID);
     expect(captures.ok && captures.value.length).toBe(1);
   });
@@ -662,12 +663,12 @@ describe('copies an earlier jot kept in localStorage (D18)', () => {
     const { store } = await offlineStore(idb());
     const doc = createYDoc();
     doc.get('lexical-y').insert(0, 'old copy');
-    expect(await captureLegacyCopy(store, ID, Y.encodeStateAsUpdate(doc), 1000)).toBe(true);
+    expect(await captureLegacyCopy(store, ID, Y.encodeStateAsUpdate(doc), 1000)).toBe('stored');
     const captures = await store!.captures(ID);
     expect(captures.ok && captures.value.map((c) => [c.reason, c.epoch, c.base])).toEqual([
       ['legacy', null, null],
     ]);
-    expect(await captureLegacyCopy(null, ID, Y.encodeStateAsUpdate(doc))).toBe(false);
+    expect(await captureLegacyCopy(null, ID, Y.encodeStateAsUpdate(doc))).toBe('unavailable');
   });
 });
 
@@ -939,4 +940,760 @@ describe('a copy on this device that does not read', () => {
     const slots = await store!.slots(ID);
     expect(slots.ok && slots.value).toEqual([]);
   });
+});
+
+describe('failed preflight and receipt races during recovery (D38, J-009)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function attach(page: ReturnType<typeof bound>, store: YOfflineStore, epoch: string) {
+    return attachYOfflineSession({
+      binding: page.collab,
+      key: ID,
+      epoch,
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+  }
+
+  /**
+   * Aborts real fake-indexeddb transactions on demand: resolved-mark puts and
+   * readonly capture reads. Restored by `vi.restoreAllMocks()` in `afterEach`.
+   */
+  function installCaptureAbortSpies(initial?: {
+    abortResolvedPut?: boolean;
+    abortCaptureRead?: boolean;
+  }) {
+    const state = {
+      abortResolvedPut: initial?.abortResolvedPut ?? false,
+      abortCaptureRead: initial?.abortCaptureRead ?? false,
+      resolvedAborts: 0,
+      readAborts: 0,
+    };
+    const originalPut = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      const request = Reflect.apply(originalPut, this, [value, key]);
+      if (
+        this.name === 'captures' &&
+        typeof value === 'object' &&
+        value !== null &&
+        'resolved' in value &&
+        value.resolved !== undefined &&
+        state.abortResolvedPut
+      ) {
+        state.abortResolvedPut = false;
+        state.resolvedAborts++;
+        this.transaction.abort();
+      }
+      return request;
+    });
+    const originalGetAll = IDBObjectStore.prototype.getAll;
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+      this: IDBObjectStore,
+      query?: IDBValidKey | IDBKeyRange | null,
+      count?: number,
+    ) {
+      const request = Reflect.apply(originalGetAll, this, [query, count]);
+      if (
+        this.name === 'captures' &&
+        this.transaction.mode === 'readonly' &&
+        state.abortCaptureRead
+      ) {
+        state.abortCaptureRead = false;
+        state.readAborts++;
+        this.transaction.abort();
+      }
+      return request;
+    });
+    return state;
+  }
+
+  /** Creates one real stale capture for `text` on `server` at `g1:first` -> `g1:second`. */
+  async function createStaleCapture(
+    store: YOfflineStore,
+    server: ReturnType<typeof createYDoc>,
+    text: string,
+  ): Promise<void> {
+    const offlineDoc = createYDoc(Y.encodeStateAsUpdate(server));
+    const offlinePage = bound(offlineDoc);
+    const offlineSession = attach(offlinePage, store, 'g1:first');
+    try {
+      await markSynced(offlineSession, 'g1:first');
+      type(offlinePage.editor, text);
+      await offlineSession.flush();
+      const moved = await offlineSession.serverEpoch('g1:second', { reason: 'stale' });
+      expect(moved.kind).toBe('moved');
+      expect(moved.kind === 'moved' && moved.saved.ok).toBe(true);
+    } finally {
+      offlineSession.dispose();
+      offlinePage.editor.dispose();
+      offlineDoc.destroy();
+    }
+  }
+
+  /** Opens a synced page at `g1:second`, runs recovery, verifies stored state, and relays to `server`. */
+  async function openAndRecover(store: YOfflineStore, server: ReturnType<typeof createYDoc>) {
+    const doc = createYDoc(Y.encodeStateAsUpdate(server));
+    const page = bound(doc);
+    const session = attach(page, store, 'g1:second');
+    try {
+      await markSynced(session, 'g1:second');
+      const result = await recoverIntoNote({
+        doc,
+        binding: page.collab,
+        store,
+        key: ID,
+        epoch: 'g1:second',
+        session,
+        mayWrite: true,
+      });
+      const editorLines = page.editor.read(linesOf);
+      const storedLines = readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf);
+      expect(storedLines).toEqual(editorLines);
+      Y.applyUpdate(server, Y.encodeStateAsUpdate(doc));
+      await session.flush();
+      return { result, editorLines, storedLines };
+    } finally {
+      session.dispose();
+      page.editor.dispose();
+      doc.destroy();
+    }
+  }
+
+  /** Runs peer recovery of `capture` on a separate store and returns its Yjs update. */
+  async function buildPeerRecoveryUpdate(
+    server: ReturnType<typeof createYDoc>,
+    capture: Parameters<YOfflineStore['putCapture']>[0],
+  ): Promise<Uint8Array> {
+    const peerIndexed = idb();
+    const peerOpened = await openYOfflineStore({
+      idb: { indexedDB: peerIndexed.indexedDB, IDBKeyRange: peerIndexed.IDBKeyRange },
+      locks: peerIndexed.locks,
+    });
+    if (!peerOpened.ok) {
+      throw new Error(peerOpened.error.message);
+    }
+    const peerStore = peerOpened.value;
+    const peerDoc = createYDoc(Y.encodeStateAsUpdate(server));
+    const peerPage = bound(peerDoc);
+    const peerSession = attach(peerPage, peerStore, 'g1:second');
+    try {
+      await markSynced(peerSession, 'g1:second');
+      await peerStore.putCapture({ ...capture, claimed: false });
+      const peerResult = await recoverIntoNote({
+        doc: peerDoc,
+        binding: peerPage.collab,
+        store: peerStore,
+        key: ID,
+        epoch: 'g1:second',
+        session: peerSession,
+        mayWrite: true,
+      });
+      expect(peerResult.ok).toBe(true);
+      return Y.encodeStateAsUpdate(peerDoc);
+    } finally {
+      peerSession.dispose();
+      peerPage.editor.dispose();
+      peerDoc.destroy();
+      peerStore.close();
+    }
+  }
+
+  // Real fake-indexeddb transaction aborts on the resolved-mark write and the
+  // preflight captures() read; no capture, claim or receipt row is forged.
+  it.each([
+    ['fault', true, true],
+    ['retry-control', true, false],
+    ['no-failure-control', false, false],
+  ] as const)(
+    '%s: a receipted capture is never inserted again, even when preflight enumeration aborts',
+    async (_scenario, abortResolve, abortRead) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
+      const text = 'Written once';
+      const faults = installCaptureAbortSpies({ abortResolvedPut: abortResolve });
+      let trackRetry = false;
+      let retryCapturesCalls = 0;
+      let retryClaimCalls = 0;
+
+      const opened = await offlineStore(idb());
+      expect(opened.store).not.toBeNull();
+      const real = opened.store!;
+      const store = new Proxy(real, {
+        get(target, name, receiver) {
+          if (name === 'captures') {
+            return async (key: string) => {
+              if (trackRetry) {
+                retryCapturesCalls++;
+              }
+              return target.captures(key);
+            };
+          }
+          if (name === 'claimCapture') {
+            return async (...args: Parameters<YOfflineStore['claimCapture']>) => {
+              if (trackRetry) {
+                retryClaimCalls++;
+              }
+              return target.claimCapture(...args);
+            };
+          }
+          const value: unknown = Reflect.get(target, name, receiver);
+          return typeof value === 'function'
+            ? (value as (...args: unknown[]) => unknown).bind(target)
+            : value;
+        },
+      });
+
+      const server = createYDoc();
+      try {
+        const seed = bound(server);
+        type(seed.editor, 'Shared start');
+        seed.editor.dispose();
+
+        await createStaleCapture(store, server, text);
+        const initial = await real.captures(ID);
+        expect(initial.ok && initial.value.length).toBe(1);
+        if (!initial.ok) {
+          throw new Error(initial.error.message);
+        }
+        const captureId = initial.value[0]!.id;
+
+        const first = await openAndRecover(store, server);
+        expect(first.storedLines.filter((line) => line === `quote: ${text}`)).toHaveLength(1);
+        expect(writtenCaptures(server).has(captureId)).toBe(true);
+        const afterFirst = await real.captures(ID);
+        expect(afterFirst.ok && afterFirst.value.length).toBe(1);
+        if (!afterFirst.ok) {
+          throw new Error(afterFirst.error.message);
+        }
+        expect(afterFirst.value[0]!.resolved === undefined).toBe(abortResolve);
+        if (abortResolve) {
+          expect(first.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+          expect(afterFirst.value[0]!.claimed).toBe(true);
+          expect(afterFirst.value[0]!.claimedWrite).toBeUndefined();
+        } else {
+          expect(first.result.ok).toBe(true);
+        }
+
+        // Past the 60 s stale-claim timeout, reopen with the fault injection active.
+        vi.setSystemTime(Date.now() + 61_000);
+        faults.abortCaptureRead = abortRead;
+        trackRetry = true;
+        const retry = await openAndRecover(store, server);
+        trackRetry = false;
+
+        expect(faults.resolvedAborts).toBe(abortResolve ? 1 : 0);
+        expect(faults.readAborts).toBe(abortRead ? 1 : 0);
+        expect(retry.storedLines.filter((line) => line === `quote: ${text}`)).toHaveLength(1);
+
+        const afterRetry = await real.captures(ID);
+        expect(afterRetry.ok).toBe(true);
+        if (!afterRetry.ok) {
+          throw new Error(afterRetry.error.message);
+        }
+
+        if (abortRead) {
+          // Failed preflight fails closed: never enters replay, preserves the capture.
+          expect(retry.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+          expect(retryCapturesCalls).toBe(1);
+          expect(retryClaimCalls).toBe(0);
+          expect(afterRetry.value).toHaveLength(1);
+
+          // A later clean open still works: deletes the receipted capture without reinserting.
+          const clean = await openAndRecover(store, server);
+          expect(clean.result).toEqual({ ok: true, value: [] });
+          expect(clean.storedLines.filter((line) => line === `quote: ${text}`)).toHaveLength(1);
+          const afterClean = await real.captures(ID);
+          expect(afterClean.ok && afterClean.value).toEqual([]);
+        } else {
+          expect(retry.result).toEqual({ ok: true, value: [] });
+          expect(afterRetry.value).toEqual([]);
+        }
+      } finally {
+        real.close();
+        server.destroy();
+      }
+    },
+  );
+
+  it('preserves pending captures on a failed preflight read and recovers them on the next clean open', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
+    const faults = installCaptureAbortSpies({ abortResolvedPut: true });
+    const opened = await offlineStore(idb());
+    const store = opened.store!;
+    const server = createYDoc();
+    try {
+      const seed = bound(server);
+      type(seed.editor, 'Shared start');
+      seed.editor.dispose();
+
+      // First capture is written and receipted, but its resolved mark aborts.
+      await createStaleCapture(store, server, 'Already in note');
+      const first = await openAndRecover(store, server);
+      expect(first.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+      expect(first.storedLines.filter((line) => line === 'quote: Already in note')).toHaveLength(1);
+
+      // A second offline capture arrives before the next open.
+      vi.setSystemTime(Date.now() + 61_000);
+      await createStaleCapture(store, server, 'Pending second capture');
+      const bothBefore = await store.captures(ID);
+      expect(bothBefore.ok && bothBefore.value).toHaveLength(2);
+
+      // Failed preflight defers everything and preserves both captures.
+      faults.abortCaptureRead = true;
+      const deferred = await openAndRecover(store, server);
+      expect(deferred.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+      expect(deferred.storedLines.filter((line) => line === 'quote: Already in note')).toHaveLength(
+        1,
+      );
+      expect(
+        deferred.storedLines.filter((line) => line === 'quote: Pending second capture'),
+      ).toHaveLength(0);
+      const preserved = await store.captures(ID);
+      expect(preserved.ok && preserved.value).toHaveLength(2);
+
+      // Next clean open deletes the receipted capture and replays the pending one once.
+      const clean = await openAndRecover(store, server);
+      expect(clean.result).toEqual({ ok: true, value: [] });
+      expect(clean.storedLines.filter((line) => line === 'quote: Already in note')).toHaveLength(1);
+      expect(
+        clean.storedLines.filter((line) => line === 'quote: Pending second capture'),
+      ).toHaveLength(1);
+      const afterClean = await store.captures(ID);
+      expect(afterClean.ok && afterClean.value).toHaveLength(1);
+      expect(afterClean.ok && afterClean.value[0]!.resolved).toBeDefined();
+    } finally {
+      store.close();
+      server.destroy();
+    }
+  });
+
+  it('disables replay when preflight deleteCapture fails, and cleans up once deletes succeed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
+    let failResolve = true;
+    let failDelete = false;
+    let trackBlocked = false;
+    let blockedClaimCalls = 0;
+    const opened = await offlineStore(idb());
+    const real = opened.store!;
+    const store = new Proxy(real, {
+      get(target, name, receiver) {
+        if (name === 'putCapture') {
+          return (capture: Parameters<YOfflineStore['putCapture']>[0]) => {
+            if (capture.resolved !== undefined && failResolve) {
+              failResolve = false;
+              return Promise.resolve({
+                ok: false as const,
+                error: { code: 'failed' as const, message: 'refused' },
+              });
+            }
+            return target.putCapture(capture);
+          };
+        }
+        if (name === 'deleteCapture') {
+          return (key: string, captureId: string) => {
+            if (failDelete) {
+              return Promise.resolve({
+                ok: false as const,
+                error: { code: 'failed' as const, message: 'delete refused' },
+              });
+            }
+            return target.deleteCapture(key, captureId);
+          };
+        }
+        if (name === 'claimCapture') {
+          return (...args: Parameters<YOfflineStore['claimCapture']>) => {
+            if (trackBlocked) {
+              blockedClaimCalls++;
+            }
+            return target.claimCapture(...args);
+          };
+        }
+        const value: unknown = Reflect.get(target, name, receiver);
+        return typeof value === 'function'
+          ? (value as (...args: unknown[]) => unknown).bind(target)
+          : value;
+      },
+    });
+
+    const server = createYDoc();
+    try {
+      const seed = bound(server);
+      type(seed.editor, 'Shared start');
+      seed.editor.dispose();
+
+      await createStaleCapture(store, server, 'Delete failed once');
+      const first = await openAndRecover(store, server);
+      expect(first.result).toMatchObject({ ok: false, error: { code: 'failed' } });
+
+      vi.setSystemTime(Date.now() + 61_000);
+      failDelete = true;
+      trackBlocked = true;
+      const blocked = await openAndRecover(store, server);
+      trackBlocked = false;
+      expect(blocked.result).toEqual({ ok: true, value: [] });
+      expect(blockedClaimCalls).toBe(0);
+      expect(
+        blocked.storedLines.filter((line) => line === 'quote: Delete failed once'),
+      ).toHaveLength(1);
+      const stillStored = await real.captures(ID);
+      expect(stillStored.ok && stillStored.value).toHaveLength(1);
+
+      failDelete = false;
+      const clean = await openAndRecover(store, server);
+      expect(clean.result).toEqual({ ok: true, value: [] });
+      expect(clean.storedLines.filter((line) => line === 'quote: Delete failed once')).toHaveLength(
+        1,
+      );
+      const cleared = await real.captures(ID);
+      expect(cleared.ok && cleared.value).toEqual([]);
+    } finally {
+      real.close();
+      server.destroy();
+    }
+  });
+
+  it('keeps receipted captures durable across serial and overlapping unsynced refreshes until synced', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
+    const faults = installCaptureAbortSpies({ abortResolvedPut: true });
+    const opened = await offlineStore(idb());
+    const real = opened.store!;
+    const server = createYDoc();
+    try {
+      const seed = bound(server);
+      type(seed.editor, 'Shared start');
+      seed.editor.dispose();
+
+      await createStaleCapture(real, server, 'Unsynced durable');
+      const doc = createYDoc(Y.encodeStateAsUpdate(server));
+      const page = bound(doc);
+      const session = attach(page, real, 'g1:second');
+      try {
+        await markSynced(session, 'g1:second');
+
+        // Overlapping refreshes on the same session: B finishes preflight before A
+        // replays, then resumes after A inserts the leftovers and receipt while
+        // `session.hasUnsyncedEdits` is still true.
+        let releaseB!: () => void;
+        const bReady = new Promise<void>((resolve) => {
+          releaseB = resolve;
+        });
+        let bEnteredPreflight!: () => void;
+        const waitForBPreflight = new Promise<void>((resolve) => {
+          bEnteredPreflight = resolve;
+        });
+        let bDelayed = false;
+        const storeForB = new Proxy(real, {
+          get(target, name, receiver) {
+            if (name === 'captures') {
+              return async (key: string) => {
+                const res = await target.captures(key);
+                if (!bDelayed) {
+                  bDelayed = true;
+                  bEnteredPreflight();
+                  await bReady;
+                }
+                return res;
+              };
+            }
+            const value: unknown = Reflect.get(target, name, receiver);
+            return typeof value === 'function'
+              ? (value as (...args: unknown[]) => unknown).bind(target)
+              : value;
+          },
+        });
+
+        let runB: Promise<Awaited<ReturnType<typeof recoverIntoNote>>> | null = null;
+        try {
+          runB = recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: storeForB,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          await waitForBPreflight;
+
+          // Call A writes the leftovers + receipt, and its resolved-mark write aborts.
+          const resA = await recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: real,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          expect(resA).toMatchObject({ ok: false, error: { code: 'failed' } });
+          expect(faults.resolvedAborts).toBe(1);
+          expect(session.hasUnsyncedEdits).toBe(true);
+
+          // Now release B: it sees the receipt in `writtenAfter` while unsynced.
+          releaseB();
+          const resB = await runB;
+          runB = null;
+          expect(resB).toEqual({ ok: true, value: [] });
+          expect(
+            readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf).filter(
+              (line) => line === 'quote: Unsynced durable',
+            ),
+          ).toHaveLength(1);
+          // Overlapping unsynced refresh must NOT delete the capture before sync.
+          const afterOverlap = await real.captures(ID);
+          expect(afterOverlap.ok && afterOverlap.value).toHaveLength(1);
+
+          // Serial unsynced refresh (past stale-claim timeout) must neither reinsert
+          // nor delete the capture before sync.
+          vi.setSystemTime(Date.now() + 61_000);
+          const resSerial = await recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: real,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          expect(resSerial).toEqual({ ok: true, value: [] });
+          expect(
+            readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf).filter(
+              (line) => line === 'quote: Unsynced durable',
+            ),
+          ).toHaveLength(1);
+          const afterSerial = await real.captures(ID);
+          expect(afterSerial.ok && afterSerial.value).toHaveLength(1);
+
+          // Once synced, cleanup deletes the receipted capture cleanly.
+          await markSynced(session, 'g1:second');
+          expect(session.hasUnsyncedEdits).toBe(false);
+          const resSynced = await recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: real,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          expect(resSynced).toEqual({ ok: true, value: [] });
+          const afterSynced = await real.captures(ID);
+          expect(afterSynced.ok && afterSynced.value).toEqual([]);
+        } finally {
+          releaseB();
+          await runB?.catch(() => {});
+        }
+      } finally {
+        session.dispose();
+        page.editor.dispose();
+        doc.destroy();
+      }
+    } finally {
+      real.close();
+      server.destroy();
+    }
+  });
+
+  it('rawUnwrittenCaptures omits already-receipted captures while listing unreceipted ones', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T02:00:00Z'));
+
+    const faults = installCaptureAbortSpies({ abortResolvedPut: true });
+    const opened = await offlineStore(idb());
+    const store = opened.store!;
+    const server = createYDoc();
+    try {
+      const seed = bound(server);
+      type(seed.editor, 'Shared start');
+      seed.editor.dispose();
+
+      await createStaleCapture(store, server, 'Capture A written');
+      // Distinct timestamps ensure A always sorts strictly before B by capturedAt.
+      vi.setSystemTime(Date.now() + 1_000);
+      await createStaleCapture(store, server, 'Capture B pending');
+      const initial = await store.captures(ID);
+      expect(initial.ok && initial.value).toHaveLength(2);
+      if (!initial.ok) {
+        throw new Error(initial.error.message);
+      }
+      const [captureA, captureB] = initial.value;
+
+      const doc = createYDoc(Y.encodeStateAsUpdate(server));
+      const page = bound(doc);
+      const session = attach(page, store, 'g1:second');
+      try {
+        await markSynced(session, 'g1:second');
+        // Recovery writes A + receipt, then aborts on A's resolved-mark put before reaching B.
+        const result = await recoverIntoNote({
+          doc,
+          binding: page.collab,
+          store,
+          key: ID,
+          epoch: 'g1:second',
+          session,
+          mayWrite: true,
+        });
+        expect(result).toMatchObject({ ok: false, error: { code: 'failed' } });
+        expect(faults.resolvedAborts).toBe(1);
+
+        // Both captures remain unresolved in IndexedDB, A appears once in the note,
+        // and the fallback lists only B.
+        const stored = await store.captures(ID);
+        expect(stored.ok && stored.value.map((c) => c.id)).toEqual([captureA!.id, captureB!.id]);
+        expect(
+          readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf).filter(
+            (line) => line === 'quote: Capture A written',
+          ),
+        ).toHaveLength(1);
+        const fallback = await rawUnwrittenCaptures(store, ID, doc);
+        expect(fallback.map((entry) => entry.capture.id)).toEqual([captureB!.id]);
+      } finally {
+        session.dispose();
+        page.editor.dispose();
+        doc.destroy();
+      }
+    } finally {
+      store.close();
+      server.destroy();
+    }
+  });
+
+  it('putOnce fails closed on a failed captures() read instead of overwriting a claimed/resolved capture', async () => {
+    const opened = await offlineStore(idb());
+    const store = opened.store!;
+    try {
+      const doc = createYDoc();
+      doc.get('lexical-y').insert(0, 'legacy edits');
+      const state = Y.encodeStateAsUpdate(doc);
+      doc.destroy();
+
+      expect(await captureLegacyCopy(store, ID, state, 1000)).toBe('stored');
+      const before = await store.captures(ID);
+      expect(before.ok && before.value).toHaveLength(1);
+      if (!before.ok) {
+        throw new Error(before.error.message);
+      }
+      const existing = before.value[0]!;
+      const resolvedMark = { at: 2000, inserted: [], vector: new Uint8Array([0]) };
+      const marked = await store.putCapture({
+        ...existing,
+        claimed: true,
+        claimedAt: 2000,
+        resolved: resolvedMark,
+      });
+      expect(marked.ok).toBe(true);
+
+      const faults = installCaptureAbortSpies({ abortCaptureRead: true });
+      expect(await captureLegacyCopy(store, ID, state, 3000)).toBe('later');
+      expect(faults.readAborts).toBe(1);
+      const after = await store.captures(ID);
+      expect(after.ok && after.value).toHaveLength(1);
+      if (!after.ok) {
+        throw new Error(after.error.message);
+      }
+      expect(after.value[0]!.claimed).toBe(true);
+      expect(after.value[0]!.claimedAt).toBe(2000);
+      expect(after.value[0]!.resolved).toBeDefined();
+    } finally {
+      store.close();
+    }
+  });
+
+  it.each(['before-claim', 'during-claim'] as const)(
+    'does not insert leftovers when a remote receipt arrives %s',
+    async (timing) => {
+      const opened = await offlineStore(idb());
+      const real = opened.store!;
+      const server = createYDoc();
+      try {
+        const seed = bound(server);
+        type(seed.editor, 'Shared start');
+        seed.editor.dispose();
+
+        await createStaleCapture(real, server, 'Raced receipt');
+        const initial = await real.captures(ID);
+        expect(initial.ok && initial.value).toHaveLength(1);
+        if (!initial.ok) {
+          throw new Error(initial.error.message);
+        }
+        const peerUpdate = await buildPeerRecoveryUpdate(server, initial.value[0]!);
+
+        const doc = createYDoc(Y.encodeStateAsUpdate(server));
+        const page = bound(doc);
+        const session = attach(page, real, 'g1:second');
+        let injected = false;
+        let underlyingClaims = 0;
+        const racingStore = new Proxy(real, {
+          get(target, name, receiver) {
+            if (name === 'slots' && timing === 'before-claim') {
+              return async (key: string) => {
+                const res = await target.slots(key);
+                if (!injected) {
+                  injected = true;
+                  Y.applyUpdate(doc, peerUpdate, 'remote');
+                }
+                return res;
+              };
+            }
+            if (name === 'claimCapture') {
+              return async (...args: Parameters<YOfflineStore['claimCapture']>) => {
+                underlyingClaims++;
+                const claimed = await target.claimCapture(...args);
+                if (timing === 'during-claim' && !injected) {
+                  injected = true;
+                  Y.applyUpdate(doc, peerUpdate, 'remote');
+                }
+                return claimed;
+              };
+            }
+            const value: unknown = Reflect.get(target, name, receiver);
+            return typeof value === 'function'
+              ? (value as (...args: unknown[]) => unknown).bind(target)
+              : value;
+          },
+        });
+        try {
+          await markSynced(session, 'g1:second');
+          const result = await recoverIntoNote({
+            doc,
+            binding: page.collab,
+            store: racingStore,
+            key: ID,
+            epoch: 'g1:second',
+            session,
+            mayWrite: true,
+          });
+          expect(result).toEqual({ ok: true, value: [] });
+          expect(underlyingClaims).toBe(timing === 'before-claim' ? 0 : 1);
+          const storedLines = readYState(Y.encodeStateAsUpdate(doc), OFFLINE_CONFIG, linesOf);
+          expect(storedLines.filter((line) => line === 'quote: Raced receipt')).toHaveLength(1);
+          const remaining = await real.captures(ID);
+          expect(remaining.ok && remaining.value).toEqual([]);
+        } finally {
+          session.dispose();
+          page.editor.dispose();
+          doc.destroy();
+        }
+      } finally {
+        real.close();
+        server.destroy();
+      }
+    },
+  );
 });

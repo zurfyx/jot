@@ -93,7 +93,7 @@ export function pushLegacyCopies(): void {
   }
   for (const id of ids) {
     if (!pushing.has(id)) {
-      void pushCopy(id);
+      void pushLegacyCopy(id);
     }
   }
 }
@@ -106,13 +106,16 @@ export const LEGACY_PUSH_ATTEMPTS = 4;
  * no generation the note can check (it may even be from an earlier life of
  * the note, before it expired and was created again), so it is never merged
  * into the note as it is: it becomes a capture on this device (D38), written
- * into the note as leftovers, and is removed from localStorage once stored. Without a
- * store here it is uploaded as a record of its own (D34), removed once the
- * server acknowledges it or refuses it for good (malformed, too large, the
- * note keeps too many); one that could not reach the server waits for the
- * next note page.
+ * into the note as leftovers, and is removed from localStorage once stored.
+ * When this device has a store whose capture list could not be read, the copy
+ * stays in localStorage for the next note page instead of uploading a possible
+ * duplicate record. Without a store here (or when the store refuses the write
+ * after confirming the capture is not stored) it is uploaded as a record of
+ * its own (D34), removed once the server acknowledges it or refuses it for
+ * good (malformed, too large, the note keeps too many); one that could not
+ * reach the server waits for the next note page.
  */
-async function pushCopy(id: string): Promise<void> {
+export async function pushLegacyCopy(id: string): Promise<void> {
   pushing.add(id);
   try {
     // One tab at a time per copy (others wait, then find it gone), so two
@@ -142,8 +145,12 @@ async function pushCopyNow(id: string): Promise<void> {
   }
   {
     const { store } = await offlineStore();
-    if (await captureLegacyCopy(store, id, update)) {
+    const captured = await captureLegacyCopy(store, id, update);
+    if (captured === 'stored') {
       removeStored(key, stored);
+      return;
+    }
+    if (captured === 'later') {
       return;
     }
     const { result } = await uploadMaterial(
