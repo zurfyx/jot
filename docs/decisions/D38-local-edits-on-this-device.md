@@ -55,8 +55,10 @@ fix for edits lost on navigation, reload or close (2026-11-30).
     a record (D34); if that fails too, the page keeps it read only with Copy your version;
   - a slot whose rows don't all read becomes a capture of what does, and the page says part of
     its copy couldn't be read; a slot the note can't be opened from (building it throws) is set
-    aside as a capture and the note opens from the server, saying so; a recovery that throws
-    lists the captures as stored; a session that throws while attaching runs without a store.
+    aside as a capture and the note opens from the server, saying so; a recovery whose preflight
+    cannot list captures fails closed and puts recovery off until the next open (keeping every
+    capture); a recovery that throws lists the unwritten captures as stored; a session that
+    throws while attaching runs without a store.
 - **The leave prompt asks only where this device keeps nothing**: an unacknowledged edit and
   no store, or a store that is failing, or a write to the device still on its way (a few
   milliseconds after a keystroke, longer on a busy device). Otherwise nothing asks, because

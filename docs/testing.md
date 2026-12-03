@@ -71,10 +71,14 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   next open after the stale-claim time, and another capture taken at the same moment by a
   tab that died is not recorded as written and still goes in; a failed preflight capture
   enumeration fails closed without entering replay, preserves pending captures, and recovers
-  cleanly on the next open once reads succeed; a failed preflight delete does not duplicate
-  receipted leftovers; a remote receipt arriving during claim blocks duplicate insertion;
-  `putOnce` fails closed on a failed read instead of overwriting a claimed or resolved
-  capture; a D18 copy taken by two pages at once is one capture;
+  cleanly on the next open once reads succeed; a failed preflight delete disables replay and
+  does not duplicate receipted leftovers; receipted captures are kept until the server holds
+  the document across serial and overlapping unsynced refreshes; a remote receipt arriving
+  before or during claim blocks duplicate insertion; the failed-recovery fallback omits
+  already-receipted captures while listing unreceipted ones; `putOnce` fails closed on a
+  failed read instead of overwriting a claimed or resolved capture, and `legacy.ts` keeps the
+  localStorage copy to retry instead of uploading a duplicate server record; a D18 copy taken
+  by two pages at once is one capture;
 - blame: two peers' documents turn into lines of runs (a heading, bold text, a line break,
   a list, typing inside someone else's line), matching Lexical's lines; shares in
   characters; unregistered clients stay unattributed; two people with one colour are

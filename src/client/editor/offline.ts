@@ -423,15 +423,15 @@ export function recordWritten(doc: Y.Doc, captures: readonly YOfflineCapture[]):
 /**
  * Puts what this device captured of note `key` back into it (D38), once: a
  * capture the note already records as written (its own record of being
- * written was lost to a failed write or a closed tab) is deleted first, and
- * without block ids a second replay would write it again, so if captures can't
- * be listed recovery fails closed for the next open, and if a written capture
- * can't be deleted nothing is written this time. `claimCapture` also rechecks
- * the note's receipts in case one arrives after preflight. Then
- * `recoverYOfflineEdits` writes each capture in, and what went in is recorded
- * in the note beside the leftovers. Answers the captures still worth a look
- * (not written, and holding something the note lacks); one the note holds in
- * full is deleted once nothing rests on it.
+ * written was lost to a failed write or a closed tab) is deleted first once
+ * the server holds the document, and without block ids a second replay would
+ * write it again, so if captures can't be listed recovery fails closed for the
+ * next open, and if a written capture can't be deleted nothing is written this
+ * time. `claimCapture` also rechecks the note's receipts in case one arrives
+ * after preflight. Then `recoverYOfflineEdits` writes each capture in, and
+ * what went in is recorded in the note beside the leftovers. Answers the
+ * captures still worth a look (not written, and holding something the note
+ * lacks); one the note holds in full is deleted once nothing rests on it.
  */
 export async function recoverIntoNote(input: {
   doc: Y.Doc;
@@ -443,6 +443,8 @@ export async function recoverIntoNote(input: {
   mayWrite: boolean;
 }): Promise<YOfflineResult<YOfflineRecovered[]>> {
   const { doc, store, key } = input;
+  const serverHolds = () =>
+    !input.session.ended && input.session.epoch === input.epoch && !input.session.hasUnsyncedEdits;
   const written = writtenCaptures(doc);
   let mayWrite = input.mayWrite;
   const before = await store.captures(key);
@@ -451,7 +453,7 @@ export async function recoverIntoNote(input: {
   }
   const failedDeletes = new Set<string>();
   for (const capture of before.value) {
-    if (written.has(capture.id)) {
+    if (written.has(capture.id) && serverHolds()) {
       const deleted = await store.deleteCapture(key, capture.id);
       if (!deleted.ok) {
         failedDeletes.add(capture.id);
@@ -485,6 +487,8 @@ export async function recoverIntoNote(input: {
           const claimed = await target.claimCapture(captureKey, captureId, options);
           if (claimed.ok && claimed.value) {
             if (writtenCaptures(doc).has(captureId)) {
+              // Leaving the row claimed is harmless: its leftovers are already
+              // in `doc`, and cleanup removes it once the server holds the note.
               return { ok: true as const, value: false };
             }
             activeCapture = captureId;
@@ -540,13 +544,13 @@ export async function recoverIntoNote(input: {
       continue;
     }
     if (writtenAfter.has(entry.capture.id)) {
-      if (!failedDeletes.has(entry.capture.id)) {
+      if (serverHolds() && !failedDeletes.has(entry.capture.id)) {
         await store.deleteCapture(key, entry.capture.id);
       }
       continue;
     }
     if (holdsNothingNew(entry.capture.state, doc)) {
-      if (!input.session.hasUnsyncedEdits) {
+      if (serverHolds()) {
         await store.deleteCapture(key, entry.capture.id);
       }
     } else {
@@ -554,6 +558,38 @@ export async function recoverIntoNote(input: {
     }
   }
   return { ok: true, value: kept };
+}
+
+/**
+ * The note's unresolved captures as stored, each with no report: what a
+ * recovery that failed leaves for the person to look at. Captures the note
+ * already records as written are omitted so already-inserted leftovers are not
+ * presented as unrecovered.
+ */
+export async function rawUnwrittenCaptures(
+  store: YOfflineStore | null,
+  key: string,
+  doc: Y.Doc,
+): Promise<YOfflineRecovered[]> {
+  try {
+    const captures = await store?.captures(key);
+    if (captures === undefined || !captures.ok) {
+      return [];
+    }
+    const written = writtenCaptures(doc);
+    return captures.value
+      .filter((capture) => capture.resolved === undefined && !written.has(capture.id))
+      .map((capture) => ({
+        capture,
+        report: {
+          ok: false as const,
+          error: { code: 'failed' as const, message: 'not read' },
+        },
+        replay: null,
+      }));
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -584,23 +620,29 @@ async function contentId(state: Uint8Array): Promise<string> {
   return [...digest.slice(0, 12)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** Outcome of moving a D18 localStorage copy into this device's offline store. */
+export type LegacyCaptureResult = 'stored' | 'no-store' | 'later';
+
 /**
  * Puts a copy an earlier jot kept in localStorage (D18) on this device as a
  * capture of its note, never merged into it. Its id comes from its content,
  * so two tabs taking the same copy make one capture, and a capture already
- * stored (written into the note, or not yet) is left as it is. False when it
- * could not be stored (no store here): the caller keeps the copy.
+ * stored (written into the note, or not yet) is left as it is. Answers
+ * `'stored'` once stored (now or before), `'no-store'` when this browser has
+ * no store (so the caller uploads a server record, D34), and `'later'` when
+ * the store exists but could not read or write the capture (so the caller
+ * keeps the localStorage copy and retries on the next page).
  */
 export async function captureLegacyCopy(
   store: YOfflineStore | null,
   id: string,
   state: Uint8Array,
   now = Date.now(),
-): Promise<boolean> {
+): Promise<LegacyCaptureResult> {
   if (store === null) {
-    return false;
+    return 'no-store';
   }
-  return putOnce(store, {
+  const kept = await putOnce(store, {
     id: `legacy-${await contentId(state)}`,
     key: id,
     epoch: null,
@@ -613,6 +655,7 @@ export async function captureLegacyCopy(
     base: null,
     claimed: false,
   });
+  return kept ? 'stored' : 'later';
 }
 
 /**

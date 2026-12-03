@@ -55,8 +55,8 @@ import {
   onLocalCopiesCleared,
   type PreparedNote,
   purgeExpired,
+  rawUnwrittenCaptures,
   recoverIntoNote,
-  writtenCaptures,
 } from './offline';
 import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
@@ -732,37 +732,14 @@ export function createNoteSession(
         offlineCaptures.value = result.value;
       } else {
         loadProblem.value = result.error.code;
-        offlineCaptures.value = await rawCaptures();
+        offlineCaptures.value = await rawUnwrittenCaptures(prepared.store, id, doc);
       }
     } catch (error) {
       // The captures stay on this device; ⋯ → Offline edits lists them as
       // they are (View, Export), and the page says why.
       console.error('jot: offline edits could not be put back', error);
       loadProblem.value = 'threw';
-      offlineCaptures.value = await rawCaptures();
-    }
-  };
-  // The note's captures as stored, each with no report: what a recovery that
-  // failed leaves for the person to look at.
-  const rawCaptures = async (): Promise<YOfflineRecovered[]> => {
-    try {
-      const captures = await prepared.store?.captures(id);
-      if (captures === undefined || !captures.ok) {
-        return [];
-      }
-      const written = writtenCaptures(doc);
-      return captures.value
-        .filter((capture) => capture.resolved === undefined && !written.has(capture.id))
-        .map((capture) => ({
-          capture,
-          report: {
-            ok: false as const,
-            error: { code: 'failed' as const, message: 'not read' },
-          },
-          replay: null,
-        }));
-    } catch {
-      return [];
+      offlineCaptures.value = await rawUnwrittenCaptures(prepared.store, id, doc);
     }
   };
   const stopConfirmed = confirmed.subscribe((value) => {
