@@ -16,12 +16,14 @@ on `main` and every PR commit to pkg.pr.new, and a nightly of `main` to npm.
   for a `main` commit (`0.53.1-main.g<sha>`) or a pull request. Use the long form
   (`pkg.pr.new/meta/lexical/<package>@<sha>`): the short form (`pkg.pr.new/<package>@<sha>`)
   does not resolve every package, and the packages name each other by the long form.
-  Currently `main` at `4aa11ac` (`0.53.1-main.g4aa11ac`), which carries the whole
+  Currently `main` at `c302b4b` (`0.54.1-main.gc302b4b`), which carries the whole
   `@lexical/y` stack at layout 4 (NodeState on text as paired runs, with the frozen `3to4`
   step; D36) with its load-repair and composition-hold fixes; the required choices of
   meta/lexical#9925 (a binding reports every status with its cause, a headless reader takes
   `onWarn`, a migration says what becomes of material it splits out); `@lexical/y/offline`
-  with replay and leftovers (#9899, #9924); and the markdown shortcut fixes
+  with replay and leftovers (#9899, #9924); the concurrent-tab capture deduplication fix
+  (meta/lexical#10038, J-008); the IME composition preservation fix across remote deletion
+  and re-tokenization (meta/lexical#10039, J-010); and the markdown shortcut fixes
   (meta/lexical#9868; the quote shortcut's bare `>` from #9913).
 - `@lexical/eslint-plugin` comes from the same build, for its `@lexical/y-collab-status`
   rule only: a `YCollabExtension` configured without `onYStatus` compiles (an extension's
