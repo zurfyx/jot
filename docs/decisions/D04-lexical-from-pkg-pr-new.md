@@ -7,8 +7,9 @@ Status: `DECIDED`
 Lexical must be a single copy per app: two copies of `lexical` break node identity and
 editor state. meta/lexical publishes every commit on `main` and every PR commit to
 pkg.pr.new, and a nightly of `main` to npm. `@lexical/y`'s first npm release (`0.54.0`)
-and the `0.54.1-nightly.20261203.0` nightly were cut before `#10038` and `#10039` landed,
-so jot pins `main` on pkg.pr.new until a release or nightly includes them.
+and the `0.54.1-nightly.20261203.0` nightly were cut before `meta/lexical#10038` and
+`meta/lexical#10039` landed, so jot pins `main` on pkg.pr.new until a release or nightly
+includes them.
 
 ## Decision
 
