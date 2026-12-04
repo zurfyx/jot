@@ -74,7 +74,11 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   cleanly on the next open once reads succeed; a failed preflight delete disables replay and
   does not duplicate receipted leftovers; receipted captures are kept until the server holds
   the document across serial and overlapping unsynced refreshes; a remote receipt arriving
-  before or during claim blocks duplicate insertion; the failed-recovery fallback omits
+  before claim, during claim, or during the post-claim existence check blocks duplicate
+  insertion; two tabs concurrently restoring one closed writer on a moved generation make one
+  capture and insert leftovers once (J-008; IME composition preservation across remote delete
+  and code re-tokenization for J-010 is covered upstream in `@lexical/y`'s
+  `CompositionRetokenizeOnDelete.test.ts`); the failed-recovery fallback omits
   already-receipted captures while listing unreceipted ones; `putOnce` fails closed on a
   failed read instead of overwriting a claimed or resolved capture, and `legacy.ts` keeps the
   localStorage copy to retry on a failed read while uploading when there is no store or a

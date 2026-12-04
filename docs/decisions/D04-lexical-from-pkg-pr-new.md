@@ -5,15 +5,17 @@ Status: `DECIDED`
 ## Context
 
 Lexical must be a single copy per app: two copies of `lexical` break node identity and
-editor state. `@lexical/y` has no stable release yet. meta/lexical publishes every commit
-on `main` and every PR commit to pkg.pr.new, and a nightly of `main` to npm.
+editor state. meta/lexical publishes every commit on `main` and every PR commit to
+pkg.pr.new, and a nightly of `main` to npm. `@lexical/y`'s first npm release (`0.54.0`)
+and the `0.54.1-nightly.20261203.0` nightly were cut before `#10038` and `#10039` landed,
+so jot pins `main` on pkg.pr.new until a release or nightly includes them.
 
 ## Decision
 
 - Every `lexical` and `@lexical/*` dependency comes from **one build**: an exact npm
-  version (a release, or a nightly such as `0.53.1-nightly.20261106.0`), or one commit's
+  version (a release, or a nightly such as `0.54.1-nightly.20261203.0`), or one commit's
   pkg.pr.new build by its full-sha URL (`https://pkg.pr.new/meta/lexical/<package>@<sha>`),
-  for a `main` commit (`0.53.1-main.g<sha>`) or a pull request. Use the long form
+  for a `main` commit (`<version>-main.g<sha>`) or a pull request. Use the long form
   (`pkg.pr.new/meta/lexical/<package>@<sha>`): the short form (`pkg.pr.new/<package>@<sha>`)
   does not resolve every package, and the packages name each other by the long form.
   Currently `main` at `c302b4b` (`0.54.1-main.gc302b4b`), which carries the whole
@@ -28,10 +30,10 @@ on `main` and every PR commit to pkg.pr.new, and a nightly of `main` to npm.
 - `@lexical/eslint-plugin` comes from the same build, for its `@lexical/y-collab-status`
   rule only: a `YCollabExtension` configured without `onYStatus` compiles (an extension's
   config is partial) and throws when the editor is built.
-- Full shas for pkg.pr.new, not 7-character ones: those packages name their own Lexical
-  dependencies by full-sha URL, so matching them keeps one resolution per package.
-- `overrides` in `pnpm-workspace.yaml` pin every `@lexical/*` package (direct or
-  transitive) to the same build. pnpm 11+ reads settings there, not from `package.json`;
+- `overrides` in `pnpm-workspace.yaml` rewrite every `@lexical/*` package (direct or
+  transitive) to the same full-sha build: pkg.pr.new packages name their own Lexical
+  dependencies by 7-character URL, so the overrides are what collapse every transitive entry
+  into one resolution per package. pnpm 11+ reads settings there, not from `package.json`;
   the file has no `packages:` list, so this is still a single package.
   `blockExoticSubdeps: false` lets pkg.pr.new packages depend on each other by URL.
 - `scripts/bump-lexical.mjs <pr-or-sha>` (or `<version> <sha>`) resolves a PR to its head commit and checks

@@ -429,11 +429,12 @@ export function recordWritten(doc: Y.Doc, captures: readonly YOfflineCapture[]):
  * the server holds the document, and without block ids a second replay would
  * write it again, so if captures can't be listed recovery fails closed for the
  * next open, and if a written capture can't be deleted nothing is written this
- * time. `claimCapture` also rechecks the note's receipts in case one arrives
- * after preflight. Then `recoverYOfflineEdits` writes each capture in, and
- * what went in is recorded in the note beside the leftovers. Answers the
- * captures still worth a look (not written, and holding something the note
- * lacks); one the note holds in full is deleted once nothing rests on it.
+ * time. `claimCapture` and the post-claim `captures()` existence check also
+ * recheck the note's receipts in case one arrives after preflight. Then
+ * `recoverYOfflineEdits` writes each capture in, and what went in is recorded
+ * in the note beside the leftovers. Answers the captures still worth a look
+ * (not written, and holding something the note lacks); one the note holds in
+ * full is deleted once nothing rests on it.
  */
 export async function recoverIntoNote(input: {
   doc: Y.Doc;
@@ -472,9 +473,34 @@ export async function recoverIntoNote(input: {
   // lost). Exact by capture id: no capture is recorded that wasn't written.
   let wrote = false;
   let activeCapture: string | null = null;
+  const skippedWritten = new Set<string>();
   const wrap = OFFLINE_LEFTOVERS.wrap;
   const watched = new Proxy(store, {
     get(target, name, receiver) {
+      if (name === 'captures') {
+        return async (captureKey: string) => {
+          const listed = await target.captures(captureKey);
+          if (activeCapture === null) {
+            return listed;
+          }
+          if (!listed.ok) {
+            activeCapture = null;
+            return listed;
+          }
+          if (writtenCaptures(doc).has(activeCapture)) {
+            const skipped = activeCapture;
+            activeCapture = null;
+            skippedWritten.add(skipped);
+            // A receipt arrived during the post-claim existence check: hide
+            // this capture so upstream skips replay without inserting again.
+            return { ok: true as const, value: listed.value.filter((each) => each.id !== skipped) };
+          }
+          if (!listed.value.some((each) => each.id === activeCapture)) {
+            activeCapture = null;
+          }
+          return listed;
+        };
+      }
       if (name === 'claimCapture') {
         return async (
           captureKey: string,
@@ -538,6 +564,11 @@ export async function recoverIntoNote(input: {
   });
   if (!result.ok) {
     return result;
+  }
+  for (const captureId of skippedWritten) {
+    if (serverHolds() && !failedDeletes.has(captureId)) {
+      await store.deleteCapture(key, captureId);
+    }
   }
   const writtenAfter = writtenCaptures(doc);
   const kept: YOfflineRecovered[] = [];

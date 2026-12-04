@@ -43,7 +43,8 @@ fix for edits lost on navigation, reload or close (2026-11-30).
 - **Once.** What went into the note is recorded in it, by capture id, in the same task as the
   write, and counts only where the note also holds that write (the relay can refuse the
   leftovers at the cap and take the receipt), so a capture whose own resolved mark was lost (a failed write, a closed tab) is
-  deleted rather than written again; copies taken twice at once (two tabs) are one capture.
+  deleted rather than written again; copies restored untouched by two tabs at once, or salvaged
+  or set aside twice at once, are one capture.
 - **Failures keep the words reachable and say why** (after Artifacts' knob-on hardening):
   - a store that won't open (a private window, storage off, a timeout) runs the page without
     one, says so above the note while edits wait ("This browser isn't keeping edits on this

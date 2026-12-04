@@ -1615,7 +1615,7 @@ describe('failed preflight and receipt races during recovery (D38, J-009)', () =
     }
   });
 
-  it.each(['before-claim', 'during-claim'] as const)(
+  it.each(['before-claim', 'during-claim', 'during-post-claim-check'] as const)(
     'does not insert leftovers when a remote receipt arrives %s',
     async (timing) => {
       const opened = await offlineStore(idb());
@@ -1662,6 +1662,16 @@ describe('failed preflight and receipt races during recovery (D38, J-009)', () =
                 return claimed;
               };
             }
+            if (name === 'captures' && timing === 'during-post-claim-check') {
+              return async (key: string) => {
+                const res = await target.captures(key);
+                if (underlyingClaims > 0 && !injected) {
+                  injected = true;
+                  Y.applyUpdate(doc, peerUpdate, 'remote');
+                }
+                return res;
+              };
+            }
             const value: unknown = Reflect.get(target, name, receiver);
             return typeof value === 'function'
               ? (value as (...args: unknown[]) => unknown).bind(target)
@@ -1696,4 +1706,96 @@ describe('failed preflight and receipt races during recovery (D38, J-009)', () =
       }
     },
   );
+
+  it('deduplicates captures when two tabs concurrently restore one closed writer on a moved generation (J-008)', async () => {
+    const indexed = idb();
+    const { store } = await offlineStore(indexed);
+    expect(store).not.toBeNull();
+    const server = createYDoc();
+    try {
+      const seed = bound(server);
+      type(seed.editor, 'Shared base');
+      seed.editor.dispose();
+
+      // One writer goes offline, types a unique line, flushes to IndexedDB, and closes.
+      const writerDoc = createYDoc(Y.encodeStateAsUpdate(server));
+      const writerPage = bound(writerDoc);
+      const writerSession = attach(writerPage, store!, 'g1:first');
+      try {
+        await markSynced(writerSession, 'g1:first');
+        type(writerPage.editor, 'Unique offline marker');
+        await writerSession.flush();
+      } finally {
+        writerSession.dispose();
+        writerPage.editor.dispose();
+        writerDoc.destroy();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      // Two tabs prepare and restore the same closed writer's slot before either hears the new generation.
+      const [prepA, prepB] = await Promise.all([prepareNote(ID), prepareNote(ID)]);
+      expect(prepA.loaded).not.toBeNull();
+      expect(prepB.loaded).not.toBeNull();
+
+      const docA = createYDoc(prepA.loaded!.state);
+      const pageA = bound(docA);
+      const sessionA = attachYOfflineSession({
+        binding: pageA.collab,
+        key: ID,
+        epoch: prepA.loaded!.epoch,
+        loaded: prepA.loaded,
+        offline: { stage: OFFLINE_STAGE, store: store!, persist: 'unsynced' },
+        stopSync: () => {},
+        onError: () => {},
+      });
+
+      const docB = createYDoc(prepB.loaded!.state);
+      const pageB = bound(docB);
+      const sessionB = attachYOfflineSession({
+        binding: pageB.collab,
+        key: ID,
+        epoch: prepB.loaded!.epoch,
+        loaded: prepB.loaded,
+        offline: { stage: OFFLINE_STAGE, store: store!, persist: 'unsynced' },
+        stopSync: () => {},
+        onError: () => {},
+      });
+
+      try {
+        const [verdictA, verdictB] = await Promise.all([
+          sessionA.serverEpoch('g1:second', { reason: 'stale' }),
+          sessionB.serverEpoch('g1:second', { reason: 'stale' }),
+        ]);
+        expect(verdictA.kind).toBe('moved');
+        expect(verdictB.kind).toBe('moved');
+        if (verdictA.kind !== 'moved' || verdictB.kind !== 'moved') {
+          throw new Error('expected moved verdicts');
+        }
+        expect(verdictA.saved.ok).toBe(true);
+        expect(verdictB.saved.ok).toBe(true);
+        // Exactly one tab creates the capture; the other deduplicates to capture: null.
+        const capturesReturned = [verdictA.capture, verdictB.capture].filter((c) => c !== null);
+        expect(capturesReturned).toHaveLength(1);
+      } finally {
+        sessionA.dispose();
+        pageA.editor.dispose();
+        docA.destroy();
+        sessionB.dispose();
+        pageB.editor.dispose();
+        docB.destroy();
+      }
+
+      const stored = await store!.captures(ID);
+      expect(stored.ok && stored.value).toHaveLength(1);
+
+      const recovered = await openAndRecover(store!, server);
+      expect(recovered.result).toEqual({ ok: true, value: [] });
+      expect(
+        recovered.storedLines.filter((line) => line === 'quote: Unique offline marker'),
+      ).toHaveLength(1);
+    } finally {
+      store!.close();
+      server.destroy();
+    }
+  });
 });
