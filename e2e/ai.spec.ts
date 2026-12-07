@@ -210,6 +210,83 @@ test('Esc cancels a running request and nothing is written', async ({ context })
   await expect(editor(page)).toContainText('Demos, lunch, hack session');
 });
 
+for (const activation of ['pointer', 'Enter', 'Space'] as const) {
+  test(`Stop (${activation}) cancels without resubmitting or overwriting the note`, async ({
+    context,
+    otherContext,
+  }) => {
+    const id = freshNoteId();
+    const page = await withFakeModel(context, {
+      hang: 'first',
+      reply: '- Rewritten bullet',
+    });
+    await page.addInitScript(() => {
+      const submits: string[] = [];
+      Object.assign(window, { __askSubmits: submits });
+      document.addEventListener(
+        'submit',
+        (event) => {
+          const submitter = event.submitter?.getAttribute('data-testid');
+          if (submitter) {
+            submits.push(submitter);
+          }
+        },
+        true,
+      );
+    });
+    await openNote(page, id);
+    const other = await otherContext.newPage();
+    await openNote(other, id);
+    await writeTwoLines(page);
+    await expect(editor(other)).toContainText('Demos, lunch, hack session');
+
+    await askButton(page).click();
+    await page.getByTestId('ask-input').fill('Make it a list');
+    await page.getByTestId('ask-submit').click();
+    await expect.poll(async () => (await modelLog(page)).prompts.length).toBe(1);
+    const stop = page.getByTestId('ask-stop');
+    await expect(stop).toBeVisible();
+
+    if (activation === 'pointer') {
+      await stop.click();
+    } else {
+      await stop.focus();
+      await page.keyboard.press(activation);
+    }
+
+    await expect.poll(async () => (await modelLog(page)).aborted).toBe(1);
+    await expect(askButton(page)).toHaveText('Ask AI…');
+    await expect(page.getByTestId('ask-submit')).toBeVisible();
+    // Focus stays in the open field so editing, re-asking or Esc works cleanly.
+    await expect(page.getByTestId('ask-input')).toBeFocused();
+    await expect(page.getByTestId('ask-input')).toHaveValue('Make it a list');
+    expect(
+      await page.evaluate(() => (window as unknown as { __askSubmits: string[] }).__askSubmits),
+    ).toEqual(['ask-submit']);
+    // Wait long enough for a stray second prompt's 300ms reply to land if one started.
+    await page.waitForTimeout(500);
+    expect(await modelLog(page)).toMatchObject({ create: 1, aborted: 1 });
+    expect((await modelLog(page)).prompts).toHaveLength(1);
+    await expect(editor(page).locator('li')).toHaveCount(0);
+    await expect(editor(page)).toContainText('Demos, lunch, hack session');
+    await expect(editor(other).locator('li')).toHaveCount(0);
+    await expect(editor(other)).toContainText('Demos, lunch, hack session');
+
+    if (activation === 'pointer') {
+      // Asking deliberately right after Stop still works normally.
+      await page.getByTestId('ask-submit').click();
+      await expect(editor(page).locator('li')).toHaveText(['Rewritten bullet']);
+      await expect(editor(other).locator('li')).toHaveText(['Rewritten bullet']);
+      expect((await modelLog(page)).prompts).toHaveLength(2);
+    } else {
+      // Pressing Esc after keyboard Stop closes the panel and returns focus to the note.
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+      await expect(editor(page)).toBeFocused();
+    }
+  });
+}
+
 test('a new note downloads the model on the first Ask, with progress', async ({ context }) => {
   const page = await withFakeModel(context, {
     availability: 'downloadable',

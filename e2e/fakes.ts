@@ -10,8 +10,8 @@ import type { BrowserContext, Page, Request } from '@playwright/test';
 export interface FakeModel {
   availability?: 'available' | 'downloadable' | 'unavailable';
   reply?: string;
-  /** The prompt waits until it is aborted. */
-  hang?: boolean;
+  /** The prompt waits until it is aborted (`'first'` holds only the first prompt). */
+  hang?: boolean | 'first';
   /** The prompt fails after a moment. */
   fail?: boolean;
   /**
@@ -62,12 +62,16 @@ export async function withFakeModel(context: BrowserContext, model: FakeModel): 
           return {
             async prompt(input: string, { signal }: { signal?: AbortSignal } = {}) {
               log.prompts.push(input);
-              if (options.hang) {
+              if (options.hang === true || (options.hang === 'first' && log.prompts.length === 1)) {
                 return new Promise<string>((_resolve, reject) => {
-                  signal?.addEventListener('abort', () => {
-                    log.aborted += 1;
-                    reject(new DOMException('Aborted', 'AbortError'));
-                  });
+                  signal?.addEventListener(
+                    'abort',
+                    () => {
+                      log.aborted += 1;
+                      reject(new DOMException('Aborted', 'AbortError'));
+                    },
+                    { once: true },
+                  );
                 });
               }
               await wait(options.fail ? 800 : 300);

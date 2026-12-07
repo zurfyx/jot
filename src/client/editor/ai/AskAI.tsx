@@ -299,15 +299,23 @@ function AskPanel({ ai }: { ai: AiState }) {
         />
         {busy ? (
           <button
+            key="stop"
             type="button"
             {...stylex.props(panelButton.go)}
             data-testid="ask-stop"
-            onClick={() => ai.cancel()}
+            onClick={(event) => {
+              // Keep Stop and Ask distinct and cancel the click's default
+              // action so aborting never submits the form as Ask.
+              event.preventDefault();
+              ai.cancel();
+              inputRef.current?.focus();
+            }}
           >
             Stop
           </button>
         ) : (
           <button
+            key="ask"
             type="submit"
             {...stylex.props(panelButton.go)}
             disabled={!canAsk}

@@ -212,6 +212,55 @@ test('Esc cancels a download: the worker stops and nothing is written', async ({
   ).toEqual([]);
 });
 
+test('Stop cancels a download without reopening the consent question', async ({ context }) => {
+  const page = await withDevice(context, { hangLoad: true, reply: 'Never' });
+  await page.addInitScript(() => {
+    const submits: string[] = [];
+    Object.assign(window, { __askSubmits: submits });
+    document.addEventListener(
+      'submit',
+      (event) => {
+        const submitter = event.submitter?.getAttribute('data-testid');
+        if (submitter) {
+          submits.push(submitter);
+        }
+      },
+      true,
+    );
+  });
+  await openNote(page, freshNoteId());
+  await writeTwoLines(page);
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Shorter');
+  await page.getByTestId('ask-submit').click();
+  await page.getByTestId('ask-download').click();
+  await expect(page.getByTestId('ask-meta')).toHaveText(
+    'Downloading Qwen3 1.7B · 50% · Esc to cancel',
+  );
+
+  await page.getByTestId('ask-stop').click();
+  await expect(askButton(page)).toHaveText('Ask AI…');
+  await expect.poll(async () => (await workerLog(page)).terminated).toBe(1);
+  expect(
+    await page.evaluate(() => (window as unknown as { __askSubmits: string[] }).__askSubmits),
+  ).toEqual(['ask-submit']);
+  await expect(page.getByTestId('ask-submit')).toBeVisible();
+  await expect(page.getByTestId('ask-consent')).toHaveCount(0);
+  await expect(page.getByTestId('ask-input')).toBeFocused();
+  await expect(page.getByTestId('ask-input')).toHaveValue('Shorter');
+  await expect(page.getByTestId('ask-input')).toBeEditable();
+  expect((await workerLog(page)).spawned).toBe(1);
+  await expect(editor(page)).toContainText('Demos, lunch, hack session');
+  await expect(page.getByTestId('remote-caret')).toHaveCount(0);
+  const panel = await openModels(page);
+  await expect(panel.getByTestId('model-large-state')).toHaveText('Needs download');
+  expect(
+    await page.evaluate(async () =>
+      (await (await caches.open('webllm/model')).keys()).map((key) => key.url),
+    ),
+  ).toEqual([]);
+});
+
 test('Download is for the model the question named: a switch to another asks again', async ({
   context,
 }) => {
