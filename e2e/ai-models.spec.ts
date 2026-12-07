@@ -1,6 +1,14 @@
 import type { Page } from '@playwright/test';
 
-import { SMALL, seedCache, watchWebLLMRequests, withDevice, workerLog } from './fakes';
+import {
+  SMALL,
+  recordedSubmits,
+  recordSubmits,
+  seedCache,
+  watchWebLLMRequests,
+  withDevice,
+  workerLog,
+} from './fakes';
 import { editor, expect, freshNoteId, openNote, test } from './helpers';
 
 async function writeTwoLines(page: Page) {
@@ -210,6 +218,77 @@ test('Esc cancels a download: the worker stops and nothing is written', async ({
       (await (await caches.open('webllm/model')).keys()).map((key) => key.url),
     ),
   ).toEqual([]);
+});
+
+test('Stop cancels a download without reopening the consent question', async ({ context }) => {
+  const page = await withDevice(context, { hangLoad: true, reply: 'Never' });
+  await recordSubmits(page);
+  await openNote(page, freshNoteId());
+  await writeTwoLines(page);
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Shorter');
+  await page.getByTestId('ask-submit').click();
+  await page.getByTestId('ask-download').click();
+  await expect(page.getByTestId('ask-meta')).toHaveText(
+    'Downloading Qwen3 1.7B · 50% · Esc to cancel',
+  );
+
+  await page.getByTestId('ask-stop').click();
+  await expect(askButton(page)).toHaveText('Ask AI…');
+  await expect.poll(async () => (await workerLog(page)).terminated).toBe(1);
+  expect(await recordedSubmits(page)).toEqual(['ask-submit']);
+  await expect(page.getByTestId('ask-submit')).toBeVisible();
+  await expect(page.getByTestId('ask-consent')).toHaveCount(0);
+  await expect(page.getByTestId('ask-input')).toBeFocused();
+  await expect(page.getByTestId('ask-input')).toHaveValue('Shorter');
+  await expect(page.getByTestId('ask-input')).toBeEditable();
+  expect((await workerLog(page)).spawned).toBe(1);
+  await expect(editor(page)).toContainText('Demos, lunch, hack session');
+  await expect(page.getByTestId('remote-caret')).toHaveCount(0);
+  const panel = await openModels(page);
+  await expect(panel.getByTestId('model-large-state')).toHaveText('Needs download');
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        (await (await caches.open('webllm/model')).keys()).map((key) => key.url),
+      ),
+    )
+    .toEqual([]);
+});
+
+test('double-clicking Stop at the overlapping edge during a cached load does not restart Ask', async ({
+  context,
+}) => {
+  const page = await withDevice(context, { mobile: true, hangLoad: true, reply: 'Never' });
+  await recordSubmits(page);
+  await openNote(page, freshNoteId());
+  await seedCache(page, SMALL, 'all');
+  await writeTwoLines(page);
+
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Shorter');
+  await page.getByTestId('ask-submit').click();
+  await expect(page.getByTestId('ask-meta')).toHaveText(
+    'Loading Qwen2.5 0.5B · 50% · Esc to cancel',
+  );
+  await expect(page.getByTestId('ask-meter')).toBeVisible();
+
+  // Removing the meter and restoring the chips shifts the button up, leaving
+  // the top of Stop overlapping the bottom of Ask. Double-click that overlap.
+  const stopBox = (await page.getByTestId('ask-stop').boundingBox())!;
+  const clickX = stopBox.x + stopBox.width / 2;
+  const clickY = stopBox.y + 4;
+  await page.mouse.dblclick(clickX, clickY);
+
+  await expect(askButton(page)).toHaveText('Ask AI…');
+  await expect.poll(async () => (await workerLog(page)).terminated).toBe(1);
+  const askBox = (await page.getByTestId('ask-submit').boundingBox())!;
+  expect(clickY).toBeGreaterThanOrEqual(askBox.y);
+  expect(clickY).toBeLessThanOrEqual(askBox.y + askBox.height);
+  expect(await recordedSubmits(page)).toEqual(['ask-submit']);
+  expect((await workerLog(page)).spawned).toBe(1);
+  expect((await workerLog(page)).prompts).toEqual([]);
+  await expect(editor(page)).toContainText('Demos, lunch, hack session');
 });
 
 test('Download is for the model the question named: a switch to another asks again', async ({

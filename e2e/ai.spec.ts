@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { modelLog, withFakeModel } from './fakes';
+import { modelLog, recordedSubmits, recordSubmits, withFakeModel } from './fakes';
 import { editor, expect, freshNoteId, openNote, test } from './helpers';
 
 async function writeTwoLines(page: Page) {
@@ -208,6 +208,131 @@ test('Esc cancels a running request and nothing is written', async ({ context })
   await expect.poll(async () => (await modelLog(page)).aborted).toBe(1);
   await expect(editor(page).locator('li')).toHaveCount(0);
   await expect(editor(page)).toContainText('Demos, lunch, hack session');
+});
+
+for (const activation of ['pointer', 'Enter', 'Space'] as const) {
+  test(`Stop (${activation}) cancels without resubmitting or overwriting the note`, async ({
+    context,
+    otherContext,
+  }) => {
+    const id = freshNoteId();
+    const page = await withFakeModel(context, {
+      hang: 'first',
+      reply: '- Rewritten bullet',
+    });
+    await recordSubmits(page);
+    await openNote(page, id);
+    const other = await otherContext.newPage();
+    await openNote(other, id);
+    await writeTwoLines(page);
+    await expect(editor(other)).toContainText('Demos, lunch, hack session');
+
+    await askButton(page).click();
+    await page.getByTestId('ask-input').fill('Make it a list');
+    await page.getByTestId('ask-submit').click();
+    await expect.poll(async () => (await modelLog(page)).prompts.length).toBe(1);
+    const stop = page.getByTestId('ask-stop');
+    await expect(stop).toBeVisible();
+
+    if (activation === 'pointer') {
+      await stop.click();
+    } else {
+      await stop.focus();
+      await page.keyboard.press(activation);
+    }
+
+    await expect.poll(async () => (await modelLog(page)).aborted).toBe(1);
+    await expect(askButton(page)).toHaveText('Ask AI…');
+    await expect(page.getByTestId('ask-submit')).toBeVisible();
+    // Focus stays in the open field so editing, re-asking or Esc works cleanly.
+    await expect(page.getByTestId('ask-input')).toBeFocused();
+    await expect(page.getByTestId('ask-input')).toHaveValue('Make it a list');
+    expect(await recordedSubmits(page)).toEqual(['ask-submit']);
+    expect(await modelLog(page)).toMatchObject({ create: 1, aborted: 1 });
+    expect((await modelLog(page)).prompts).toHaveLength(1);
+    await expect(editor(page).locator('li')).toHaveCount(0);
+    await expect(editor(page)).toContainText('Demos, lunch, hack session');
+    await expect(editor(other).locator('li')).toHaveCount(0);
+    await expect(editor(other)).toContainText('Demos, lunch, hack session');
+
+    if (activation === 'pointer') {
+      // Asking deliberately right after Stop still works normally.
+      await page.getByTestId('ask-submit').click();
+      await expect(editor(page).locator('li')).toHaveText(['Rewritten bullet']);
+      await expect(editor(other).locator('li')).toHaveText(['Rewritten bullet']);
+      expect((await modelLog(page)).prompts).toHaveLength(2);
+    } else {
+      // Pressing Esc after keyboard Stop closes the panel and returns focus to the note.
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+      await expect(editor(page)).toBeFocused();
+    }
+  });
+}
+
+test('holding Enter on Stop does not auto-repeat into a second Ask', async ({ context }) => {
+  const page = await withFakeModel(context, {
+    hang: 'first',
+    reply: '- Rewritten bullet',
+  });
+  await recordSubmits(page);
+  await openNote(page, freshNoteId());
+  await writeTwoLines(page);
+
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Make it a list');
+  await page.getByTestId('ask-submit').click();
+  await expect.poll(async () => (await modelLog(page)).prompts.length).toBe(1);
+  const stop = page.getByTestId('ask-stop');
+  await expect(stop).toBeVisible();
+
+  await stop.focus();
+  await page.keyboard.down('Enter');
+  await expect.poll(async () => (await modelLog(page)).aborted).toBe(1);
+  // A second keydown while Enter is held carries repeat: true.
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+
+  await expect(page.getByTestId('ask-input')).toBeFocused();
+  await expect(page.getByTestId('ask-input')).toHaveValue('Make it a list');
+  expect(await recordedSubmits(page)).toEqual(['ask-submit']);
+  expect(await modelLog(page)).toMatchObject({ create: 1, aborted: 1 });
+  expect((await modelLog(page)).prompts).toHaveLength(1);
+  await expect(editor(page).locator('li')).toHaveCount(0);
+  await expect(editor(page)).toContainText('Demos, lunch, hack session');
+
+  // A fresh deliberate Enter press in the field still submits.
+  await page.keyboard.press('Enter');
+  await expect(editor(page).locator('li')).toHaveText(['Rewritten bullet']);
+  expect((await modelLog(page)).prompts).toHaveLength(2);
+});
+
+test('clicking Ask keeps focus in the panel so Esc and writes return focus to the note', async ({
+  context,
+}) => {
+  const page = await withFakeModel(context, {
+    hang: 'first',
+    reply: '- Rewritten bullet',
+  });
+  await openNote(page, freshNoteId());
+  await writeTwoLines(page);
+
+  // Mouse click on Ask -> focus stays on Stop -> Esc returns focus to the note.
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Make it a list');
+  await page.getByTestId('ask-submit').click();
+  await expect(page.getByTestId('ask-stop')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+  await expect(editor(page)).toBeFocused();
+
+  // Mouse click on Ask -> jot AI writes -> panel closes and returns focus to the note.
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Make it a list');
+  await page.getByTestId('ask-submit').click();
+  await expect(editor(page).locator('li')).toHaveText(['Rewritten bullet']);
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+  await expect(editor(page)).toBeFocused();
 });
 
 test('a new note downloads the model on the first Ask, with progress', async ({ context }) => {
