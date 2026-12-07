@@ -278,7 +278,17 @@ function AskPanel({ ai }: { ai: AiState }) {
 
   return (
     <div {...popoverProps(styles.panel)} role="dialog" aria-label="Ask AI" data-testid="ask-panel">
-      <form {...stylex.props(styles.box)} onSubmit={submit}>
+      <form
+        {...stylex.props(styles.box)}
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          // Suppress held-Enter auto-repeat so holding Enter on Stop never
+          // resubmits through the newly focused field.
+          if (event.key === 'Enter' && event.repeat) {
+            event.preventDefault();
+          }
+        }}
+      >
         <Icon name="spark" xstyle={styles.spark} />
         <input
           ref={inputRef}
@@ -299,13 +309,13 @@ function AskPanel({ ai }: { ai: AiState }) {
         />
         {busy ? (
           <button
-            key="stop"
             type="button"
             {...stylex.props(panelButton.go)}
             data-testid="ask-stop"
             onClick={(event) => {
-              // Keep Stop and Ask distinct and cancel the click's default
-              // action so aborting never submits the form as Ask.
+              // Keep one button element so Ask -> Stop keeps focus inside the
+              // panel, and cancel this click's default action so flipping back
+              // to type="submit" never submits the form as Ask.
               event.preventDefault();
               ai.cancel();
               inputRef.current?.focus();
@@ -315,11 +325,17 @@ function AskPanel({ ai }: { ai: AiState }) {
           </button>
         ) : (
           <button
-            key="ask"
             type="submit"
             {...stylex.props(panelButton.go)}
             disabled={!canAsk}
             data-testid="ask-submit"
+            onClick={(event) => {
+              // Ignore the second click of a double-click (for example, a
+              // double-click on Stop whose second click lands on Ask).
+              if (event.detail > 1) {
+                event.preventDefault();
+              }
+            }}
           >
             Ask
           </button>

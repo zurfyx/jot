@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { modelLog, withFakeModel } from './fakes';
+import { modelLog, recordedSubmits, recordSubmits, withFakeModel } from './fakes';
 import { editor, expect, freshNoteId, openNote, test } from './helpers';
 
 async function writeTwoLines(page: Page) {
@@ -220,20 +220,7 @@ for (const activation of ['pointer', 'Enter', 'Space'] as const) {
       hang: 'first',
       reply: '- Rewritten bullet',
     });
-    await page.addInitScript(() => {
-      const submits: string[] = [];
-      Object.assign(window, { __askSubmits: submits });
-      document.addEventListener(
-        'submit',
-        (event) => {
-          const submitter = event.submitter?.getAttribute('data-testid');
-          if (submitter) {
-            submits.push(submitter);
-          }
-        },
-        true,
-      );
-    });
+    await recordSubmits(page);
     await openNote(page, id);
     const other = await otherContext.newPage();
     await openNote(other, id);
@@ -260,11 +247,7 @@ for (const activation of ['pointer', 'Enter', 'Space'] as const) {
     // Focus stays in the open field so editing, re-asking or Esc works cleanly.
     await expect(page.getByTestId('ask-input')).toBeFocused();
     await expect(page.getByTestId('ask-input')).toHaveValue('Make it a list');
-    expect(
-      await page.evaluate(() => (window as unknown as { __askSubmits: string[] }).__askSubmits),
-    ).toEqual(['ask-submit']);
-    // Wait long enough for a stray second prompt's 300ms reply to land if one started.
-    await page.waitForTimeout(500);
+    expect(await recordedSubmits(page)).toEqual(['ask-submit']);
     expect(await modelLog(page)).toMatchObject({ create: 1, aborted: 1 });
     expect((await modelLog(page)).prompts).toHaveLength(1);
     await expect(editor(page).locator('li')).toHaveCount(0);
@@ -286,6 +269,71 @@ for (const activation of ['pointer', 'Enter', 'Space'] as const) {
     }
   });
 }
+
+test('holding Enter on Stop does not auto-repeat into a second Ask', async ({ context }) => {
+  const page = await withFakeModel(context, {
+    hang: 'first',
+    reply: '- Rewritten bullet',
+  });
+  await recordSubmits(page);
+  await openNote(page, freshNoteId());
+  await writeTwoLines(page);
+
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Make it a list');
+  await page.getByTestId('ask-submit').click();
+  await expect.poll(async () => (await modelLog(page)).prompts.length).toBe(1);
+  const stop = page.getByTestId('ask-stop');
+  await expect(stop).toBeVisible();
+
+  await stop.focus();
+  await page.keyboard.down('Enter');
+  await expect.poll(async () => (await modelLog(page)).aborted).toBe(1);
+  // A second keydown while Enter is held carries repeat: true.
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+
+  await expect(page.getByTestId('ask-input')).toBeFocused();
+  await expect(page.getByTestId('ask-input')).toHaveValue('Make it a list');
+  expect(await recordedSubmits(page)).toEqual(['ask-submit']);
+  expect(await modelLog(page)).toMatchObject({ create: 1, aborted: 1 });
+  expect((await modelLog(page)).prompts).toHaveLength(1);
+  await expect(editor(page).locator('li')).toHaveCount(0);
+  await expect(editor(page)).toContainText('Demos, lunch, hack session');
+
+  // A fresh deliberate Enter press in the field still submits.
+  await page.keyboard.press('Enter');
+  await expect(editor(page).locator('li')).toHaveText(['Rewritten bullet']);
+  expect((await modelLog(page)).prompts).toHaveLength(2);
+});
+
+test('clicking Ask keeps focus in the panel so Esc and writes return focus to the note', async ({
+  context,
+}) => {
+  const page = await withFakeModel(context, {
+    hang: 'first',
+    reply: '- Rewritten bullet',
+  });
+  await openNote(page, freshNoteId());
+  await writeTwoLines(page);
+
+  // Mouse click on Ask -> focus stays on Stop -> Esc returns focus to the note.
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Make it a list');
+  await page.getByTestId('ask-submit').click();
+  await expect(page.getByTestId('ask-stop')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+  await expect(editor(page)).toBeFocused();
+
+  // Mouse click on Ask -> jot AI writes -> panel closes and returns focus to the note.
+  await askButton(page).click();
+  await page.getByTestId('ask-input').fill('Make it a list');
+  await page.getByTestId('ask-submit').click();
+  await expect(editor(page).locator('li')).toHaveText(['Rewritten bullet']);
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+  await expect(editor(page)).toBeFocused();
+});
 
 test('a new note downloads the model on the first Ask, with progress', async ({ context }) => {
   const page = await withFakeModel(context, {

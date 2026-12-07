@@ -467,8 +467,10 @@ Durable Objects, over real WebSockets.
   names jot AI and You, its highlight covers the list, and its hover card says "asked by
   You"; without `LanguageModel` or WebGPU (and when the model is unavailable) the panel
   only explains why and nothing is created; Esc cancels a running request and nothing is written;
-  Stop (pointer, Enter and Space) cancels a running request without resubmitting or overwriting
-  the note, keeps focus in the field so Esc returns to the note and a later Ask still runs;
+  Stop (pointer, Enter, Space and held auto-repeating Enter) cancels a running request without
+  resubmitting or overwriting the note, keeps focus in the field so Esc returns to the note and
+  a later Ask still runs, and clicking Ask keeps focus in the panel so Esc or a completed write
+  returns focus to the note;
   on a new note, a downloadable model shows its download, then writes; on someone else's
   note, asking before typing shows "asked by You" in the asker's blame and "asked by
   <name>" in the writer's; the target tint goes when a request settles (cancelled or
@@ -483,8 +485,9 @@ Durable Objects, over real WebSockets.
   "Loading", then jot AI writes the list, credited in blame and asked by You, and the
   setting shows Ready and its labelled Delete clears it; after a reload a downloaded model
   loads offline as "Loading", without asking; Esc during a download stops the worker and
-  leaves no files, and Stop during a download does the same without reopening the consent
-  question; a switch to another model withdraws the question and asks again for
+  leaves no files, Stop during a download does the same without reopening the consent
+  question, and double-clicking Stop at the overlapping edge during a cached load does not
+  restart Ask; a switch to another model withdraws the question and asks again for
   the new size; a model missing its WebGPU library is Partly downloaded and asks first, a
   partial download can be deleted, and every file makes it Downloaded; Chrome's ready
   model is the default with no download; without WebGPU or built-in AI the panel explains

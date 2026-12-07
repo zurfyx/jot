@@ -93,6 +93,23 @@ export function modelLog(page: Page): Promise<ModelLog> {
   return page.evaluate(() => (window as unknown as { __ai: ModelLog }).__ai);
 }
 
+/** Records every form `submit` event on the page, naming its submitter's test id or `'(form)'`. */
+export async function recordSubmits(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const submits: string[] = [];
+    Object.assign(window, { __askSubmits: submits });
+    document.addEventListener(
+      'submit',
+      (event) => submits.push(event.submitter?.getAttribute('data-testid') ?? '(form)'),
+      true,
+    );
+  });
+}
+
+export function recordedSubmits(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __askSubmits: string[] }).__askSubmits);
+}
+
 /**
  * Ask AI's three models (D26), with the device faked before the page loads:
  * Chrome's built-in model present or not, WebGPU present or not, a phone or
@@ -247,6 +264,9 @@ export async function withDevice(context: BrowserContext, device: FakeDevice): P
                 for (const progress of [0.5, 1]) {
                   await step();
                   emit({ id, type: 'progress', progress, stage: 'load' });
+                  if (options.hangLoad && progress === 0.5) {
+                    return;
+                  }
                 }
                 emit({ id, type: 'progress', progress: 1, stage: 'finish' });
                 emit({ id, type: 'done', value: null });
