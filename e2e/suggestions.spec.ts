@@ -300,6 +300,91 @@ test('two decisions sent in the same moment converge on one outcome', async ({
   await expect.poll(() => outcome(bea)).toBe(await outcome(ana));
 });
 
+test("undo after a decision doesn't bring the suggestion back: the decision is the room's, not on the page's undo", async ({
+  context,
+  otherContext,
+}) => {
+  const { ana, bea } = await setUp(context, otherContext);
+  // Bea typed something of her own first (on her undo stack), in the title.
+  await editor(bea).click({ position: { x: 4, y: 4 } });
+  await to(bea, 'start');
+  await bea.keyboard.press('End');
+  await bea.keyboard.type(' Bea');
+  await expect(text(ana)).toContainText('Plan Bea');
+  await suggestReplacement(ana);
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+  await to(bea, 'start');
+  await chord(bea, 'N');
+  await bea.getByTestId('suggestion-accept').click();
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Plan Bea');
+    await expect(text(page)).toContainText('Ship in Q4 2027.');
+  }
+  // Bea's undo takes back her own typing, never the decision.
+  await editor(bea).click({ position: { x: 4, y: 4 } });
+  await bea.keyboard.press('ControlOrMeta+z');
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Ship in Q4 2027.');
+    await expect(text(page)).not.toContainText('Plan Bea');
+    await expect(text(page).locator('del, ins')).toHaveCount(0);
+    await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
+  }
+});
+
+test('the review card never covers the lines after the suggestion, wide or on a phone', async ({
+  context,
+  otherContext,
+}) => {
+  const { ana, bea } = await setUp(context, otherContext);
+  // Two more lines after the suggestion's.
+  await to(ana, 'end');
+  await ana.keyboard.press('Enter');
+  await ana.keyboard.type('A line right after it, which must stay clickable.');
+  await ana.keyboard.press('Enter');
+  await ana.keyboard.type('And one more.');
+  await expect(text(bea)).toContainText('And one more.');
+  // The suggestion in the second line, "Ship in Q3 2027.", with two after it.
+  await suggesting(ana, true);
+  await to(ana, 'start');
+  await ana.keyboard.press('ArrowDown');
+  await ana.keyboard.press('End');
+  for (let i = 0; i < ' 2027.'.length; i++) {
+    await ana.keyboard.press('ArrowLeft');
+  }
+  await selectBack(ana, 2);
+  await ana.keyboard.type('Q4');
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+
+  const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  // Wide, the card sits beside the text. On a phone the line is near the top,
+  // with no room above: the card lets presses through to the text below.
+  for (const [width, height, placement] of [
+    [1280, 720, 'beside'],
+    [390, 844, 'over'],
+  ] as const) {
+    await bea.setViewportSize({ width, height });
+    await editor(bea).click({ position: { x: 4, y: 4 } });
+    await to(bea, 'start');
+    await chord(bea, 'N');
+    const card = bea.getByTestId('suggestion-card');
+    await expect(card).toHaveAttribute('data-placement', placement);
+    const box = (await card.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    if (placement === 'beside') {
+      for (const line of await text(bea).locator('p').all()) {
+        expect(overlaps(box, (await line.boundingBox())!)).toBe(false);
+      }
+    }
+    // The next line takes a click while the card shows.
+    await text(bea).getByText('right after it').click();
+    await expect
+      .poll(() => bea.evaluate(() => getSelection()?.anchorNode?.textContent ?? ''))
+      .toContain('right after it');
+  }
+});
+
 test('suggestions, their authors and the mode survive a reload', async ({
   context,
   otherContext,

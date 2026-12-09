@@ -36,6 +36,10 @@ import {
   SUGGESTION_KEYS,
   type SuggestionDetails,
 } from './controller';
+import { CARD_WIDTH, type CardPlace, placeCard } from './place';
+
+/** The top bar's height: a card above a line stays under it. */
+const TOP_BAR = 60;
 
 const fadeIn = stylex.keyframes({ from: { opacity: 0 } });
 const rise = stylex.keyframes({ from: { opacity: 0, transform: 'translateY(4px)' } });
@@ -87,7 +91,6 @@ const styles = stylex.create({
     position: 'absolute',
     zIndex: 20,
     display: 'flex',
-    width: 'min(320px, calc(100vw - 24px))',
     flexDirection: 'column',
     gap: 10,
     paddingBlock: 10,
@@ -104,6 +107,14 @@ const styles = stylex.create({
     animationName: rise,
     animationDuration: motion['--enter'],
     animationTimingFunction: motion['--ease'],
+  },
+  /** Placed over text (no room anywhere else): presses reach the text, but for its buttons. */
+  cardOver: {
+    pointerEvents: 'none',
+  },
+  /** Measured before it is placed. */
+  cardUnplaced: {
+    visibility: 'hidden',
   },
   entry: {
     display: 'flex',
@@ -160,6 +171,7 @@ const styles = stylex.create({
     gap: 6,
   },
   action: {
+    pointerEvents: 'auto',
     display: 'inline-flex',
     alignItems: 'center',
     gap: 6,
@@ -360,11 +372,6 @@ interface CardAt {
   source: 'caret' | 'pointer';
 }
 
-interface Placed {
-  top: number;
-  left: number;
-}
-
 /**
  * Over the note: the review card for the suggestions at the caret, or under
  * the pointer when the caret is in none; the live region; the notices.
@@ -385,7 +392,7 @@ export function SuggestionSurface({
   const editable = useEditable(editor);
   const [hovered, setHovered] = useState<readonly string[] | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const [placed, setPlaced] = useState<Placed | null>(null);
+  const [placed, setPlaced] = useState<CardPlace | null>(null);
   const [hiddenNotice, setHiddenNotice] = useState(0);
 
   // The pointer over a suggestion's text names its ids (checked once a frame).
@@ -462,25 +469,53 @@ export function SuggestionSurface({
     .slice(0, 3);
   const firstKey = details[0]?.firstKey ?? null;
 
-  // Place the card under the suggestion's first line, inside the surface.
+  // Place the card where it covers none of the lines after the suggestion
+  // (place.ts): beside the text, under its line when nothing follows, or above.
+  const shown = details.length > 0;
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
     const element = firstKey === null ? null : editor.getElementByKey(firstKey);
-    if (surface === null || element === null) {
+    if (!shown || surface === null || element === null) {
       setPlaced(null);
       return;
     }
+    let frame = 0;
     const place = () => {
-      const origin = surface.getBoundingClientRect();
+      frame = 0;
       const rect = element.getClientRects()[0] ?? element.getBoundingClientRect();
-      const width = cardRef.current?.offsetWidth ?? 320;
-      const left = Math.max(8, Math.min(rect.left - origin.left, surface.clientWidth - width - 8));
-      setPlaced({ top: rect.bottom - origin.top + 8, left });
+      const last = editor.getRootElement()?.lastElementChild?.getBoundingClientRect();
+      const next = placeCard({
+        line: rect,
+        surface: surface.getBoundingClientRect(),
+        textBottom: last?.bottom ?? rect.bottom,
+        viewportWidth: document.documentElement.clientWidth,
+        cardHeight: cardRef.current?.offsetHeight ?? 110,
+        topLimit: TOP_BAR,
+      });
+      setPlaced((previous) =>
+        previous !== null &&
+        previous.mode === next.mode &&
+        previous.top === next.top &&
+        previous.left === next.left &&
+        previous.width === next.width
+          ? previous
+          : next,
+      );
+    };
+    const schedule = () => {
+      if (frame === 0) {
+        frame = requestAnimationFrame(place);
+      }
     };
     place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [editor, surfaceRef, firstKey, revision]);
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', schedule, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule);
+    };
+  }, [editor, surfaceRef, firstKey, shown, revision, details.length]);
 
   // The live region: the suggestion the caret is in (not the pointer's),
   // read again when the caret moves to another one.
@@ -513,12 +548,21 @@ export function SuggestionSurface({
       <div {...stylex.props(styles.hidden)} aria-live="polite" data-testid="suggestion-live">
         {announced}
       </div>
-      {details.length > 0 && placed !== null && (
+      {shown && (
         <div
           ref={cardRef}
           id={SUGGESTION_CARD_ID}
-          {...stylex.props(styles.card)}
-          style={{ top: placed.top, left: placed.left }}
+          {...stylex.props(
+            styles.card,
+            placed === null && styles.cardUnplaced,
+            placed?.mode === 'over' && styles.cardOver,
+          )}
+          style={
+            placed === null
+              ? { top: 0, left: 0, width: CARD_WIDTH }
+              : { top: placed.top, left: placed.left, width: placed.width }
+          }
+          data-placement={placed?.mode}
           role="group"
           aria-label="Suggestion"
           data-testid="suggestion-card"

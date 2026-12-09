@@ -5,7 +5,7 @@ import {
   SuggestedInsertionExtension,
   SuggestionExtension,
 } from '@lexical/mark';
-import { createYDoc } from '@lexical/y';
+import { createYDoc, YCollabExtension } from '@lexical/y';
 import { readYState, seedYState } from '@lexical/y/headless';
 import type { WebsocketProvider } from '@y/websocket';
 import * as Y from '@y/y';
@@ -14,6 +14,7 @@ import {
   $createRangeSelection,
   $createTextNode,
   $getRoot,
+  configExtension,
   defineExtension,
   type LexicalEditor,
   type TextNode,
@@ -100,10 +101,20 @@ function fakeProvider(room: ReturnType<typeof fakeRoom> | null) {
   return provider as unknown as WebsocketProvider;
 }
 
-function page(room: ReturnType<typeof fakeRoom> | null, personId: string) {
-  const doc = createYDoc();
+function page(room: ReturnType<typeof fakeRoom> | null, personId: string, doc = createYDoc()) {
   const editor = buildEditorFromExtensions(
-    defineExtension({ name: 'test/suggestions', dependencies: [jotEditorExtension] }),
+    defineExtension({
+      name: 'test/suggestions',
+      dependencies: [
+        jotEditorExtension,
+        configExtension(YCollabExtension, {
+          doc,
+          onYStatus: null,
+          schemaVersion: SCHEMA_VERSION,
+          synced: true,
+        }),
+      ],
+    }),
   );
   const suggestions = createSuggestions({
     noteId: 'AAAAAAAAAAAAAAAAAAAAAA',
@@ -223,6 +234,63 @@ describe('the controller (D39)', () => {
     expect(plain(bea.editor)).toBe('Ship in Q4 2027.');
     ana.suggestions.dispose();
     bea.suggestions.dispose();
+  });
+
+  it("keeps a decision off this page's undo: undo never brings a decided suggestion back", async () => {
+    const room = fakeRoom();
+    const ana = page(room, 'ana');
+    const history = getExtensionDependencyFromEditor(ana.editor, YCollabExtension).output.collab
+      .history!;
+    // The text, then the suggestion, then the decision, each past the undo
+    // stack's capture time (500 ms; Yjs reads Date.now as it was at load, so
+    // real time), so they are separate steps.
+    const apart = () => new Promise((resolve) => setTimeout(resolve, 600));
+    ana.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Ship in Q3Q4 2027.')));
+      },
+      { discrete: true },
+    );
+    await apart();
+    ana.editor.update(
+      () => {
+        const text = $getRoot().getAllTextNodes()[0]!;
+        $addMarkID(SuggestedDeletionExtension, 's1', $range(text, 8, 10));
+        const inserted = $getRoot()
+          .getAllTextNodes()
+          .find((n) => n.getTextContent().startsWith('Q4'))!;
+        $addMarkID(SuggestedInsertionExtension, 's1', $range(inserted, 0, 2));
+      },
+      { discrete: true },
+    );
+    expect(ana.suggestions.pending.peek()).toEqual(['s1']);
+    await apart();
+    await ana.suggestions.decide(VERDICT_REJECT, ['s1']);
+    expect(plain(ana.editor)).toBe('Ship in Q3 2027.');
+    // Undo takes back the page's own last step (making the suggestion), not
+    // the decision: the suggestion stays decided, and nothing is pending again.
+    history.undo();
+    expect(ana.suggestions.pending.peek()).toEqual([]);
+    expect(plain(ana.editor)).toBe('Ship in Q3 2027.');
+    // The room still holds the verdict; nothing on the page asks to reverse it.
+    expect(room.decided.get('s1')).toBe(VERDICT_REJECT);
+    ana.suggestions.dispose();
+  });
+
+  it("a decided suggestion that comes back (an offline replica's copy) is finished with the room's verdict", async () => {
+    const room = fakeRoom();
+    const ana = page(room, 'ana');
+    writeReplacement(ana.editor, 's1');
+    await ana.suggestions.decide(VERDICT_ACCEPT, ['s1']);
+    // The same id arrives again, as from a replica that kept it.
+    writeReplacement(ana.editor, 's1');
+    await ana.suggestions.decide(VERDICT_REJECT, ['s1']);
+    expect(plain(ana.editor)).toBe('Ship in Q3Q4 2027.');
+    await ana.suggestions.decide(VERDICT_ACCEPT, ['s1']);
+    expect(plain(ana.editor)).toBe('Ship in Q4 2027.');
+    ana.suggestions.dispose();
   });
 
   it('decides nothing without a connection, and says so', async () => {

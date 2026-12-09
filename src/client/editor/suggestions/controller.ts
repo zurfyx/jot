@@ -32,8 +32,9 @@ import {
   type SuggestionRefusalReason,
   SUGGESTION_REFUSED_COMMAND,
 } from '@lexical/mark';
+import { createYWriter, editYState, type YWriter } from '@lexical/y/headless';
 import type { WebsocketProvider } from '@y/websocket';
-import type * as Y from '@y/y';
+import * as Y from '@y/y';
 import {
   $getNodeByKey,
   COLLABORATION_TAG,
@@ -52,6 +53,8 @@ import {
   VERDICT_ACCEPT,
   VERDICT_REJECT,
 } from '../../../shared/protocol';
+import { jotNodesExtension } from '../../../shared/nodes';
+import { SCHEMA_VERSION } from '../../../shared/schema';
 import { localIdentity, localPersonId, readRegistry, type Registry } from '../blame/registry';
 import { createDecisionChannel, type DecisionChannel, DecisionUnavailable } from './room';
 import {
@@ -150,6 +153,46 @@ function storeMode(noteId: string, on: boolean): void {
 /** Leaves in document order. */
 function $sorted(nodes: LexicalNode[]): LexicalNode[] {
   return nodes.sort((a, b) => (a === b ? 0 : a.isBefore(b) ? -1 : 1));
+}
+
+/** Origin of a decision's write into the note: the binding reads it as a collaborator's. */
+export const DECISION_ORIGIN = 'jot-decision';
+
+/** Who this page's decisions are written as: one client id per note, continued. */
+let decisionWriter: YWriter | null = null;
+
+/**
+ * Applies a decision the room allowed (D39) to the note's Y.Doc, not through
+ * the page's editor: a headless edit of the note's state with the batch
+ * functions, applied under DECISION_ORIGIN. The binding reads it as a
+ * collaborator's change, so it is not on this page's undo stack: undo never
+ * brings back a suggestion the room has decided, and never un-decides it
+ * locally while the room holds its verdict. Returns false (writing nothing)
+ * when the note can't take it.
+ */
+export function applyDecision(doc: Y.Doc, verdict: Verdict, ids: readonly string[]): boolean {
+  decisionWriter ??= createYWriter('jot decisions');
+  try {
+    const { update } = editYState(
+      Y.encodeStateAsUpdate(doc),
+      { extensions: [jotNodesExtension], schemaVersion: SCHEMA_VERSION, onWarn: null },
+      () => {
+        if (verdict === VERDICT_ACCEPT) {
+          $acceptSuggestions(ids);
+        } else {
+          $rejectSuggestions(ids);
+        }
+      },
+      { writer: decisionWriter },
+    );
+    if (update !== null) {
+      Y.applyUpdate(doc, update, DECISION_ORIGIN);
+    }
+    return true;
+  } catch (error) {
+    console.warn('jot: a decision could not be applied', error);
+    return false;
+  }
 }
 
 export interface SuggestionsOptions {
@@ -325,21 +368,8 @@ export function createSuggestions({
     };
   };
 
-  const apply = (verdict: Verdict, ids: readonly string[]) => {
-    if (ids.length === 0) {
-      return;
-    }
-    editor.update(
-      () => {
-        if (verdict === VERDICT_ACCEPT) {
-          $acceptSuggestions(ids);
-        } else {
-          $rejectSuggestions(ids);
-        }
-      },
-      { discrete: true },
-    );
-  };
+  const apply = (verdict: Verdict, ids: readonly string[]): boolean =>
+    ids.length === 0 || applyDecision(doc, verdict, ids);
 
   const verdictWord = (verdict: Verdict) => (verdict === VERDICT_ACCEPT ? 'accepted' : 'rejected');
 
@@ -380,9 +410,12 @@ export function createSuggestions({
       say('This note turned read only before the decision could be applied.');
       return;
     }
-    // One update for every allowed id: the batch functions decide insertions
+    // One write for every allowed id: the batch functions decide insertions
     // before deletions, as the previews show.
-    apply(verdict, allowed);
+    if (!apply(verdict, allowed)) {
+      say("The decision couldn't be applied here. Reload, and decide it again.");
+      return;
+    }
     if (denied.length > 0) {
       const other = verdictWord(denied[0]!.verdict);
       say(

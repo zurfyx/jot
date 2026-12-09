@@ -184,12 +184,16 @@ playground needs: no toolbar is always there.
   deleted text in `--suggest-del`, struck through, on its tint; a replacement shows both,
   deletion first. Never colour alone: in forced colours the underline and line-through stay,
   and screen readers hear "suggested deletion by Ana" at the text and a start and end cue.
-  - **The review card**, under the suggestion at the caret (or the pointer): a 320px card
+  - **The review card**, for the suggestion at the caret (or the pointer): a 320px card
     on `--bg` with the menus' border and soft shadow, rising in like the dock's popovers. A
     line per suggestion: the author's colour dot, "**Ana** suggested a replacement · 5 min
     ago" in `--muted`, the change ("~~Q3~~ → Q4", up to three lines), then the dark Accept
     (✓) and quiet Reject (✗) buttons. Several suggestions at one place are stacked with
-    hairlines.
+    hairlines. It never hides the lines after the suggestion: it sits beside the text in the
+    right margin when there is room (narrower down to 240px), under the line only when
+    nothing follows, otherwise above the line, inside the window; at the very top of a phone's
+    window, with text below, it goes under the line and lets presses through but for its
+    buttons.
   - **Notices** (a refused edit, a decision, one that lost to another person's): a dark pill
     above the dock in `--btn`, for four seconds.
 - **Blame** (D19), drawn over the page without changing it:

@@ -258,7 +258,12 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   they reach the document and names authors from the people registry ("You" for this
   person); a decision applies only once the room allows it, nothing when it denies it (with
   the notice) or without a connection, and the same verdict again finishes it; Accept all
-  decides every pending suggestion together; the title reads the accepted view and a copy
+  decides every pending suggestion together; a decision is on no undo stack (an undo after
+  it takes back the page's own last step, and the suggestion stays decided), and a decided
+  suggestion that comes back is finished only with the room's verdict; the review card's
+  place: beside the text where the margin holds it (narrowed to it), under the last line,
+  above a line text follows, over the text at the top of a phone's window, and always inside
+  the window; the title reads the accepted view and a copy
   the preview, never both texts; jot AI refuses a block that holds a suggestion; and a
   release at schema version 1 can't open a note this release wrote as editable (D40);
 - the build's `_headers` rules (D33, `scripts/headers.test.ts`): a content-hashed name is
@@ -289,7 +294,7 @@ real Worker and `NoteRoom` inside workerd with SQLite storage (D11). A small Yjs
 - suggestion decisions (D39, `decisions.test.ts`): the first verdict is allowed, recorded
   and the other denied, with only the sender answered; two opposite decisions sent at once
   get one allow and one deny with the same verdict stored; the same verdict again is
-  allowed; a batch is decided per id; decisions survive eviction and go at expiry; a socket
+  allowed, and nothing reopens a verdict (the undo rule); a batch is decided per id; decisions survive eviction and go at expiry; a socket
   the fence keeps out decides nothing; past the per-note limit new ids are refused; a
   malformed decide closes only its socket;
 - malformed ids, `public` included, get 400 on both routes;
@@ -548,7 +553,10 @@ Durable Objects, over real WebSockets.
   notice; ⌘⌥N and ⌘⌥A accept from the keyboard; Accept all and Reject all decide two at once;
   two people deciding at once without seeing each other (their incoming updates held) end
   with the first decision on both and the other told, and two decisions pressed in the same
-  moment converge on one outcome, never both texts deleted; after a reload the suggestion,
+  moment converge on one outcome, never both texts deleted; an undo after a decision takes back
+  the decider's own typing, not the decision, in both windows; the review card never covers
+  the lines after the suggestion (beside the text at 1280, letting presses through at the top
+  of a 390 window) and the next line takes a click while it shows; after a reload the suggestion,
   its author and the mode stay, and the author's typing still joins their suggestion; Aa and
   Ask AI are disabled and markdown shortcuts off while suggesting, and ⌘⌥S switches modes;
 - the keyboard and pointer paths between features: Aa from the keyboard (the first item

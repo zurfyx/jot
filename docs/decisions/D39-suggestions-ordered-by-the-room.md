@@ -42,8 +42,21 @@ ordered (merged, an accept and a reject delete both texts), and the chrome.
     Past 20,000 decisions in one note, new ids are refused (D16). The record goes with the
     note at expiry (D06).
   - Deciding needs a connection: offline, the page says so and applies nothing.
-- **Review.** A card under the suggestion at the caret (or under the pointer) shows the
-  author, what they suggested and when, with Accept and Reject; ⌘⌥N / ⌘⌥P move between
+  - **A decision is the room's, not the page's: it is not on anyone's undo stack.** The page
+    applies an allowed decision to the note's Y.Doc, not through its editor: a headless edit
+    (`editYState`) of the note's state with the batch functions, written as one "jot
+    decisions" writer per page and applied under its own origin. The binding reads it as a
+    collaborator's change, so Undo takes back the person's own last edit and never brings a
+    decided suggestion back; nothing reopens a verdict in the room. A suggestion that comes
+    back anyway (a replica that kept it, someone's later edit under its id) is finished with
+    the room's verdict, which is the only one it allows.
+
+- **Review.** A card for the suggestion at the caret (or under the pointer) shows the
+  author, what they suggested and when, with Accept and Reject. It never covers the lines
+  after the suggestion: beside the text when the window has room on the right, under the
+  line when nothing follows it, otherwise above the line; only when the line sits at the top
+  of the window with text after it does it go under the line, and then presses go through
+  it to the text, but for its buttons; ⌘⌥N / ⌘⌥P move between
   suggestions, ⌘⌥A / ⌘⌥R decide the one at the caret; a dock chip ("3 suggestions") holds
   Next, Previous, Accept all and Reject all. A polite live region announces the suggestion
   the caret enters. The markup's `describe` gives "suggested deletion by Ana" and `details`
@@ -65,8 +78,11 @@ ordered (merged, an accept and a reject delete both texts), and the chrome.
 
 ## Consequences
 
-- An undo of a decision brings the suggestion back; deciding it the other way is then
-  denied (the room keeps the first verdict); the same verdict applies again.
+- Undo can't take back a decision; deciding is final, as on a server. The person's undo
+  after it takes back their own last edit, which can be the suggestion they typed (then its
+  text goes the way collaborative undo always goes: their own insertions out).
+- A decision is a headless edit of the whole note: proportional to the note's size (2 MB at
+  most), once per click.
 - A decision whose page dies between the room's answer and its own update leaves the
   suggestion pending; its verdict is the only one the room accepts for it.
 - Records outlive their suggestions (tens of bytes each).

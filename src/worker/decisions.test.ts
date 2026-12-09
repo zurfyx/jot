@@ -93,6 +93,24 @@ describe('suggestion decisions (D39)', () => {
     bea.close();
   });
 
+  it('keeps a verdict final: no message reopens it, and a suggestion that comes back is finished with it (the undo rule)', async () => {
+    const id = generateNoteId();
+    const ana = await TestClient.connect(id);
+    await ana.decide(VERDICT_ACCEPT, ['sBack']);
+    // Whatever a page's undo or a stale replica brings back, the room answers
+    // with the first verdict: the same one finishes it, the other is denied.
+    const bea = await TestClient.connect(id);
+    expect((await bea.decide(VERDICT_REJECT, ['sBack'])).results[0]).toEqual({
+      id: 'sBack',
+      outcome: DECISION_DENY,
+      verdict: VERDICT_ACCEPT,
+    });
+    expect((await bea.decide(VERDICT_ACCEPT, ['sBack'])).results[0]!.outcome).toBe(DECISION_ALLOW);
+    expect(await decisions(id)).toEqual([{ id: 'sBack', verdict: VERDICT_ACCEPT }]);
+    ana.close();
+    bea.close();
+  });
+
   it('decides a batch per id, in one answer', async () => {
     const id = generateNoteId();
     const ana = await TestClient.connect(id);

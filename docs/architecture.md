@@ -436,9 +436,11 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
     `sessionStorage` per note), the pending ids (both flavors' `markIDNodeKeys`), the
     suggestion at the caret (`registerSuggestionAtSelectionListener`), notices (refusals and
     decisions) and the shortcuts (⌘⌥S, N, P, A, R; Ctrl+Alt elsewhere, by key code).
-    `decide` asks the room in chunks of 256, then applies what it allowed in one discrete
-    update (`$acceptSuggestions` / `$rejectSuggestions`); offline, or with no answer in 8 s,
-    it applies nothing and says so.
+    `decide` asks the room in chunks of 256, then applies what it allowed in one write
+    (`applyDecision`: `editYState` of the note's state with `$acceptSuggestions` /
+    `$rejectSuggestions`, as the page's "jot decisions" writer, applied to the Y.Doc under
+    `DECISION_ORIGIN`), so the binding reads it as a collaborator's change and it is on no
+    undo stack; offline, or with no answer in 8 s, it applies nothing and says so.
   - `records.ts`: the `jot-suggestions` root, read defensively; a page writes a record for
     each id it minted once the id is in the document (`registerMarkIDsListener`, not for a
     collaborator's update), under `SUGGESTIONS_ORIGIN`, which the session doesn't count as
@@ -449,8 +451,9 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
     text (the preview when the note holds suggestions).
   - `Suggestions.tsx`: the dock's Editing / Suggesting switch (`dockStart`), the "N
     suggestions" chip with Next, Previous, Accept all and Reject all (`dockEnd`), and the
-    surface: the review card under the suggestion at the caret or the pointer, a polite live
-    region, and notices above the dock.
+    surface: the review card for the suggestion at the caret or the pointer, placed by
+    `place.ts` (beside the text, under the last line, above the line, or over the text
+    letting presses through), a polite live region, and notices above the dock.
     Aa, Ask AI, the code language picker and ⌘K → Insert table wait for Editing; jot AI also
     refuses a target holding a suggestion (`ai/markdown.ts`, D41).
 - `peers/peer.ts` (D20): in-tab peers, collaborators that run inside the tab as real Yjs
