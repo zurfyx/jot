@@ -65,7 +65,9 @@ type Open = 'format' | 'more' | 'info' | `panel:${string}`;
  */
 export function Dock({ session }: { session: NoteSession }) {
   const dockRef = useRef<HTMLDivElement>(null);
-  const editable = useEditable(session.editor);
+  // Formatting and block types can't be suggested yet (D39): Aa waits for Editing.
+  const suggesting = useSignal(session.suggestions.suggesting);
+  const editable = useEditable(session.editor) && !suggesting;
   const { open, setOpen, viaKeyboard, close, toggle } = usePopover<Open>(dockRef, () => {
     // Focus goes back to the page rather than to a control that closed.
     if (dockRef.current?.contains(document.activeElement)) {
@@ -95,7 +97,13 @@ export function Dock({ session }: { session: NoteSession }) {
           aria-label="Format"
           aria-haspopup="menu"
           aria-expanded={open === 'format'}
-          title={editable ? 'Format' : 'Format (this note is read only)'}
+          title={
+            editable
+              ? 'Format'
+              : suggesting
+                ? "Format (formatting can't be suggested: switch to Editing)"
+                : 'Format (this note is read only)'
+          }
           disabled={!editable}
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => toggle('format', event.detail)}

@@ -51,6 +51,11 @@ export const colors = stylex.defineVars({
   /* Blame: how much of a colour people out of focus keep. */
   '--blame-faded': '28%',
   '--blame-faded-opacity': '0.32',
+  /* Suggestions (D39): inserted text underlined, deleted text struck through, each on a tint; never colour alone. */
+  '--suggest-ins': '#16703a',
+  '--suggest-ins-bg': 'color-mix(in srgb, var(--suggest-ins) 10%, transparent)',
+  '--suggest-del': '#a3261b',
+  '--suggest-del-bg': 'color-mix(in srgb, var(--suggest-del) 8%, transparent)',
   /* The landing page's background (re-pointed to --bg on the landing page). */
   '--landing-bg': '#fff',
 });

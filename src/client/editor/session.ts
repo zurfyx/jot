@@ -28,6 +28,7 @@ import * as Y from '@y/y';
 import { defineExtension, type LexicalEditorWithDispose } from 'lexical';
 import * as decoding from 'lib0/decoding';
 
+import { DECISIONS_PARAM, DECISIONS_VERSION } from '../../shared/decisions';
 import { type Handshake, handshakeParams } from '../../shared/fence';
 import { NOTE_SOCKET_BASE, notePath } from '../../shared/ids';
 import { type CapState, capState } from '../../shared/limits';
@@ -60,6 +61,8 @@ import {
 } from './offline';
 import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
+import { createSuggestions, type Suggestions } from './suggestions/controller';
+import { SUGGESTIONS_ORIGIN } from './suggestions/records';
 
 /** The note's socket. */
 export type Connection = 'connecting' | 'connected' | 'offline';
@@ -174,6 +177,8 @@ export interface NoteSession {
   onReplace(listener: () => void): () => void;
   /** Local edits (D38). */
   offline: NoteOffline;
+  /** Suggesting mode, the suggestions' authors and decisions (D39). */
+  suggestions: Suggestions;
   /** The note's link. */
   link(): string;
   dispose(): void;
@@ -359,6 +364,12 @@ export function createNoteSession(
   // seed layout and features); never by hand.
   const handshake = (): Handshake =>
     LAYOUT_HANDLE.handshake({ generation, material: localWrites || generation !== null });
+  // The socket's parameters: the handshake, and that this page speaks the
+  // decision messages (D39).
+  const socketParams = (): Record<string, string> => ({
+    ...handshakeParams(handshake()),
+    [DECISIONS_PARAM]: DECISIONS_VERSION,
+  });
 
   const updateCap = () => {
     bytes.value = Math.max(serverBytes.value, localBytes.value);
@@ -383,7 +394,7 @@ export function createNoteSession(
     if (origin !== provider) {
       if (!localWrites) {
         localWrites = true;
-        provider.params = handshakeParams(handshake());
+        provider.params = socketParams();
       }
       try {
         for (const struct of Y.decodeUpdate(update).structs) {
@@ -400,8 +411,14 @@ export function createNoteSession(
       }, 1000);
     }
     // Edits after the first sync wait for the server's confirmation; the
-    // people registry's own writes (blame) are not edits.
-    if (origin !== provider && everSynced.peek() && origin !== REGISTRY_ORIGIN) {
+    // people registry's own writes (blame) and the suggestions' records (D39)
+    // are not edits.
+    if (
+      origin !== provider &&
+      everSynced.peek() &&
+      origin !== REGISTRY_ORIGIN &&
+      origin !== SUGGESTIONS_ORIGIN
+    ) {
       edited.value = true;
       if (confirmed.peek()) {
         inFlight++;
@@ -450,7 +467,7 @@ export function createNoteSession(
     // the server ever delivers updates to this document (D34: `peers: false`).
     disableBc: true,
     // The fence's handshake (D34), re-read on every reconnect.
-    params: handshakeParams(handshake()),
+    params: socketParams(),
   });
 
   let restored: Unconfirmed | null = null;
@@ -664,7 +681,7 @@ export function createNoteSession(
     // completed (D34): the next connection presents it.
     if (offered !== null && generation === null) {
       generation = offered;
-      provider.params = handshakeParams(handshake());
+      provider.params = socketParams();
     }
     // A no-op after the first time. The binding's content-hashed seed keeps
     // two clients opening an empty note at once from doubling it. Before
@@ -761,7 +778,7 @@ export function createNoteSession(
   // The handshake is re-read for the next connection (the URL is built when
   // a socket opens): after a close, before the provider reconnects.
   const refreshHandshake = () => {
-    provider.params = handshakeParams(handshake());
+    provider.params = socketParams();
   };
   provider.on('connection-close', refreshHandshake);
   provider.on('status', onStatus);
@@ -830,6 +847,8 @@ export function createNoteSession(
   }
   const stopCleared = onLocalCopiesCleared(clearedLocally);
 
+  const suggestions = createSuggestions({ noteId: id, editor, doc, provider });
+
   return {
     noteId: id,
     doc,
@@ -882,6 +901,7 @@ export function createNoteSession(
       },
       cleared: clearedLocally,
     },
+    suggestions,
     generation: () => generation,
     onBeforeHandoff(listener) {
       beforeHandoffListeners.add(listener);
@@ -919,6 +939,7 @@ export function createNoteSession(
       save.dispose();
       stopConfirmed();
       stopCleared();
+      suggestions.dispose();
       window.removeEventListener('pagehide', onPageHide);
       doc.off('afterTransaction', onAfterTransaction);
       // What is stored stays; the session lets go of its slot, and the note

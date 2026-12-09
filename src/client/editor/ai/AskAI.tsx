@@ -154,7 +154,9 @@ export function AskAIDockItem({ session }: { session: NoteSession }) {
   const ai = aiState(session);
   const phase = useSignal(ai.phase);
   const written = useSignal(ai.written);
-  const editable = useEditable(session.editor);
+  // jot AI writes directly, as a collaborator: not while this page suggests (D39).
+  const suggesting = useSignal(session.suggestions.suggesting);
+  const editable = useEditable(session.editor) && !suggesting;
   const slotRef = useRef<HTMLSpanElement>(null);
   const { open, close, toggle } = usePopover<'ask'>(slotRef, () => {
     ai.release();
@@ -172,6 +174,13 @@ export function AskAIDockItem({ session }: { session: NoteSession }) {
       close();
     }
   }, [written, close]);
+  // Switching to Suggesting stops a running request: jot AI writes directly,
+  // never as a suggestion (D39); its write checks the mode again too.
+  useEffect(() => {
+    if (suggesting && busy) {
+      ai.cancel();
+    }
+  }, [suggesting, busy, ai]);
   // A note that turns read only closes the field (a running request stops on its own).
   useEffect(() => {
     if (!editable && open !== null && !busy) {
@@ -186,7 +195,13 @@ export function AskAIDockItem({ session }: { session: NoteSession }) {
         {...stylex.props(dockButton.base, dockButton.ask, busy && dockButton.askBusy)}
         aria-haspopup="dialog"
         aria-expanded={open === 'ask'}
-        title={editable ? 'Ask AI' : 'Ask AI (this note is read only)'}
+        title={
+          editable
+            ? 'Ask AI'
+            : suggesting
+              ? 'Ask AI (jot AI edits directly: switch to Editing)'
+              : 'Ask AI (this note is read only)'
+        }
         disabled={!editable && !busy}
         data-testid="ask-ai"
         onMouseDown={(event) => event.preventDefault()}

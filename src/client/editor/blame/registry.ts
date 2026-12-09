@@ -62,8 +62,14 @@ export function peopleRoot(doc: Y.Doc): Y.Node {
   return doc.get(PEOPLE_ROOT);
 }
 
-/** This browser's stable person id. */
+/** The id of a page whose storage refuses it, kept for the page's life (one person per tab). */
+let pagePersonId: string | null = null;
+
+/** This browser's stable person id (this page's own where storage refuses it). */
 export function localPersonId(): string {
+  if (pagePersonId !== null) {
+    return pagePersonId;
+  }
   try {
     const stored = localStorage.getItem(PERSON_ID_KEY);
     if (stored !== null && /^[\w-]{8,32}$/.test(stored)) {
@@ -78,9 +84,15 @@ export function localPersonId(): string {
     .replace(/\//g, '_');
   try {
     localStorage.setItem(PERSON_ID_KEY, id);
+    if (localStorage.getItem(PERSON_ID_KEY) === id) {
+      return id;
+    }
   } catch {
     // As above.
   }
+  // Storage didn't keep it: the same id for every caller on this page, so
+  // blame and suggestions name one person.
+  pagePersonId = id;
   return id;
 }
 

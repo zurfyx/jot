@@ -43,6 +43,54 @@ export const FENCE_STALE = 2;
 export const FENCE_REFUSE_LAYOUT = 3;
 
 /**
+ * jot: a client asks the note to commit a decision (D39). Body: varuint
+ * request number, varuint verdict (VERDICT_*), varuint base (the number of
+ * the last decision the client's copy holds), varuint count (1 to 256), that
+ * many varstring suggestion ids, then varuint8array the decision's Yjs update,
+ * computed by the client against its copy. Only admitted sockets are heard;
+ * the room answers the sender alone with MESSAGE_DECIDED. `shared/decisions.ts`
+ * encodes both.
+ */
+export const MESSAGE_DECIDE = 66;
+
+/**
+ * jot: the room's answer to MESSAGE_DECIDE, to its sender only; or unasked
+ * (request 0) to sockets that connected with the `jd` parameter: the number of
+ * the note's last decision (DECIDED_SEQ, before each sync step 2), or a
+ * committed decision's update with its number (DECIDED_COMMIT, to every such
+ * socket; the others get the update as a plain sync update). Body: varuint
+ * request, varuint status (DECIDED_*), varuint the note's decision number,
+ * varuint count, per id: varstring id, varuint the verdict the room holds;
+ * for DECIDED_COMMIT, then varuint8array the update.
+ */
+export const MESSAGE_DECIDED = 67;
+
+/** Accept a suggestion: its insertion stays, its deletion goes. */
+export const VERDICT_ACCEPT = 0;
+/** Reject a suggestion: its insertion goes, its deletion stays. */
+export const VERDICT_REJECT = 1;
+
+/** Committed: the update is in the note, under the number sent. */
+export const DECIDED_ALLOWED = 0;
+/** The base is not the note's last decision: catch up to the number sent, compute again. */
+export const DECIDED_STALE = 1;
+/** Some ids were decided the other way: the ids listed, with their verdicts; nothing committed. */
+export const DECIDED_DENIED = 2;
+/** Nothing committed: a fenced socket, a stuck note, a full note, or too many decisions. */
+export const DECIDED_REFUSED = 3;
+/** Unasked (request 0): the number of the last decision the note holds. */
+export const DECIDED_SEQ = 4;
+/** Unasked (request 0): a committed decision's update and its number, together. */
+export const DECIDED_COMMIT = 5;
+
+/**
+ * The root that records who made each suggestion (D39): suggestion id to
+ * `{ person, at }`, the person id from the people registry (`PEOPLE_ROOT`)
+ * and the time. The relay stores it like any other content.
+ */
+export const SUGGESTIONS_ROOT = 'jot-suggestions';
+
+/**
  * The second root of a note's Y.Doc, beside `lexical-y`: the people registry
  * that maps Yjs client ids to people, for blame (D19). The relay stores it
  * like any other content.

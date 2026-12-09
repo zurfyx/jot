@@ -121,6 +121,7 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   const pill = page.getByTestId('status-pill');
   const share = page.getByRole('button', { name: 'Share' });
   const aa = dock(page).getByRole('button', { name: 'Format' });
+  const mode = dock(page).getByTestId('suggest-toggle');
   const ask = dock(page).getByTestId('ask-ai');
   const moreButton = dock(page).getByRole('button', { name: 'More' });
 
@@ -136,11 +137,15 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   await page.keyboard.press('Tab');
   await expect(aa).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(mode).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(ask).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(moreButton).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(ask).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(mode).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(aa).toBeFocused();
   // Nothing was typed on the way: the Tab that reached the note didn't indent.
@@ -158,6 +163,8 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   await page.keyboard.press('Escape');
   await page.keyboard.press('Tab');
   await expect(aa).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(mode).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(ask).toBeFocused();
   await page.keyboard.press('Tab');

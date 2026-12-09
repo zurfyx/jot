@@ -6,10 +6,20 @@ import * as encoding from 'lib0/encoding';
 
 import { createYServerLayoutUpgrade } from '@lexical/y';
 
+import {
+  type DecidedAnswer,
+  DECISIONS_PARAM,
+  DECISIONS_VERSION,
+  encodeDecide,
+  readDecided,
+  type Verdict,
+} from '../shared/decisions';
 import { type Handshake, handshakeParams } from '../shared/fence';
 import { noteSocketPath } from '../shared/ids';
 import {
+  DECIDED_COMMIT,
   MESSAGE_AWARENESS,
+  MESSAGE_DECIDED,
   MESSAGE_NOTE_FENCE,
   MESSAGE_NOTE_STATUS,
   MESSAGE_SYNC,
@@ -31,6 +41,8 @@ export interface ConnectOptions {
   waitSync?: boolean;
   /** Content to hold before connecting (an offline replica's own edits). */
   prepare?: (doc: Y.Doc) => void;
+  /** Speak the decision messages (the `jd` parameter, D39). Default true; false is an older tab. */
+  decisions?: boolean;
 }
 
 /**
@@ -50,6 +62,9 @@ export class TestClient {
   readonly fences: { verdict: number; generation: string; initialize: boolean }[] = [];
   /** Every sync payload the server sent (step 2s and updates), for "nothing of the room" checks. */
   readonly received: Uint8Array[] = [];
+  /** The room's answers to this client's decide requests (MESSAGE_DECIDED). */
+  readonly decided: DecidedAnswer[] = [];
+  private nextRequest = 1;
   private listeners = new Set<() => void>();
 
   private constructor(socket: WebSocket, prepare?: (doc: Y.Doc) => void) {
@@ -82,8 +97,12 @@ export class TestClient {
 
   static async connect(noteId: string, options: ConnectOptions = {}): Promise<TestClient> {
     const handshake = options.handshake === undefined ? freshHandshake() : options.handshake;
-    const query =
-      handshake === null ? '' : `?${new URLSearchParams(handshakeParams(handshake)).toString()}`;
+    const params: Record<string, string> = handshake === null ? {} : handshakeParams(handshake);
+    if (options.decisions !== false) {
+      params[DECISIONS_PARAM] = DECISIONS_VERSION;
+    }
+    const search = new URLSearchParams(params).toString();
+    const query = search === '' ? '' : `?${search}`;
     const response = await exports.default.fetch(
       `http://jot.test${noteSocketPath(noteId)}${query}`,
       { headers: { Upgrade: 'websocket' } },
@@ -115,6 +134,44 @@ export class TestClient {
 
   send(message: Uint8Array): void {
     this.socket.send(message);
+  }
+
+  /** Asks the room to decide suggestions (D39); resolves with its answer. */
+  /** The last decision number the room announced to this socket (0 before any). */
+  get seq(): number {
+    let seq = 0;
+    for (const answer of this.decided) {
+      if (answer.request === 0) {
+        seq = answer.seq;
+      }
+    }
+    return seq;
+  }
+
+  /**
+   * An update a decision could carry: `text` inserted at the start of the
+   * `text` type of a copy of this client's document, as a page computes a
+   * decision against its copy (not applied here).
+   */
+  updateFor(text = 'x'): Uint8Array {
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(this.doc));
+    copy.get('text').insert(0, text);
+    const update = Y.encodeStateAsUpdate(copy, Y.encodeStateVector(this.doc));
+    copy.destroy();
+    return update;
+  }
+
+  /** Asks the room to commit a decision (D39); resolves with its answer. */
+  async decide(
+    verdict: Verdict,
+    ids: readonly string[],
+    { base = this.seq, update = this.updateFor() }: { base?: number; update?: Uint8Array } = {},
+  ): Promise<DecidedAnswer> {
+    const request = this.nextRequest++;
+    this.send(encodeDecide({ request, verdict, base, ids, update }));
+    await this.until(() => this.decided.some((a) => a.request === request));
+    return this.decided.find((a) => a.request === request)!;
   }
 
   close(): void {
@@ -172,6 +229,13 @@ export class TestClient {
         const generation = decoding.readVarString(decoder);
         const initialize = decoding.readVarUint(decoder) === 1;
         this.fences.push({ verdict, generation, initialize });
+      } else if (type === MESSAGE_DECIDED) {
+        const answer = readDecided(decoder);
+        if (answer.status === DECIDED_COMMIT && answer.update !== undefined) {
+          this.received.push(answer.update);
+          Y.applyUpdate(this.doc, answer.update, this);
+        }
+        this.decided.push(answer);
       } else if (type === MESSAGE_AWARENESS) {
         this.awarenessMessages.push(decoding.readVarUint8Array(decoder));
       } else if (type === MESSAGE_NOTE_STATUS) {

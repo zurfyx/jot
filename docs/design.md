@@ -16,21 +16,22 @@ stored choice or `prefers-color-scheme`, so dark mode never flashes white, prere
 included; with no script at all, the prerendered pages follow `prefers-color-scheme` (D31).
 ⋯ → Dark theme and ⌘K → Toggle theme flip and remember it.
 
-| Token                                    | Use                                                       |
-| ---------------------------------------- | --------------------------------------------------------- |
-| `--bg`                                   | the page, edge to edge                                    |
-| `--ink`, `--body`, `--muted`             | text; muted stays above 5:1 on the page                   |
-| `--rule`, `--rule-strong`                | hairlines, borders, checkbox outlines                     |
-| `--hover`, `--select`                    | hover and selected rows, inline code, text selection      |
-| `--accent`                               | the one accent: links, focus, checked boxes, the caret    |
-| `--btn`, `--btn-ink`                     | the primary button, Reconnect                             |
-| `--ok`, `--warn`, `--bad`                | status only, always beside a word                         |
-| `--peer-0` … `--peer-7`                  | collaborators' identity colours, with `--peer-ink` labels |
-| `--shadow`, `--shadow-soft`              | popovers and menus; the dock's lighter lift               |
-| `--blame-faded`, `--blame-faded-opacity` | how much of their colour people out of blame's focus keep |
-| `--ai`, `--ai-tint`                      | jot AI's violet (`--peer-2`); the tint on Ask AI's target |
-| `--scrollbar`                            | the scrollbar thumb, on a transparent track               |
-| `--syntax-*`                             | a code block's keywords, strings, numbers, names and tags |
+| Token                                     | Use                                                       |
+| ----------------------------------------- | --------------------------------------------------------- |
+| `--bg`                                    | the page, edge to edge                                    |
+| `--ink`, `--body`, `--muted`              | text; muted stays above 5:1 on the page                   |
+| `--rule`, `--rule-strong`                 | hairlines, borders, checkbox outlines                     |
+| `--hover`, `--select`                     | hover and selected rows, inline code, text selection      |
+| `--accent`                                | the one accent: links, focus, checked boxes, the caret    |
+| `--btn`, `--btn-ink`                      | the primary button, Reconnect                             |
+| `--ok`, `--warn`, `--bad`                 | status only, always beside a word                         |
+| `--peer-0` … `--peer-7`                   | collaborators' identity colours, with `--peer-ink` labels |
+| `--shadow`, `--shadow-soft`               | popovers and menus; the dock's lighter lift               |
+| `--blame-faded`, `--blame-faded-opacity`  | how much of their colour people out of blame's focus keep |
+| `--ai`, `--ai-tint`                       | jot AI's violet (`--peer-2`); the tint on Ask AI's target |
+| `--scrollbar`                             | the scrollbar thumb, on a transparent track               |
+| `--syntax-*`                              | a code block's keywords, strings, numbers, names and tags |
+| `--suggest-ins`, `--suggest-del` (+`-bg`) | suggested text: inserted (green), deleted (red), on tints |
 
 The landing page scopes a second set on its root (`landing` in `tokens.stylex.ts`, its light
 values in `themes.ts`, its dark values in `globals.css` on `data-scope="landing"`, so they
@@ -124,9 +125,17 @@ playground needs: no toolbar is always there.
 
 - **Share** is quiet: the note already has its link, so it only copies it, and confirms
   with "Link copied".
-- **The dock,** one floating row centred at the bottom: **Aa**, **✦ Ask AI…** and **⋯**, with
-  the blame chip right before ⋯ while blame shows. Aa and Ask AI are disabled while the
-  note is read only.
+- **The dock,** one floating row centred at the bottom: **Aa**, the Suggesting toggle, **✦ Ask
+  AI…** and **⋯**, with the suggestions chip and the blame chip right before ⋯ while there
+  are suggestions and while blame shows. Aa and Ask AI are disabled while the note is read
+  only or the page suggests.
+  - **The Suggesting toggle** (D39), named by its word and pressed (`aria-pressed`) while
+    the page suggests: a pen and "Suggesting", quiet, or pressed, a pen with a plus in
+    `--accent` on `--select`; under 480px only the pen, which still differs by shape, the
+    word left to screen readers. ⌘⌥S toggles it.
+  - **"3 suggestions"** on `--hover` (under 480px only "3", the word left to screen readers) opens a menu: Next and Previous suggestion with their
+    shortcuts, then Accept all and Reject all, which turn into a question with the count
+    ("Accept all 3 suggestions? This can't be undone.") and a dark confirm and quiet Cancel.
   - **Aa** opens block types (Text, Heading 1 to 3, Bulleted, Numbered and Todo lists,
     Quote, Code, each with its markdown shortcut as a hint) and a row of inline formats
     (bold, italic, underline, strikethrough, inline code, link). Pointer presses keep the
@@ -174,6 +183,23 @@ playground needs: no toolbar is always there.
     in violet (`--peer-2`) on its caret, in blame and in Note info.
   - Menus open above the dock, move with the arrow keys and close on Escape or a press
     outside.
+- **Suggestions** (D39): inserted text in `--suggest-ins`, underlined, on its tint;
+  deleted text in `--suggest-del`, struck through, on its tint; a replacement shows both,
+  deletion first. Never colour alone: in forced colours the underline and line-through stay,
+  and screen readers hear "suggested deletion by Ana" at the text and a start and end cue.
+  - **The review card**, for the suggestion at the caret (or the pointer): a 320px card
+    on `--bg` with the menus' border and soft shadow, rising in like the dock's popovers. A
+    line per suggestion: the author's colour dot, "**Ana** suggested a replacement · 5 min
+    ago" in `--muted`, the change ("~~Q3~~ → Q4", up to three lines), then the dark Accept
+    (✓) and quiet Reject (✗) buttons, named for their suggestion ("Accept Ana's suggested
+    replacement: Q4"). Several suggestions at one place are stacked with hairlines. It never
+    hides the lines after the suggestion: it sits beside the text in the right margin when
+    there is room (narrower down to 240px), under the line only when nothing follows and the
+    dock leaves room, otherwise above the line, between the top bar and the dock; at the very
+    top of a phone's window, with text below, it goes over the text and lets presses through
+    but for its buttons. It moves with the text as anyone edits.
+  - **Notices** (a refused edit, a decision, one that lost to another person's): a dark pill
+    above the dock in `--btn`, for four seconds, in one status region that stays mounted.
 - **Blame** (D19), drawn over the page without changing it:
   - a 2px underline in each author's `--peer-*` colour (the CSS Custom Highlight API);
   - in the margin, a 3px bar per run of lines with the same main author, and their name

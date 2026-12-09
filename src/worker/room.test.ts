@@ -187,9 +187,13 @@ describe('NoteRoom', () => {
     const id = generateNoteId();
     const a = await TestClient.connect(id);
     a.type(0, 'survives');
-    await a.until(() => a.text === 'survives');
-    await flush(id);
-    expect(await storedRows(id)).toBe(1);
+    // The local text is there at once; the room has it once a save stores it.
+    await expect
+      .poll(async () => {
+        await flush(id);
+        return storedRows(id);
+      })
+      .toBe(1);
 
     await evictDurableObject(stubFor(id));
 

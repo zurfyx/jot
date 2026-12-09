@@ -59,6 +59,7 @@ export const MESSAGES = {
   noTarget:
     'Click in the note first: jot AI works on the selected blocks, or the one with the caret.',
   table: "jot AI can't rewrite tables yet. Select text outside the table.",
+  suggestions: 'These blocks hold suggestions. Accept or reject them before jot AI rewrites them.',
   tooLong: 'That is more text than the on-device model can take. Select fewer blocks.',
   cutOff: "jot AI's answer ran out of room in the model. Select fewer blocks.",
   load: "The model couldn't start on this device. Try again, or pick another in ⋯ → AI model.",
@@ -528,7 +529,7 @@ export function createAiState(host: AiHost, deps: AiDeps): AiState {
         return fail(MESSAGES.noTarget);
       }
       if (early.problem !== 'none') {
-        return fail(MESSAGES.table);
+        return fail(early.problem === 'suggestions' ? MESSAGES.suggestions : MESSAGES.table);
       }
       if (early.markdown.length > Math.min(MAX_PASSAGE, using.maxPassage ?? Infinity)) {
         return fail(MESSAGES.tooLong);
@@ -660,10 +661,12 @@ export function aiState(session: NoteSession): AiState {
         editor: session.editor,
         binding: session.binding,
         connection: session.connection,
+        // Never while this page suggests (D39): jot AI's write is not a suggestion.
         writable: () =>
           session.editor.isEditable() &&
           session.status.peek() === 'active' &&
-          session.cap.peek() !== 'full',
+          session.cap.peek() !== 'full' &&
+          !session.suggestions.suggesting.peek(),
         room: () => NOTE_MAX_BYTES - session.bytes.peek(),
       },
       {

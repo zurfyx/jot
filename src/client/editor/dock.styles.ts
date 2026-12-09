@@ -35,6 +35,7 @@ export const dockButton = stylex.create({
   /** "✦ Ask AI…": a field-like button (D21). */
   ask: {
     minWidth: { default: 190, '@media (max-width: 480px)': 0 },
+    whiteSpace: 'nowrap',
     justifyContent: 'flex-start',
     backgroundColor: {
       default: colors['--hover'],

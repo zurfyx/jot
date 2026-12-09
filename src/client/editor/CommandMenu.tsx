@@ -100,10 +100,22 @@ export function CommandMenu({ session }: { session: NoteSession }) {
       { id: 'copy', label: 'Copy link', run: () => void copyNoteLink(session) },
       { id: 'theme', label: 'Toggle theme', run: toggleTheme },
       {
+        id: 'suggest',
+        label: 'Switch Editing / Suggesting',
+        run: () => session.suggestions.setSuggesting(!session.suggestions.suggesting.peek()),
+      },
+      {
         id: 'table',
         label: 'Insert table',
         run: () => {
           session.editor.focus();
+          // Suggesting mode records text only (D39): a table is not a suggestion.
+          if (session.suggestions.suggesting.peek()) {
+            session.suggestions.say(
+              "Tables can't be suggested yet. Switch to Editing to insert one.",
+            );
+            return;
+          }
           session.editor.dispatchCommand(INSERT_TABLE_COMMAND, {
             columns: '3',
             rows: '3',

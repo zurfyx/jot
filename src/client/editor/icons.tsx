@@ -262,6 +262,70 @@ const PATHS = {
   spark: (
     <path d="M8 1.5l1.6 4.9 4.9 1.6-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z" fill="currentColor" />
   ),
+  /** Suggesting mode (D39): a pen over a line. */
+  suggest: (
+    <>
+      <path
+        d="M9.6 2.9l2.5 2.5-6.3 6.3-3.1.6.6-3.1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M8.8 13.5h4.7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </>
+  ),
+  /** Suggesting (D39): the pen with a plus, so the mode shows by shape. */
+  suggesting: (
+    <>
+      <path
+        d="M8.6 3.9l2.5 2.5-5.6 5.6-3.1.6.6-3.1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.5 1.6v4M10.5 3.6h4"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
+  check: (
+    <path
+      d="M3.2 8.4l3 3 6.6-6.8"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
+  cross: (
+    <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  ),
+  up: (
+    <path
+      d="M4 10l4-4 4 4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
+  down: (
+    <path
+      d="M4 6l4 4 4-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

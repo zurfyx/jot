@@ -1,5 +1,6 @@
-import { TabIndentationExtension } from '@lexical/extension';
+import { effect, TabIndentationExtension } from '@lexical/extension';
 import { ClickableLinkExtension } from '@lexical/link';
+import { SuggestionExtension, SuggestionMarkupExtension } from '@lexical/mark';
 import {
   BOLD_ITALIC_STAR,
   BOLD_ITALIC_UNDERSCORE,
@@ -52,9 +53,20 @@ export const MARKDOWN_TRANSFORMERS: Transformer[] = [
   LINK,
 ];
 
+/**
+ * Markdown shortcuts, off while Suggesting (D39): a shortcut turns a paragraph
+ * into a heading or a list, a change Suggesting mode cannot record, and its
+ * transforms run outside the commands it intercepts.
+ */
 const MarkdownShortcutsExtension = defineExtension({
   name: 'jot/markdown-shortcuts',
-  register: (editor) => registerMarkdownShortcuts(editor, MARKDOWN_TRANSFORMERS),
+  dependencies: [SuggestionExtension],
+  register: (editor, _config, state) => {
+    const { suggesting } = state.getDependency(SuggestionExtension).output;
+    return effect(() =>
+      suggesting.value ? undefined : registerMarkdownShortcuts(editor, MARKDOWN_TRANSFORMERS),
+    );
+  },
 });
 
 /*
@@ -453,13 +465,21 @@ export const TitleExtension = defineExtension({
   },
 });
 
-/** What a jot note can hold. The collaboration binding is added per note. */
+/**
+ * What a jot note can hold. The collaboration binding is added per note.
+ * Suggesting mode (D39) is here but off: a note page's session turns it on and
+ * gives it the note's authors (`suggestions/controller.ts`); the markup renders
+ * suggestions as `<del>` and `<ins>` in every jot editor, the recovery view and
+ * the docs' inspector included.
+ */
 export const jotEditorExtension = defineExtension({
   name: 'jot/editor',
   namespace: 'jot',
   theme: editorTheme,
   dependencies: [
     jotNodesExtension,
+    SuggestionExtension,
+    SuggestionMarkupExtension,
     configExtension(ClickableLinkExtension, { newTab: true }),
     configExtension(TabIndentationExtension, { maxIndent: 6 }),
     MarkdownShortcutsExtension,

@@ -8,6 +8,7 @@ import { ExampleBanner, ExampleSurface, ReplayDemoItem } from './example/Example
 import { LocalCopiesMenuItem, LocalCopiesPanel } from './localCopies';
 import { RecoveryBanner, RecoveryMenuItem, RecoveryPanel } from './recovery/Recovery';
 import type { NoteSession } from './session';
+import { SuggestionSurface, SuggestionsChip, SuggestModeToggle } from './suggestions/Suggestions';
 
 /**
  * Extension points for features that add to the editor's chrome without
@@ -16,7 +17,9 @@ import type { NoteSession } from './session';
  * `dockEnd`, Show blame in `menuTop`, its margin in `surface`, and flashes
  * blame from `session.onReconnect`; the example note puts its banner in
  * `banner`, Replay demo in `menuTop` and runs its demo from `surface`; code
- * blocks put their language picker in `surface`.
+ * blocks put their language picker in `surface`; suggestions put the mode
+ * switch in `dockStart`, their review chip in `dockEnd` and the review card in
+ * `surface`.
  */
 export interface NoteFeature {
   id: string;
@@ -45,6 +48,13 @@ export interface NoteFeature {
 
 /** The features mounted on every note page, in order. */
 export const NOTE_FEATURES: readonly NoteFeature[] = [
+  // Suggesting mode (D39): the switch right after Aa, the review chip, the card.
+  {
+    id: 'suggestions',
+    dockStart: SuggestModeToggle,
+    dockEnd: SuggestionsChip,
+    surface: SuggestionSurface,
+  },
   {
     id: 'ai',
     dockStart: AskAIDockItem,
