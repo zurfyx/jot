@@ -6,10 +6,18 @@ import * as encoding from 'lib0/encoding';
 
 import { createYServerLayoutUpgrade } from '@lexical/y';
 
-import { type DecidedAnswer, encodeDecide, readDecided, type Verdict } from '../shared/decisions';
+import {
+  type DecidedAnswer,
+  decisionSeqOf,
+  DECISIONS_SEQ_KEY,
+  encodeDecide,
+  readDecided,
+  type Verdict,
+} from '../shared/decisions';
 import { type Handshake, handshakeParams } from '../shared/fence';
 import { noteSocketPath } from '../shared/ids';
 import {
+  DECISIONS_ROOT,
   MESSAGE_AWARENESS,
   MESSAGE_DECIDED,
   MESSAGE_NOTE_FENCE,
@@ -123,9 +131,24 @@ export class TestClient {
   }
 
   /** Asks the room to decide suggestions (D39); resolves with its answer. */
-  async decide(verdict: Verdict, ids: readonly string[]): Promise<DecidedAnswer> {
+  /** The last decision this client's copy of the note holds (DECISIONS_ROOT). */
+  get seq(): number {
+    return decisionSeqOf(this.doc.get(DECISIONS_ROOT).getAttr(DECISIONS_SEQ_KEY));
+  }
+
+  /** Records decision `seq` as applied, as a page's decision write does (D39). */
+  markApplied(seq: number): void {
+    this.doc.get(DECISIONS_ROOT).setAttr(DECISIONS_SEQ_KEY, seq);
+  }
+
+  /** Asks the room to decide (D39), presenting this copy's last decision; resolves with its answer. */
+  async decide(
+    verdict: Verdict,
+    ids: readonly string[],
+    seen: number = this.seq,
+  ): Promise<DecidedAnswer> {
     const request = this.nextRequest++;
-    this.send(encodeDecide({ request, verdict, ids }));
+    this.send(encodeDecide({ request, verdict, seen, ids }));
     await this.until(() => this.decided.some((a) => a.request === request));
     return this.decided.find((a) => a.request === request)!;
   }

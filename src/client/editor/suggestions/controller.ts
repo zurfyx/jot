@@ -32,6 +32,7 @@ import {
   type SuggestionRefusalReason,
   SUGGESTION_REFUSED_COMMAND,
 } from '@lexical/mark';
+import { DEFAULT_ROOT_NAME, type YBinding, YCollabExtension } from '@lexical/y';
 import { createYWriter, editYState, type YWriter } from '@lexical/y/headless';
 import type { WebsocketProvider } from '@y/websocket';
 import * as Y from '@y/y';
@@ -44,24 +45,47 @@ import {
   mergeRegister,
 } from 'lexical';
 
-import { type DecisionResult, MAX_DECISION_IDS, type Verdict } from '../../../shared/decisions';
 import {
+  type DecidedAnswer,
+  decisionSeqOf,
+  DECISIONS_SEQ_KEY,
+  isSuggestionId,
+  type LoggedDecision,
+  MAX_DECISION_IDS,
+  type Verdict,
+} from '../../../shared/decisions';
+import {
+  DECIDE_DONE,
+  DECIDE_PENDING,
+  DECIDE_REFUSED,
   DECISION_ALLOW,
   DECISION_DENY,
+  DECISION_MISSING,
+  DECISIONS_ROOT,
+  PEOPLE_ROOT,
+  SUGGESTIONS_ROOT,
   VERDICT_ACCEPT,
   VERDICT_REJECT,
 } from '../../../shared/protocol';
 import { jotNodesExtension } from '../../../shared/nodes';
 import { SCHEMA_VERSION } from '../../../shared/schema';
-import { localIdentity, localPersonId, readRegistry, type Registry } from '../blame/registry';
+import {
+  localIdentity,
+  localPersonId,
+  ownClientIds,
+  readRegistry,
+  type Registry,
+} from '../blame/registry';
 import { createDecisionChannel, type DecisionChannel, DecisionUnavailable } from './room';
 import {
+  deleteRecords,
   newSuggestionId,
   observeRecords,
   readRecords,
   type SuggestionRecord,
   writeRecords,
 } from './records';
+import { guardUndoAgainstDecisions } from './undo';
 
 /** What a suggestion does: a replacement is a deletion and an insertion under one id. */
 export type SuggestionKindLabel = 'insertion' | 'deletion' | 'replacement';
@@ -153,22 +177,31 @@ function $sorted(nodes: LexicalNode[]): LexicalNode[] {
   return nodes.sort((a, b) => (a === b ? 0 : a.isBefore(b) ? -1 : 1));
 }
 
-/** Origin of a decision's write into the note: the binding reads it as a collaborator's. */
-export const DECISION_ORIGIN = 'jot-decision';
-
 /** Who this page's decisions are written as: one client id per note, continued. */
 let decisionWriter: YWriter | null = null;
 
+/** The last decision a copy of the note holds (DECISIONS_ROOT; 0: none). */
+export function appliedDecision(doc: Y.Doc): number {
+  return decisionSeqOf(doc.get(DECISIONS_ROOT).getAttr(DECISIONS_SEQ_KEY));
+}
+
 /**
- * Applies a decision the room allowed (D39) to the note's Y.Doc, not through
- * the page's editor: a headless edit of the note's state with the batch
- * functions, applied under DECISION_ORIGIN. The binding reads it as a
- * collaborator's change, so it is not on this page's undo stack: undo never
- * brings back a suggestion the room has decided, and never un-decides it
- * locally while the room holds its verdict. Returns false (writing nothing)
- * when the note can't take it.
+ * Applies decision `seq` the room granted (D39) to the note's Y.Doc, not
+ * through the page's editor: a headless edit of the note's state with the
+ * batch functions (insertions before deletions, as the previews show), which
+ * in the same Yjs transaction records `seq` in DECISIONS_ROOT and deletes the
+ * decided suggestions' records. It is applied under `origin`: the binding
+ * reads it as a collaborator's change, so it is on no undo stack, and the
+ * offline session stores it as this page's own (an origin naming the binding).
+ * Returns false (writing nothing) when the note can't take it.
  */
-export function applyDecision(doc: Y.Doc, verdict: Verdict, ids: readonly string[]): boolean {
+export function applyDecision(
+  doc: Y.Doc,
+  verdict: Verdict,
+  ids: readonly string[],
+  seq: number,
+  origin: unknown = null,
+): boolean {
   decisionWriter ??= createYWriter('jot decisions');
   try {
     const { update } = editYState(
@@ -181,10 +214,22 @@ export function applyDecision(doc: Y.Doc, verdict: Verdict, ids: readonly string
           $rejectSuggestions(ids);
         }
       },
-      { writer: decisionWriter },
+      {
+        writer: decisionWriter,
+        allowedRoots: [DEFAULT_ROOT_NAME, DECISIONS_ROOT, SUGGESTIONS_ROOT],
+        transact: (copy) => {
+          copy.get(DECISIONS_ROOT).setAttr(DECISIONS_SEQ_KEY, seq);
+          const records = copy.get(SUGGESTIONS_ROOT);
+          for (const id of ids) {
+            if (records.hasAttr(id)) {
+              records.deleteAttr(id);
+            }
+          }
+        },
+      },
     );
     if (update !== null) {
-      Y.applyUpdate(doc, update, DECISION_ORIGIN);
+      Y.applyUpdate(doc, update, origin);
     }
     return true;
   } catch (error) {
@@ -202,6 +247,11 @@ export interface SuggestionsOptions {
   personId?: string;
 }
 
+/** How long to wait before asking the room again (RETRY). */
+const RETRY_MS = 250;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export function createSuggestions({
   noteId,
   editor,
@@ -209,11 +259,25 @@ export function createSuggestions({
   provider,
   personId = localPersonId(),
 }: SuggestionsOptions): Suggestions {
+  let binding: YBinding | null = null;
+  try {
+    binding = getExtensionDependencyFromEditor(editor, YCollabExtension).output.collab.binding;
+  } catch {
+    // An editor without the binding (tests of other parts): no undo to guard.
+  }
+  // The binding's own applied writes, by the library's convention: the
+  // offline session stores them as this page's edits (D38).
+  const decisionOrigin = binding === null ? 'jot-decision' : { binding, decision: true };
+  let disposed = false;
   const mode = getExtensionDependencyFromEditor(editor, SuggestionExtension).output;
   const markup = getExtensionDependencyFromEditor(editor, SuggestionMarkupExtension).output;
   const insertions = getExtensionDependencyFromEditor(editor, SuggestedInsertionExtension).output;
   const deletions = getExtensionDependencyFromEditor(editor, SuggestedDeletionExtension).output;
-  const channel: DecisionChannel = createDecisionChannel(provider);
+  const channel: DecisionChannel = createDecisionChannel(provider, (answer) => {
+    if (answer.status === DECIDE_PENDING) {
+      void applyPendingWhenSynced(answer.pending);
+    }
+  });
 
   let records: Map<string, SuggestionRecord> = readRecords(doc);
   let registry: Registry = readRegistry(doc, localIdentity());
@@ -227,6 +291,13 @@ export function createSuggestions({
     notice.value = { seq: ++noticeSeq, text };
   };
 
+  // A record is this browser's only when it names this person and one of
+  // this browser's own client ids wrote it: a person id is in the note for
+  // anyone to copy (D39).
+  const isMine = (record: SuggestionRecord): boolean =>
+    record.personId === personId &&
+    (record.client === doc.clientID || ownClientIds().has(record.client));
+
   const authorOf = (id: string): { name: string; color: number | null; at: number } => {
     const record = records.get(id);
     if (record === undefined) {
@@ -234,10 +305,11 @@ export function createSuggestions({
         ? { name: 'You', color: null, at: 0 }
         : { name: 'Someone', color: null, at: 0 };
     }
-    if (record.personId === personId) {
+    if (isMine(record)) {
       return { name: 'You', color: registry.people.get(personId)?.color ?? null, at: record.at };
     }
-    const person = registry.people.get(record.personId);
+    // Someone else's record naming this person (copied): not "You".
+    const person = record.personId === personId ? undefined : registry.people.get(record.personId);
     return { name: person?.name ?? 'Someone', color: person?.color ?? null, at: record.at };
   };
 
@@ -249,8 +321,13 @@ export function createSuggestions({
     minted.add(id);
     return id;
   };
-  mode.isOwnSuggestion.value = (id, author) =>
-    minted.has(id) || records.get(id)?.personId === author;
+  mode.isOwnSuggestion.value = (id, author) => {
+    if (minted.has(id)) {
+      return true;
+    }
+    const record = records.get(id);
+    return record !== undefined && record.personId === author && isMine(record);
+  };
 
   // The markup's descriptions name the author (re-assigned when names change,
   // which re-renders the leaves).
@@ -282,7 +359,7 @@ export function createSuggestions({
     void tr;
     queueRefresh();
   };
-  const people = doc.get('jot-people');
+  const people = doc.get(PEOPLE_ROOT);
   people.observe(onPeople);
 
   const suggesting = signal(false);
@@ -302,27 +379,42 @@ export function createSuggestions({
 
   // Ids this page minted that reach the document get their record, in a
   // transaction of their own once the editor's update is written.
+  // Ids of this page's that leave the document (undone, or deleted by their
+  // author) take their record with them; a redo brings both back. A decided
+  // id's record goes in the decision's own write.
   const recordAdded = ({
     added,
+    removed,
     tags,
   }: {
     added: ReadonlySet<string>;
+    removed: ReadonlySet<string>;
     tags: ReadonlySet<string>;
   }) => {
     if (tags.has(COLLABORATION_TAG)) {
       return;
     }
     const mine = [...added].filter((id) => minted.has(id) && !records.has(id));
-    if (mine.length > 0) {
+    const gone = [...removed].filter((id) => {
+      const record = records.get(id);
+      return (minted.has(id) || (record !== undefined && isMine(record))) && !inNote(id);
+    });
+    if (mine.length > 0 || gone.length > 0) {
       queueMicrotask(() => {
         try {
           writeRecords(doc, mine, personId);
+          deleteRecords(
+            doc,
+            gone.filter((id) => !inNote(id)),
+          );
         } catch {
           // A record that didn't write leaves the suggestion unattributed.
         }
       });
     }
   };
+  const inNote = (id: string) =>
+    insertions.markIDNodeKeys.peek().has(id) || deletions.markIDNodeKeys.peek().has(id);
 
   const pending = computed(() => {
     const ids = new Set<string>([
@@ -366,14 +458,83 @@ export function createSuggestions({
     };
   };
 
-  const apply = (verdict: Verdict, ids: readonly string[]): boolean =>
-    ids.length === 0 || applyDecision(doc, verdict, ids);
-
   const verdictWord = (verdict: Verdict) => (verdict === VERDICT_ACCEPT ? 'accepted' : 'rejected');
 
+  /**
+   * Applies granted decisions this copy misses, in order: each only on a copy
+   * that holds the one before it. Returns whether every one is now held.
+   */
+  const applyPending = (entries: readonly LoggedDecision[]): boolean => {
+    for (const entry of entries) {
+      const held = appliedDecision(doc);
+      if (entry.seq <= held) {
+        continue;
+      }
+      if (
+        entry.seq !== held + 1 ||
+        !applyDecision(doc, entry.verdict, entry.ids, entry.seq, decisionOrigin)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /** Granted decisions the room sends on connect: applied once this page has synced. */
+  const applyPendingWhenSynced = async (entries: readonly LoggedDecision[]) => {
+    const deadline = Date.now() + DECISION_TIMEOUT_MS;
+    while (!disposed && !provider.synced && Date.now() < deadline) {
+      await sleep(RETRY_MS);
+    }
+    if (!disposed && provider.synced && editor.isEditable()) {
+      applyPending(entries);
+    }
+  };
+
+  /**
+   * Asks the room to decide one chunk, and applies what it grants: asks again
+   * while this copy (or the room's) misses the last decision, applies the
+   * pending decisions the room hands over first. Throws DecisionUnavailable.
+   */
+  const decideChunk = async (verdict: Verdict, ids: readonly string[]): Promise<DecidedAnswer> => {
+    const deadline = Date.now() + DECISION_TIMEOUT_MS;
+    for (;;) {
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        throw new DecisionUnavailable('timeout');
+      }
+      const answer = await channel.decide(verdict, ids, appliedDecision(doc), left);
+      if (disposed) {
+        return answer;
+      }
+      if (answer.status === DECIDE_DONE || answer.status === DECIDE_REFUSED) {
+        return answer;
+      }
+      if (answer.status === DECIDE_PENDING) {
+        applyPending(answer.pending);
+      }
+      await sleep(RETRY_MS);
+    }
+  };
+
   const decide = async (verdict: Verdict, ids: readonly string[]) => {
-    const wanted = [...new Set(ids)];
+    if (deciding.peek()) {
+      return;
+    }
+    const unique = [...new Set(ids)];
+    // Only ids jot mints can be sent; others (a raw writer's) are left alone.
+    const wanted = unique.filter((id) => isSuggestionId(id));
+    const unsendable = unique.length - wanted.length;
     if (wanted.length === 0) {
+      if (unsendable > 0) {
+        say(
+          plural(
+            unsendable,
+            "suggestion can't be decided here",
+            "suggestions can't be decided here",
+          ) + '.',
+        );
+      }
       return;
     }
     if (!editor.isEditable()) {
@@ -381,53 +542,88 @@ export function createSuggestions({
       return;
     }
     deciding.value = true;
-    const results: DecisionResult[] = [];
+    let allowed = 0;
+    const denied: { verdict: Verdict }[] = [];
+    let missing: Verdict | null | 'gone' = null;
+    let refused = 0;
+    let failed: 'offline' | 'timeout' | 'apply' | null = null;
     try {
-      for (let i = 0; i < wanted.length; i += MAX_DECISION_IDS) {
-        const answer = await channel.decide(
-          verdict,
-          wanted.slice(i, i + MAX_DECISION_IDS),
-          DECISION_TIMEOUT_MS,
-        );
-        results.push(...answer.results);
+      for (let i = 0; i < wanted.length && !disposed; i += MAX_DECISION_IDS) {
+        const chunk = wanted.slice(i, i + MAX_DECISION_IDS);
+        const answer = await decideChunk(verdict, chunk);
+        if (disposed) {
+          break;
+        }
+        if (answer.status === DECIDE_REFUSED) {
+          refused += chunk.length;
+          continue;
+        }
+        const granted = answer.results.filter((r) => r.outcome === DECISION_ALLOW).map((r) => r.id);
+        if (answer.seq > 0) {
+          // Every chunk is applied as it is granted: a later chunk that fails
+          // leaves the earlier ones applied.
+          if (!applyDecision(doc, verdict, granted, answer.seq, decisionOrigin)) {
+            failed = 'apply';
+            break;
+          }
+          allowed += granted.length;
+        }
+        for (const result of answer.results) {
+          if (result.outcome === DECISION_DENY) {
+            denied.push(result);
+          } else if (result.outcome === DECISION_MISSING) {
+            missing = result.verdict === verdict ? (missing ?? 'gone') : result.verdict;
+          } else if (result.outcome !== DECISION_ALLOW) {
+            refused++;
+          }
+        }
       }
     } catch (error) {
+      failed = error instanceof DecisionUnavailable ? error.reason : 'timeout';
+    } finally {
+      deciding.value = false;
+    }
+    if (disposed) {
+      return;
+    }
+    if (failed === 'offline') {
       say(
-        error instanceof DecisionUnavailable && error.reason === 'offline'
-          ? 'Deciding a suggestion needs a connection. Try again once the note is online.'
+        allowed > 0
+          ? `${plural(allowed, 'suggestion', 'suggestions')} ${verdictWord(verdict)}; the connection dropped before the rest.`
+          : 'Deciding a suggestion needs a connection. Try again once the note is online.',
+      );
+    } else if (failed === 'timeout') {
+      say(
+        allowed > 0
+          ? `${plural(allowed, 'suggestion', 'suggestions')} ${verdictWord(verdict)}; the note didn't answer for the rest. Try again.`
           : "The note didn't answer. Try again.",
       );
-      deciding.value = false;
-      return;
-    }
-    deciding.value = false;
-    const allowed = results.filter((r) => r.outcome === DECISION_ALLOW).map((r) => r.id);
-    const denied = results.filter((r) => r.outcome === DECISION_DENY);
-    const refused = results.length - allowed.length - denied.length;
-    if (!editor.isEditable()) {
-      say('This note turned read only before the decision could be applied.');
-      return;
-    }
-    // One write for every allowed id: the batch functions decide insertions
-    // before deletions, as the previews show.
-    if (!apply(verdict, allowed)) {
+    } else if (failed === 'apply') {
       say("The decision couldn't be applied here. Reload, and decide it again.");
-      return;
-    }
-    if (denied.length > 0) {
+    } else if (denied.length > 0) {
       const other = verdictWord(denied[0]!.verdict);
       say(
         denied.length === 1 && wanted.length === 1
           ? `Someone already ${other} this suggestion, so it was left as it is.`
-          : `${denied.length} suggestions were already decided the other way and were left as they are.`,
+          : `${plural(denied.length, 'suggestion was', 'suggestions were')} already decided the other way and left as they are.`,
+      );
+    } else if (missing !== null && allowed === 0) {
+      say(
+        missing === 'gone'
+          ? 'This suggestion was already decided, or removed.'
+          : `Someone already ${verdictWord(missing)} this suggestion, so it was left as it is.`,
       );
     } else if (refused > 0) {
-      say("The note couldn't record this decision. Try again after a reload.");
-    } else {
       say(
-        allowed.length === 1
+        allowed > 0
+          ? `${plural(allowed, 'suggestion', 'suggestions')} ${verdictWord(verdict)}; the note couldn't record the rest.`
+          : "The note couldn't record this decision. Try again in a minute.",
+      );
+    } else if (allowed > 0) {
+      say(
+        allowed === 1 && unsendable === 0
           ? `Suggestion ${verdictWord(verdict)}.`
-          : `${allowed.length} suggestions ${verdictWord(verdict)}.`,
+          : `${plural(allowed, 'suggestion', 'suggestions')} ${verdictWord(verdict)}.`,
       );
     }
   };
@@ -439,12 +635,33 @@ export function createSuggestions({
 
   const caretIds = () => atSelection.peek()?.ids ?? [];
 
+  const focusIsOurs = (): boolean => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      return true;
+    }
+    const root = editor.getRootElement();
+    return (
+      (root !== null && root.contains(active)) ||
+      active.closest(`#${SUGGESTION_CARD_ID}, [data-dock]`) !== null
+    );
+  };
+
   // ⌘⌥ (Ctrl+Alt elsewhere) with S: switch mode; N / P: next / previous;
   // A / R: accept / reject the suggestion at the caret. By key code, since
   // Option changes the character on a Mac.
   const onKeyDown = (event: KeyboardEvent) => {
     const primary = IS_APPLE ? event.metaKey : event.ctrlKey;
-    if (!primary || !event.altKey || event.shiftKey) {
+    // AltGr reaches a page as Ctrl+Alt on Windows: its characters (ą, ś, @)
+    // are typing, never a shortcut. And only where the note has the focus:
+    // the text, the card, the dock.
+    if (
+      !primary ||
+      !event.altKey ||
+      event.shiftKey ||
+      event.getModifierState('AltGraph') ||
+      !focusIsOurs()
+    ) {
       return;
     }
     const act = (fn: () => void) => {
@@ -474,6 +691,9 @@ export function createSuggestions({
       case 'KeyR': {
         const ids = caretIds();
         act(() => {
+          if (deciding.peek()) {
+            return;
+          }
           if (ids.length === 0) {
             say('Move the caret into a suggestion first.');
           } else {
@@ -499,6 +719,8 @@ export function createSuggestions({
     registerSuggestionAtSelectionListener(editor, (current) => {
       atSelection.value = current;
     }),
+    // Decisions are final on this page's undo, its own and others' (D39).
+    guardUndoAgainstDecisions(doc, () => binding?.undoManager ?? null),
     registerMarkIDsListener(editor, SuggestedInsertionExtension, recordAdded),
     registerMarkIDsListener(editor, SuggestedDeletionExtension, recordAdded),
     observeRecords(doc, queueRefresh),
@@ -525,12 +747,18 @@ export function createSuggestions({
     previous,
     say,
     dispose: () => {
+      disposed = true;
       target?.removeEventListener('keydown', onKeyDown as EventListener, true);
       people.unobserve(onPeople);
       unregister();
       channel.dispose();
     },
   };
+}
+
+/** "1 suggestion", "3 suggestions". */
+export function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
 }
 
 /** The id of the review card, which every suggestion's `aria-details` names. */

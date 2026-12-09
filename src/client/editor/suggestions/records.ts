@@ -16,9 +16,18 @@ import { SUGGESTIONS_ROOT } from '../../../shared/protocol';
 
 export interface SuggestionRecord {
   personId: string;
-  /** Unix seconds; 0 when unknown. */
+  /** Unix seconds; 0 when unknown (or claimed from the future). */
   at: number;
+  /**
+   * The Yjs client id that wrote the record: a person id is anyone's to
+   * claim (it is in the note), the writer's client id is not. "You" and
+   * ownership need both (D39).
+   */
+  client: number;
 }
+
+/** How far ahead of this browser's clock a record's time may be, in seconds. */
+export const RECORD_TIME_ALLOWANCE_S = 5 * 60;
 
 /** Origin of this root's own transactions: not counted as edits waiting. */
 export const SUGGESTIONS_ORIGIN = 'jot-suggestions';
@@ -42,8 +51,16 @@ export function newSuggestionId(): string {
   return `s${id}`;
 }
 
-/** One record, defensively; null for anything that isn't one. */
-export function parseRecord(value: unknown): SuggestionRecord | null {
+/**
+ * One record's value, defensively; null for anything that isn't one. A time
+ * from the future (past the allowance) reads as unknown: anyone can write any
+ * record.
+ */
+export function parseRecord(
+  value: unknown,
+  client = -1,
+  now: number = Date.now(),
+): SuggestionRecord | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null;
   }
@@ -51,19 +68,22 @@ export function parseRecord(value: unknown): SuggestionRecord | null {
   if (typeof p !== 'string' || p === '') {
     return null;
   }
-  return {
-    personId: p.slice(0, MAX_PERSON_ID),
-    at: typeof t === 'number' && Number.isFinite(t) && t > 0 ? Math.trunc(t) : 0,
-  };
+  const latest = Math.floor(now / 1000) + RECORD_TIME_ALLOWANCE_S;
+  const at = typeof t === 'number' && Number.isFinite(t) && t > 0 ? Math.trunc(t) : 0;
+  return { personId: p.slice(0, MAX_PERSON_ID), at: at > latest ? 0 : at, client };
 }
 
-/** Every well-formed record, by suggestion id. Never throws. */
-export function readRecords(doc: Y.Doc): Map<string, SuggestionRecord> {
+/** Every well-formed record, by suggestion id, with its writer's client id. Never throws. */
+export function readRecords(doc: Y.Doc, now: number = Date.now()): Map<string, SuggestionRecord> {
   const records = new Map<string, SuggestionRecord>();
   try {
-    for (const [key, value] of suggestionsRoot(doc).attrEntries() as Iterable<[unknown, unknown]>) {
-      const record = parseRecord(value);
-      if (typeof key === 'string' && isSuggestionId(key) && record !== null) {
+    const root = suggestionsRoot(doc);
+    for (const [key, item] of root._map) {
+      if (item.deleted || !isSuggestionId(key)) {
+        continue;
+      }
+      const record = parseRecord(root.getAttr(key), item.id.client, now);
+      if (record !== null) {
         records.set(key, record);
       }
     }
@@ -71,6 +91,20 @@ export function readRecords(doc: Y.Doc): Map<string, SuggestionRecord> {
     // A root that can't be read names nobody.
   }
   return records;
+}
+
+/** Deletes the records of `ids` (decided, or gone from the note), under SUGGESTIONS_ORIGIN. */
+export function deleteRecords(doc: Y.Doc, ids: Iterable<string>): void {
+  const root = suggestionsRoot(doc);
+  const present = [...ids].filter((id) => root.hasAttr(id));
+  if (present.length === 0) {
+    return;
+  }
+  doc.transact(() => {
+    for (const id of present) {
+      root.deleteAttr(id);
+    }
+  }, SUGGESTIONS_ORIGIN);
 }
 
 /**

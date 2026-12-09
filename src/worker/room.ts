@@ -16,9 +16,10 @@ import {
   UPLOAD_MAX_BYTES,
 } from '../shared/fence';
 import {
-  type DecisionResult,
+  DECISION_GRACE_MS,
   encodeDecided,
   MalformedDecision,
+  MAX_DECIDES_PER_MINUTE,
   readDecide,
 } from '../shared/decisions';
 import { isNoteId } from '../shared/ids';
@@ -31,7 +32,7 @@ import {
   FENCE_BOOTSTRAP,
   FENCE_REFUSE_LAYOUT,
   FENCE_STALE,
-  DECISION_REFUSED,
+  DECIDE_PENDING,
   MESSAGE_AWARENESS,
   MESSAGE_DECIDE,
   MESSAGE_NOTE_FENCE,
@@ -94,7 +95,7 @@ import {
 } from './quarantine';
 import { noteTag, shadowReceipt } from './shadow';
 import { freshCopy } from './copy';
-import { decide } from './decisions';
+import { decide, overdue, refusedAnswer } from './decisions';
 import { LAYOUT_FLOOR } from './steps';
 
 /** Header the Worker uses to tell a note's Durable Object its id. */
@@ -123,6 +124,8 @@ interface SocketAttachment {
   snap?: boolean;
   /** The handshake it presented (stale captures name their source with it). */
   hs?: Handshake | null;
+  /** Its decide requests this minute: [the minute's start, the count] (D16, D39). */
+  dq?: [number, number];
 }
 
 class MalformedMessage extends Error {}
@@ -420,6 +423,17 @@ export class NoteRoom extends DurableObject<Env> {
     return NOTE_MAX_BYTES;
   }
 
+  /** How long a granted decision may be missing before anyone may apply it, or a test's (development only). */
+  private decisionGrace(): number {
+    if (import.meta.env.DEV) {
+      const value = this.testSetting('decisionGraceMs');
+      if (value !== null) {
+        return value;
+      }
+    }
+    return DECISION_GRACE_MS;
+  }
+
   private testSetting(key: string): number | null {
     const sql = this.ctx.storage.sql;
     sql.exec(
@@ -432,7 +446,7 @@ export class NoteRoom extends DurableObject<Env> {
   }
 
   /** Development and tests only: raise the floor or lower the cap for this note. */
-  testSettings(settings: { floor?: number; maxBytes?: number }): void {
+  testSettings(settings: { floor?: number; maxBytes?: number; decisionGraceMs?: number }): void {
     if (!import.meta.env.DEV) {
       throw new Error('Not in a production build.');
     }
@@ -686,6 +700,21 @@ export class NoteRoom extends DurableObject<Env> {
             server.send(encodeAwarenessMessage(states));
           }
           server.send(encodeNoteStatus(this.size + this.pending, 0));
+          // A granted decision the note still misses, its page gone: for this
+          // client to apply once it has synced (D39).
+          if (handshake !== null) {
+            const pending = overdue(
+              this.ctx.storage.sql,
+              this.doc,
+              Date.now(),
+              this.decisionGrace(),
+            );
+            if (pending.length > 0) {
+              server.send(
+                encodeDecided({ request: 0, status: DECIDE_PENDING, seq: 0, results: [], pending }),
+              );
+            }
+          }
           break;
         }
         case 'stale':
@@ -1087,10 +1116,13 @@ export class NoteRoom extends DurableObject<Env> {
   }
 
   /**
-   * A client asks to decide suggestions (D39): the first verdict per id wins,
-   * recorded in SQLite in one transaction, and only the sender hears the
-   * answer. A socket that is not admitted at the note's generation, or a
-   * stuck note, decides nothing: every id is refused.
+   * A client asks to decide suggestions (D39). The room orders decisions:
+   * it grants one only to a socket whose copy of the note holds every earlier
+   * decision, once its own copy holds them too, and hands decisions a page
+   * was granted but never wrote to whoever asks after the grace time
+   * (`decisions.ts`). Only the sender gets the answer. A socket that is not
+   * admitted at the note's generation, a stuck note, or a socket past its
+   * rate decides nothing.
    */
   private receiveDecide(ws: WebSocket, decoder: decoding.Decoder, admitted: boolean): void {
     let request;
@@ -1102,15 +1134,25 @@ export class NoteRoom extends DurableObject<Env> {
       }
       throw error;
     }
-    const results: DecisionResult[] =
-      admitted && readPhase(this.ctx.storage.sql) !== 'stuck'
-        ? decide(this.ctx.storage, request.verdict, request.ids, Date.now())
-        : request.ids.map((id) => ({
-            id,
-            outcome: DECISION_REFUSED,
-            verdict: request.verdict,
-          }));
-    ws.send(encodeDecided({ request: request.request, results }));
+    if (!admitted || readPhase(this.ctx.storage.sql) === 'stuck' || !this.takeDecideToken(ws)) {
+      ws.send(encodeDecided(refusedAnswer(request)));
+      return;
+    }
+    ws.send(
+      encodeDecided(decide(this.ctx.storage, this.doc, request, Date.now(), this.decisionGrace())),
+    );
+  }
+
+  /** Counts a decide request against its socket's rate; false past it. */
+  private takeDecideToken(ws: WebSocket): boolean {
+    const attachment = (ws.deserializeAttachment() as SocketAttachment | null) ?? { clocks: {} };
+    const now = Date.now();
+    const [start, count] = attachment.dq ?? [now, 0];
+    const fresh = now - start >= 60_000;
+    const next: [number, number] = fresh ? [now, 1] : [start, count + 1];
+    attachment.dq = next;
+    ws.serializeAttachment(attachment);
+    return next[1] <= MAX_DECIDES_PER_MINUTE;
   }
 
   private receiveAwareness(ws: WebSocket, update: Uint8Array): void {
