@@ -146,6 +146,7 @@ const REFUSALS: Record<SuggestionRefusalReason, string> = {
     "New lines and joined lines can't be suggested yet. Switch to Editing for those.",
   formatting: "Formatting and indenting can't be suggested yet. Switch to Editing for those.",
   multiline: 'Only text on one line can be pasted as a suggestion.',
+  'unsplittable-text': "Text inside code can't be suggested yet. Switch to Editing for that.",
   unsupported: "That edit (a tab, a line break) can't be recorded as a suggestion.",
 };
 

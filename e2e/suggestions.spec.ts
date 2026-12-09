@@ -524,6 +524,37 @@ test('a to-do box is refused while suggesting, and AltGr typing never triggers a
   await expect(page.getByTestId('suggest-toggle')).toHaveAttribute('data-mode', before!);
 });
 
+test('editing inside a code block is refused while suggesting, and the code stays as it was', async ({
+  page,
+}) => {
+  await openNote(page, freshNoteId());
+  await editor(page).click();
+  await page.keyboard.type('Plan');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('``` ');
+  await page.keyboard.type('const total = 1;');
+  const code = editor(page).locator('code').first();
+  await expect(code).toHaveText('const total = 1;');
+  await suggesting(page, true);
+  await code.click();
+  // Inside a highlighted token ("to|tal"): refused, the code unchanged.
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('ArrowRight');
+  }
+  await page.keyboard.type('0');
+  await expect(page.getByTestId('suggestion-notice')).toContainText(
+    "Text inside code can't be suggested yet",
+  );
+  await page.keyboard.press('Backspace');
+  await expect(page.getByTestId('suggestion-notice')).toContainText(
+    "Text inside code can't be suggested yet",
+  );
+  await expect(code).toHaveText('const total = 1;');
+  await expect(editor(page).locator('del, ins')).toHaveCount(0);
+  await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
+});
+
 test('suggestions, their authors and the mode survive a reload', async ({
   context,
   otherContext,
