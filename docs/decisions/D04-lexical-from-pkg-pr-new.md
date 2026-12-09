@@ -19,7 +19,7 @@ includes them.
   for a `main` commit (`<version>-main.g<sha>`) or a pull request. Use the long form
   (`pkg.pr.new/meta/lexical/<package>@<sha>`): the short form (`pkg.pr.new/<package>@<sha>`)
   does not resolve every package, and the packages name each other by the long form.
-  Currently meta/lexical#10080 at `075477e` (`0.54.1-pr.10080.g075477e`), the
+  Currently meta/lexical#10080 at `62e41a9` (`0.54.1-pr.10080.g62e41a9`), the
   experimental Suggesting mode in `@lexical/mark` (D39), built on `main` after `c302b4b`:
   the whole `@lexical/y` stack at layout 4 (NodeState on text as paired runs, with the
   frozen `3to4` step; D36) with its load-repair and composition-hold fixes; the required

@@ -148,11 +148,13 @@ test('accepting from the keyboard, refusals, and Accept all and Reject all', asy
   await ana.keyboard.press('Enter');
   await expect(ana.getByTestId('suggestion-notice')).toContainText("can't be suggested yet");
   await expect(text(ana).locator('p')).toHaveCount(2);
-  // Tab at a line's start would indent it for real (TabIndentationExtension
-  // wins over the library's refusal): jot refuses the key and says so.
+  // Tab at a line's start would indent: the library refuses it (its refusals
+  // run before TabIndentationExtension's), and the page says why.
   await ana.keyboard.press('Home');
   await ana.keyboard.press('Tab');
-  await expect(ana.getByTestId('suggestion-notice')).toContainText('Indenting and tabs');
+  await expect(ana.getByTestId('suggestion-notice')).toContainText(
+    "Formatting and indenting can't be suggested",
+  );
   expect(
     await ana.evaluate(
       () =>
@@ -167,6 +169,11 @@ test('accepting from the keyboard, refusals, and Accept all and Reject all', asy
           .toJSON().root.children[1]!.indent,
     ),
   ).toBe(0);
+  // Tab inside a line is a tab character: refused too, nothing written.
+  await ana.keyboard.press('ArrowRight');
+  await ana.keyboard.press('Tab');
+  await expect(ana.getByTestId('suggestion-notice')).toContainText("can't be recorded");
+  await expect(text(ana)).toContainText('Ship in Q3Q4 2027.');
 
   // Bea accepts it with the keyboard.
   await editor(bea).click();

@@ -38,9 +38,7 @@ import * as Y from '@y/y';
 import {
   $getNodeByKey,
   COLLABORATION_TAG,
-  COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_LOW,
-  KEY_TAB_COMMAND,
   type LexicalEditor,
   type LexicalNode,
   mergeRegister,
@@ -120,9 +118,9 @@ export interface Suggestions {
 const REFUSALS: Record<SuggestionRefusalReason, string> = {
   'block-boundary':
     "New lines and joined lines can't be suggested yet. Switch to Editing for those.",
-  formatting: "Formatting can't be suggested yet. Switch to Editing to format.",
+  formatting: "Formatting and indenting can't be suggested yet. Switch to Editing for those.",
   multiline: 'Only text on one line can be pasted as a suggestion.',
-  unsupported: "That edit can't be recorded as a suggestion.",
+  unsupported: "That edit (a tab, a line break) can't be recorded as a suggestion.",
 };
 
 const STORAGE_PREFIX = 'jot:suggesting:';
@@ -497,22 +495,6 @@ export function createSuggestions({
         return true;
       },
       COMMAND_PRIORITY_LOW,
-    ),
-    // Tab while Suggesting: TabIndentationExtension handles INDENT_CONTENT_COMMAND
-    // at critical priority itself, so the library's refusal of it can lose and
-    // the block is indented for real (a library issue, reported). jot refuses
-    // the key first, and says so, rather than let an unrecorded edit through.
-    editor.registerCommand(
-      KEY_TAB_COMMAND,
-      (event) => {
-        if (!suggesting.peek()) {
-          return false;
-        }
-        event.preventDefault();
-        say("Indenting and tabs can't be suggested yet. Switch to Editing for those.");
-        return true;
-      },
-      COMMAND_PRIORITY_CRITICAL,
     ),
     registerSuggestionAtSelectionListener(editor, (current) => {
       atSelection.value = current;

@@ -550,7 +550,8 @@ Durable Objects, over real WebSockets.
   deletion by Ana" (and "by You" in her own), `aria-details` naming the card and spellcheck
   off on deletions; the other person's card and live region name Ana and the change, and
   their Reject restores the text on both; Enter in Suggesting mode is refused with its
-  notice; ⌘⌥N and ⌘⌥A accept from the keyboard; Accept all and Reject all decide two at once;
+  notice, and so is Tab, at a line's start (no indent) and inside it (no tab); ⌘⌥N and ⌘⌥A
+  accept from the keyboard; Accept all and Reject all decide two at once;
   two people deciding at once without seeing each other (their incoming updates held) end
   with the first decision on both and the other told, and two decisions pressed in the same
   moment converge on one outcome, never both texts deleted; an undo after a decision takes back
