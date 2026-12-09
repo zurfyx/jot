@@ -105,9 +105,11 @@ clients (D03).
   migration leaves the note `stuck`: no client is admitted to an unreadable root, and an
   update that still arrives is kept as a record, never applied. If the migrated state
   passes the 2 MB cap, the note becomes a fresh document under a new incarnation
-  (`copy.ts`: every live item of every top-level type copied as it is into new items, with
-  Yjs types only, so the history goes; ids, cursors and blame attribution are lost for that
-  note; still over the cap, it is stuck). The Worker imports no Lexical: the layout
+  (`copy.ts`: every live item of every top-level type copied into new items, with Yjs
+  types only, so the history goes; a paired run's end, which names its start by clock offset,
+  is rewritten to the copy's clocks, and an end whose start the copy lacks refuses the copy
+  (D42); ids, cursors and blame attribution are lost for that note; still over the cap or
+  refused, it is stuck). The Worker imports no Lexical: the layout
   constants come from `@lexical/y/server`.
 - **No replay yet** (D34). A handoff is kept as a record and shown read only; nothing is
   replayed onto the note: the `@lexical/y` this release pins ships no replay (it comes
@@ -118,6 +120,13 @@ clients (D03).
   instance, a stored note under 1 MB is migrated on a copy to the layout the last bundled
   step reaches (`steps.ts`: `1to2`, `2to3` and `3to4`, layout 4) and the receipt is logged with a
   hash of the note id. Nothing is written.
+- **Suggestion decisions** (D39, `decisions.ts`). A `suggestion_decisions` table (id,
+  verdict, time) holds the first verdict for each suggestion id. A `decide` message from an
+  admitted socket of the note's generation is decided in one transaction: an id never
+  decided records the verdict and is allowed; a decided one allows the verdict it holds and
+  denies the other; only the sender gets the answer. A fenced socket or a stuck note decides
+  nothing (every id refused), and past 20,000 decisions new ids are refused. The object
+  never reads the note for it: it orders ids, and the page applies what is allowed.
 - **Robustness.** Any malformed frame (text, unknown type, truncated varint, bad awareness
   JSON, undecodable update) closes that socket with 1007 and leaves the others alone.
   Clients reconnect with backoff and re-sync with the sync steps. No socket handler
@@ -132,8 +141,8 @@ clients (D03).
 
 ## Wire protocol (`src/shared/protocol.ts`)
 
-The y-websocket protocol, as `@y/websocket@4.0.0-rc.2` speaks it, plus one message of
-jot's own. Every frame starts with a varuint message type.
+The y-websocket protocol, as `@y/websocket@4.0.0-rc.2` speaks it, plus messages of jot's
+own (`shared/decisions.ts` encodes 66 and 67). Every frame starts with a varuint message type.
 
 | Type | Name            | Direction | Body                                                                                                                                       |
 | ---- | --------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -142,13 +151,17 @@ jot's own. Every frame starts with a varuint message type.
 | 3    | query awareness | to server | none; the server answers with every known state                                                                                            |
 | 64   | note status     | to client | varuint stored bytes, varuint flags (1 = update rejected)                                                                                  |
 | 65   | note fence      | to client | varuint verdict (0 admit, 1 bootstrap, 2 stale, 3 refuse-layout), varstring generation, varuint may seed; only to sockets with a handshake |
+| 66   | decide          | to server | varuint request, varuint verdict (0 accept, 1 reject), varuint count, that many varstring suggestion ids (1 to 256, D39)                   |
+| 67   | decided         | to client | varuint request, varuint count, per id: varstring id, varuint outcome (0 allow, 1 deny, 2 refused), varuint the verdict the room holds     |
 
-A note's Y.Doc has two roots: `lexical-y`, the editor's content in `@lexical/y`'s layout,
-and `jot-people` (`PEOPLE_ROOT`), the people registry blame reads (D19). The relay treats
-both as opaque Yjs content. Every client binds with jot's schema version (`SCHEMA_VERSION`
+A note's Y.Doc has these roots: `lexical-y`, the editor's content in `@lexical/y`'s layout
+(suggestions included, as their ids on text); `jot-people` (`PEOPLE_ROOT`), the people
+registry blame reads (D19); `jot-suggestions` (`SUGGESTIONS_ROOT`), who made each suggestion
+and when (D39); and `jot-leftovers` (D38). The relay treats them all as opaque Yjs content. Every client binds with jot's schema version (`SCHEMA_VERSION`
 in `src/shared/schema.ts`), which `@lexical/y` records on the `lexical-y` root with the
 client's first write; a tab running an older jot opens a note a newer one wrote read only
-(D29).
+(D29). Version 2 came with suggestions, so a tab from before them opens a note this release
+wrote read only (D40).
 
 On connect the server sends sync step 1, the current awareness states and a note status.
 The client answers step 1 and sends its own; the server's step 2 marks the client synced.
@@ -371,14 +384,15 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
 - `NotePage.tsx`: top right `Avatars`, `StatusPill` and `ShareButton`; the note surface; the
   `Dock`; the ⌘K `CommandMenu`; ⌘⇧C copies the link.
 - `Dock.tsx`: Aa (`FormatMenu.tsx`, block types and inline formats through Lexical
-  commands and `$setBlocksType`; disabled, and closed, while the note is not editable, and
+  commands and `$setBlocksType`; disabled, and closed, while the note is not editable or the
+  page suggests, and
   every action checks editability first), ⋯ (`MoreMenu`) and `NoteInfo.tsx`. `menu.tsx` has the
   popover behaviour (Escape, outside press, arrow keys) and the menu item primitives.
 - `features.ts`: the extension points for features. A `NoteFeature` can add a dock item
   before or after the others (`dockStart`, `dockEnd`), items at the top of ⋯ (`menuTop`),
   a ⋯ item after Note info that opens a panel in the menu's place (`menuPanel`), a banner
   above the text (`banner`) and a layer over the note surface (`surface`);
-  `session.onReconnect` reports merges. Ask AI, blame and the example use them.
+  `session.onReconnect` reports merges. Suggestions, Ask AI, blame and the example use them.
 - `blame/` (D19), all in the browser:
   - `registry.ts`: the `jot-people` root. `trackLocalPerson` writes this tab's entry
     (person id, name, colour, kind, last seen) on its first local edit, an insert or a
@@ -411,6 +425,34 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
     blame shows; with blame off only the registry check runs per transaction. After a Work
     offline spell is confirmed, it shows blame for four seconds (`state.ts` batches the
     switch, so turning blame on during that flash keeps what it shows).
+- `suggestions/` (D39), on `@lexical/mark`'s Suggesting mode, which every jot editor
+  carries (`extensions.ts`: `SuggestionExtension`, off, and `SuggestionMarkupExtension`, which
+  renders suggestions in `<del>` and `<ins>`; the markdown shortcuts stop while Suggesting):
+  - `controller.ts`: one per session (`session.suggestions`). It sets the extension's
+    `author` (this browser's person id), `createSuggestionID` (`s` and 22 base64url
+    characters) and `isOwnSuggestion` (minted here, or recorded as this person's), and the
+    markup's `describe` ("suggested deletion by Ana", from the records and the registry,
+    re-assigned when either changes) and `details` (the card's id). It keeps the mode (in
+    `sessionStorage` per note), the pending ids (both flavors' `markIDNodeKeys`), the
+    suggestion at the caret (`registerSuggestionAtSelectionListener`), notices (refusals and
+    decisions) and the shortcuts (⌘⌥S, N, P, A, R; Ctrl+Alt elsewhere, by key code).
+    `decide` asks the room in chunks of 256, then applies what it allowed in one discrete
+    update (`$acceptSuggestions` / `$rejectSuggestions`); offline, or with no answer in 8 s,
+    it applies nothing and says so.
+  - `records.ts`: the `jot-suggestions` root, read defensively; a page writes a record for
+    each id it minted once the id is in the document (`registerMarkIDsListener`, not for a
+    collaborator's update), under `SUGGESTIONS_ORIGIN`, which the session doesn't count as
+    an edit.
+  - `room.ts`: the decision channel over the provider's socket (`messageHandlers[67]`); a
+    request whose socket closes fails.
+  - `readers.ts` (D41): the accepted view of a node (title, recent notes) and the copyable
+    text (the preview when the note holds suggestions).
+  - `Suggestions.tsx`: the dock's Editing / Suggesting switch (`dockStart`), the "N
+    suggestions" chip with Next, Previous, Accept all and Reject all (`dockEnd`), and the
+    surface: the review card under the suggestion at the caret or the pointer, a polite live
+    region, and notices above the dock.
+    Aa, Ask AI, the code language picker and ⌘K → Insert table wait for Editing; jot AI also
+    refuses a target holding a suggestion (`ai/markdown.ts`, D41).
 - `peers/peer.ts` (D20): in-tab peers, collaborators that run inside the tab as real Yjs
   clients. `createInTabPeer(host, person)` makes a `Y.Doc` of its own (its own client id),
   copies the note into it, and keeps the two in sync through `update` events, each side

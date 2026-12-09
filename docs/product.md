@@ -42,6 +42,16 @@ version of the engine.
   Markdown shortcuts while typing; **Aa** in the bottom dock for block types and formats;
   a ⌘K menu (New note, Copy link, Toggle theme, Insert table, Go home). Collaborators'
   carets show their name and colour, and their avatars sit top right.
+- **Suggest instead of editing.** The dock's Editing switch (or ⌘⌥S, Ctrl+Alt+S off Mac)
+  turns to Suggesting: what you type is underlined in green, what you delete stays, struck
+  through in red, and replacing a word keeps both until someone decides. Everyone on the
+  note sees the suggestion arrive with your name. Moving the caret into one (or pointing at
+  it, or ⌘⌥N / ⌘⌥P) opens a card: who suggested what, when, Accept and Reject (⌘⌥A, ⌘⌥R);
+  the dock's "3 suggestions" chip has Accept all and Reject all. If two people decide the
+  same suggestion differently at once, the first decision the note receives wins and the
+  other person is told. Deciding needs a connection. Suggesting covers text within a line:
+  new lines, formatting, block types, tables and Ask AI wait for Editing, and the page says
+  so when something can't be suggested (D39).
 - **See who wrote what.** ⋯ → Show blame underlines each person's text in their colour and
   puts a bar with their name beside each run of lines they wrote most of. A "Blame" chip
   in the dock opens the legend: each person's share in characters; a click on a name
@@ -104,7 +114,8 @@ nofollow` and, with the links that create a note, disallowed in `robots.txt`; on
   "Offline edits that didn't merge · <time>", for the person to merge; a copy that can't be
   put back waits under ⋯ → Offline edits, read only, to copy back in (D34, D38).
 - **Newer notes open read only.** A note written in a document layout this version of the
-  binding can't write opens read only rather than being misread.
+  binding can't write opens read only rather than being misread, and so does a note with
+  suggestions in a tab from before them (D40).
 
 ## Not in scope
 

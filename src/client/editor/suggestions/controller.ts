@@ -451,7 +451,8 @@ export function createSuggestions({
       }
     }
   };
-  window.addEventListener('keydown', onKeyDown, true);
+  const target: EventTarget | null = typeof window === 'undefined' ? null : window;
+  target?.addEventListener('keydown', onKeyDown as EventListener, true);
 
   const unregister = mergeRegister(
     editor.registerCommand(
@@ -491,7 +492,7 @@ export function createSuggestions({
     previous,
     say,
     dispose: () => {
-      window.removeEventListener('keydown', onKeyDown, true);
+      target?.removeEventListener('keydown', onKeyDown as EventListener, true);
       people.unobserve(onPeople);
       unregister();
       channel.dispose();

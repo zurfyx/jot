@@ -1,6 +1,8 @@
 import {
   CLOSE_MALFORMED,
   MESSAGE_AWARENESS,
+  MESSAGE_DECIDE,
+  MESSAGE_DECIDED,
   MESSAGE_NOTE_FENCE,
   MESSAGE_NOTE_STATUS,
   MESSAGE_QUERY_AWARENESS,
@@ -22,6 +24,8 @@ const MESSAGES: [number, string, string, string][] = [
   [MESSAGE_QUERY_AWARENESS, 'query awareness', 'to server', 'none; answered with every state'],
   [MESSAGE_NOTE_STATUS, 'note status', 'to client', 'stored bytes, flags (1: update refused)'],
   [MESSAGE_NOTE_FENCE, 'note fence', 'to client', 'verdict, generation, may seed (handshake only)'],
+  [MESSAGE_DECIDE, 'decide', 'to server', 'a verdict for suggestion ids (accept or reject)'],
+  [MESSAGE_DECIDED, 'decided', 'to client', 'per id: allowed or denied, the first verdict'],
 ];
 
 /** The relay's shape: browsers, the Worker, one Durable Object per note, SQLite. */
