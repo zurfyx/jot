@@ -83,7 +83,9 @@ test('suggestions: the review menu', async ({ context, otherContext }) => {
   await shoot(ana, 'suggestions-review');
 });
 
-test('suggestions: a refused edit says why', async ({ page }) => {
+test('suggestions: a refused edit says why', async ({ context }) => {
+  // A fixed person: the avatar's initial and colour are in the shot.
+  const page = await pageFor(context, GERARD);
   await openNote(page, freshNoteId());
   await editor(page).click();
   await page.keyboard.type('One line, suggested');
