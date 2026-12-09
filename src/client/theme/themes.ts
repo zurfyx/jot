@@ -47,5 +47,9 @@ export const landingLight = stylex.createTheme(colors, {
   '--syntax-tag': '#be185d',
   '--blame-faded': '28%',
   '--blame-faded-opacity': '0.32',
+  '--suggest-ins': '#16703a',
+  '--suggest-ins-bg': 'color-mix(in srgb, var(--suggest-ins) 10%, transparent)',
+  '--suggest-del': '#a3261b',
+  '--suggest-del-bg': 'color-mix(in srgb, var(--suggest-del) 8%, transparent)',
   '--landing-bg': '#fff',
 });

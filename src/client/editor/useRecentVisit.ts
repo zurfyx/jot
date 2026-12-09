@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { isExampleCreator } from '../examples';
 import { recentNotes } from '../recent';
 import type { NoteSession } from './session';
+import { $acceptedTextOf } from './suggestions/readers';
 import { useSignal } from './useSignal';
 
 /**
@@ -37,12 +38,13 @@ export function useRecentVisit(session: NoteSession): void {
           const [first, ...rest] = $getRoot().getChildren();
           let excerpt = '';
           for (const node of rest) {
-            excerpt = `${excerpt} ${node.getTextContent()}`;
+            excerpt = `${excerpt} ${$acceptedTextOf(node)}`;
             if (excerpt.length > 200) {
               break;
             }
           }
-          return [first?.getTextContent() ?? '', excerpt];
+          // The accepted view, never both texts of a suggestion (D39).
+          return [$acceptedTextOf(first), excerpt];
         });
       } catch {
         return null;

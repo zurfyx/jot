@@ -10,6 +10,9 @@ export function describeTarget(info: TargetInfo | null): string {
   if (info.problem === 'table') {
     return MESSAGES.table;
   }
+  if (info.problem === 'suggestions') {
+    return MESSAGES.suggestions;
+  }
   if (info.empty) {
     return 'Writes into the empty line';
   }

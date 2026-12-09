@@ -1,0 +1,338 @@
+import { type BrowserContext, type Page } from '@playwright/test';
+
+import { editor, expect, freshNoteId, openNote, test } from './helpers';
+import { holdIncomingContent } from './sockets';
+
+/**
+ * Suggesting mode (D39), with two people in separate browsers: suggestions
+ * made in one window reach the other with their author, either side accepts
+ * or rejects them, the room lets one of two opposite decisions through, and
+ * suggestions and their authors survive a reload.
+ */
+
+/** A person: their name and colour, kept in their browser before the page loads. */
+async function as(context: BrowserContext, name: string, color: number): Promise<Page> {
+  await context.addInitScript(
+    ([n, c]) => {
+      localStorage.setItem('jot:name', n);
+      localStorage.setItem('jot:color', c);
+    },
+    [name, String(color)] as const,
+  );
+  return context.newPage();
+}
+
+/** ⌘⌥ on a Mac, Ctrl+Alt elsewhere (the page decides by its own platform). */
+async function chord(page: Page, key: string) {
+  const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
+  await page.keyboard.press(`${apple ? 'Meta' : 'Control'}+Alt+Key${key}`);
+}
+
+/** The start or the end of the note: ⌘↑ / ⌘↓ on a Mac, Ctrl+Home / Ctrl+End elsewhere. */
+async function to(page: Page, where: 'start' | 'end') {
+  const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
+  const key = apple
+    ? `Meta+${where === 'start' ? 'ArrowUp' : 'ArrowDown'}`
+    : `Control+${where === 'start' ? 'Home' : 'End'}`;
+  await page.keyboard.press(key);
+}
+
+function text(page: Page) {
+  return page.getByTestId('editor');
+}
+
+/** Puts the caret at the end of the note's last line. */
+async function caretAtEnd(page: Page) {
+  await editor(page).click();
+  await to(page, 'end');
+}
+
+/** Selects the last `n` characters before the caret. */
+async function selectBack(page: Page, n: number) {
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press('Shift+ArrowLeft');
+  }
+}
+
+async function suggesting(page: Page, on: boolean) {
+  const toggle = page.getByTestId('suggest-toggle');
+  if ((await toggle.getAttribute('aria-pressed')) !== String(on)) {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute('aria-pressed', String(on));
+}
+
+async function setUp(context: BrowserContext, otherContext: BrowserContext) {
+  const id = freshNoteId();
+  const ana = await as(context, 'Ana', 1);
+  const bea = await as(otherContext, 'Bea', 3);
+  await openNote(ana, id);
+  await openNote(bea, id);
+  await editor(ana).click();
+  await ana.keyboard.type('Plan');
+  await ana.keyboard.press('Enter');
+  await ana.keyboard.type('Ship in Q3 2027.');
+  await expect(text(bea)).toContainText('Ship in Q3 2027.');
+  return { id, ana, bea };
+}
+
+/** Ana replaces "Q3" with "Q4" as a suggestion. */
+async function suggestReplacement(ana: Page) {
+  await suggesting(ana, true);
+  await caretAtEnd(ana);
+  // "Ship in Q3 2027." → put the caret after "Q3".
+  for (let i = 0; i < ' 2027.'.length; i++) {
+    await ana.keyboard.press('ArrowLeft');
+  }
+  await selectBack(ana, 2);
+  await ana.keyboard.type('Q4');
+}
+
+test('a suggestion reaches the other window with its author, and the other side rejects it', async ({
+  context,
+  otherContext,
+}) => {
+  const { ana, bea } = await setUp(context, otherContext);
+  await suggestReplacement(ana);
+
+  // Both texts are kept, as a deletion and an insertion, in both windows.
+  for (const page of [ana, bea]) {
+    await expect(text(page).locator('del')).toHaveText('Q3');
+    await expect(text(page).locator('ins')).toHaveText('Q4');
+    await expect(page.getByTestId('suggestions-chip')).toHaveText('1 suggestion');
+  }
+  // Screen readers: the author and the card, at the text.
+  await expect(text(bea).locator('del')).toHaveAttribute(
+    'aria-description',
+    'suggested deletion by Ana',
+  );
+  await expect(text(bea).locator('ins')).toHaveAttribute('aria-details', 'jot-suggestion-card');
+  await expect(text(ana).locator('ins')).toHaveAttribute(
+    'aria-description',
+    'suggested insertion by You',
+  );
+  await expect(text(bea).locator('[data-lexical-suggestion="deletion"]')).toHaveAttribute(
+    'spellcheck',
+    'false',
+  );
+
+  // Bea moves into it: the card says who and what, and the live region tells it.
+  await editor(bea).click();
+  await to(bea, 'start');
+  await chord(bea, 'N');
+  const card = bea.getByTestId('suggestion-card');
+  await expect(card).toContainText('Ana suggested a replacement');
+  await expect(card.locator('del')).toHaveText('Q3');
+  await expect(card.locator('ins')).toHaveText('Q4');
+  await expect(bea.getByTestId('suggestion-live')).toContainText(
+    'Ana suggested a replacement: "Q3" with "Q4"',
+  );
+
+  await card.getByTestId('suggestion-reject').click();
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Ship in Q3 2027.');
+    await expect(text(page).locator('del, ins')).toHaveCount(0);
+    await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
+  }
+});
+
+test('accepting from the keyboard, refusals, and Accept all and Reject all', async ({
+  context,
+  otherContext,
+}) => {
+  const { ana, bea } = await setUp(context, otherContext);
+  await suggestReplacement(ana);
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+
+  // A new line can't be suggested: refused, said, and nothing changes.
+  await ana.keyboard.press('Enter');
+  await expect(ana.getByTestId('suggestion-notice')).toContainText("can't be suggested yet");
+  await expect(text(ana).locator('p')).toHaveCount(2);
+
+  // Bea accepts it with the keyboard.
+  await editor(bea).click();
+  await to(bea, 'start');
+  await chord(bea, 'N');
+  await expect(bea.getByTestId('suggestion-card')).toBeVisible();
+  await chord(bea, 'A');
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Ship in Q4 2027.');
+    await expect(text(page).locator('del, ins')).toHaveCount(0);
+  }
+
+  // Two more: a deletion of " 2027" and an insertion of "Plan" → "Plan B".
+  await caretAtEnd(ana);
+  await ana.keyboard.press('ArrowLeft');
+  for (let i = 0; i < 5; i++) {
+    await ana.keyboard.press('Backspace');
+  }
+  await to(ana, 'start');
+  await ana.keyboard.press('End');
+  await ana.keyboard.type(' B');
+  await expect(bea.getByTestId('suggestions-chip')).toHaveText('2 suggestions');
+
+  // Accept all from Bea's chip: both at once.
+  await bea.getByTestId('suggestions-chip').click();
+  await bea.getByTestId('accept-all').click();
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Plan B');
+    await expect(text(page)).toContainText('Ship in Q4.');
+    await expect(text(page).locator('del, ins')).toHaveCount(0);
+  }
+
+  // And Reject all: Ana suggests two deletions, Bea rejects them both.
+  await caretAtEnd(ana);
+  await ana.keyboard.press('Backspace');
+  await to(ana, 'start');
+  await ana.keyboard.press('End');
+  await ana.keyboard.press('Backspace');
+  await expect(bea.getByTestId('suggestions-chip')).toHaveText('2 suggestions');
+  await bea.getByTestId('suggestions-chip').click();
+  await bea.getByTestId('reject-all').click();
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Plan B');
+    await expect(text(page)).toContainText('Ship in Q4.');
+    await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
+  }
+});
+
+test('two people deciding one suggestion differently at once: one decision wins on both', async ({
+  context,
+  otherContext,
+}) => {
+  const id = freshNoteId();
+  const ana = await as(context, 'Ana', 1);
+  const bea = await as(otherContext, 'Bea', 3);
+  // Neither sees the other's edits while held: they decide "at once".
+  const anaLink = await holdIncomingContent(ana);
+  const beaLink = await holdIncomingContent(bea);
+  await openNote(ana, id);
+  await openNote(bea, id);
+  await editor(ana).click();
+  await ana.keyboard.type('Plan');
+  await ana.keyboard.press('Enter');
+  await ana.keyboard.type('Ship in Q3 2027.');
+  await suggestReplacement(ana);
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+
+  for (const page of [ana, bea]) {
+    // On the title: Ana's card covers the middle of the page.
+    await editor(page).click({ position: { x: 4, y: 4 } });
+    await to(page, 'start');
+    await chord(page, 'N');
+    await expect(page.getByTestId('suggestion-card')).toBeVisible();
+  }
+  anaLink.hold = true;
+  beaLink.hold = true;
+  // Ana accepts; Bea, who hasn't seen that, rejects.
+  await ana.getByTestId('suggestion-accept').click();
+  await expect(text(ana).locator('del, ins')).toHaveCount(0);
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+  await bea.getByTestId('suggestion-reject').click();
+  // The room let Ana's through and turned Bea's down: Bea applied nothing.
+  await expect(bea.getByTestId('suggestion-notice')).toContainText(
+    'Someone already accepted this suggestion',
+  );
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+  anaLink.release();
+  beaLink.release();
+
+  // Never both texts deleted: Ana's decision, the same on both.
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Ship in Q4 2027.');
+    await expect(text(page).locator('del, ins')).toHaveCount(0);
+  }
+});
+
+test('two decisions sent in the same moment converge on one outcome', async ({
+  context,
+  otherContext,
+}) => {
+  const { ana, bea } = await setUp(context, otherContext);
+  await suggestReplacement(ana);
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+  for (const page of [ana, bea]) {
+    // On the title: Ana's card covers the middle of the page.
+    await editor(page).click({ position: { x: 4, y: 4 } });
+    await to(page, 'start');
+    await chord(page, 'N');
+    await expect(page.getByTestId('suggestion-card')).toBeVisible();
+  }
+  // Both buttons pressed from the page itself, without waiting for each other.
+  await Promise.all([
+    ana.evaluate(() =>
+      document.querySelector<HTMLButtonElement>('[data-testid="suggestion-accept"]')?.click(),
+    ),
+    bea.evaluate(() =>
+      document.querySelector<HTMLButtonElement>('[data-testid="suggestion-reject"]')?.click(),
+    ),
+  ]);
+  const outcome = async (page: Page) => {
+    const content = (await text(page).innerText()).replace(/\s+/g, ' ');
+    return content.includes('Ship in Q4 2027.')
+      ? 'accepted'
+      : content.includes('Ship in Q3 2027.')
+        ? 'rejected'
+        : content;
+  };
+  await expect(text(ana).locator('del, ins')).toHaveCount(0);
+  await expect(text(bea).locator('del, ins')).toHaveCount(0);
+  await expect.poll(() => outcome(ana)).toMatch(/^(accepted|rejected)$/);
+  await expect.poll(() => outcome(bea)).toBe(await outcome(ana));
+});
+
+test('suggestions, their authors and the mode survive a reload', async ({
+  context,
+  otherContext,
+}) => {
+  const { ana, bea } = await setUp(context, otherContext);
+  await suggestReplacement(ana);
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+  await expect(ana.getByTestId('status-pill')).toHaveText(/^Saved · /);
+
+  await ana.reload();
+  await bea.reload();
+  await expect(ana.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(ana.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(bea.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'false');
+  for (const page of [ana, bea]) {
+    await expect(text(page).locator('del')).toHaveText('Q3');
+    await expect(text(page).locator('ins')).toHaveText('Q4');
+  }
+  await expect(text(bea).locator('del')).toHaveAttribute(
+    'aria-description',
+    'suggested deletion by Ana',
+  );
+  // Ana's own suggestion is still hers after the reload: typing next to it joins it.
+  await editor(ana).click();
+  await to(ana, 'end');
+  for (let i = 0; i < ' 2027.'.length; i++) {
+    await ana.keyboard.press('ArrowLeft');
+  }
+  await ana.keyboard.type('b');
+  await expect(text(bea).locator('ins')).toHaveText('Q4b');
+  await expect(bea.getByTestId('suggestions-chip')).toHaveText('1 suggestion');
+});
+
+test('Aa and Ask AI wait for Editing, and the mode switches from the keyboard', async ({
+  page,
+}) => {
+  await openNote(page, freshNoteId());
+  await editor(page).click();
+  await page.keyboard.type('Hello');
+  const toggle = page.getByTestId('suggest-toggle');
+  await expect(toggle).toHaveText('Editing');
+  await chord(page, 'S');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toHaveText('Suggesting');
+  await expect(page.getByTestId('dock').getByRole('button', { name: 'Format' })).toBeDisabled();
+  await expect(page.getByTestId('ask-ai')).toBeDisabled();
+  // Markdown shortcuts are off: "# " stays text.
+  await to(page, 'start');
+  await page.keyboard.type('# ');
+  await expect(editor(page).locator('h1, h2')).toHaveCount(0);
+  await chord(page, 'S');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('dock').getByRole('button', { name: 'Format' })).toBeEnabled();
+});

@@ -78,3 +78,36 @@ export async function flakyLink(page: Page) {
   });
   return control;
 }
+
+/**
+ * Holds what the server sends the page as sync updates (other people's edits)
+ * while `hold` is on, and lets everything else through (jot's own messages,
+ * awareness): the page keeps working, but sees nobody's edits until
+ * `release()` delivers them in order. Two pages held this way decide "at the
+ * same time": neither has seen the other's decision.
+ */
+export async function holdIncomingContent(page: Page) {
+  const held: { send: () => void }[] = [];
+  const control = {
+    hold: false,
+    release() {
+      control.hold = false;
+      for (const message of held.splice(0)) {
+        message.send();
+      }
+    },
+  };
+  await page.routeWebSocket(NOTE_SOCKET, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => {
+      const bytes = typeof message === 'string' ? Buffer.from(message) : message;
+      const update = bytes[0] === 0 && bytes[1] === 2;
+      if (control.hold && update) {
+        held.push({ send: () => ws.send(message) });
+      } else {
+        ws.send(message);
+      }
+    });
+  });
+  return control;
+}

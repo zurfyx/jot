@@ -53,6 +53,10 @@
   --syntax-tag: #f58bc3;
   --blame-faded: 28%;
   --blame-faded-opacity: 0.32;
+  --suggest-ins: #6fdd8e;
+  --suggest-ins-bg: color-mix(in srgb, var(--suggest-ins) 16%, transparent);
+  --suggest-del: #ff9a8c;
+  --suggest-del-bg: color-mix(in srgb, var(--suggest-del) 16%, transparent);
   --landing-bg: #0d1020;
 }
 
@@ -103,6 +107,10 @@
   --syntax-tag: #f58bc3;
   --blame-faded: 28%;
   --blame-faded-opacity: 0.32;
+  --suggest-ins: #6fdd8e;
+  --suggest-ins-bg: color-mix(in srgb, var(--suggest-ins) 16%, transparent);
+  --suggest-del: #ff9a8c;
+  --suggest-del-bg: color-mix(in srgb, var(--suggest-del) 16%, transparent);
   --landing-bg: #0d1020;
 }
 
@@ -224,6 +232,63 @@
   @media not (prefers-reduced-motion: reduce) {
     [data-motion='still'] {
       display: none;
+    }
+  }
+
+  /* Suggestions (D39): @lexical/mark's markup renders a suggestion's text in a classless <del> or <ins> inside the text's own elements, so only an element rule reaches it. Struck through or underlined, never colour alone. */
+  [data-lexical-suggestion] del {
+    color: var(--suggest-del);
+    background: var(--suggest-del-bg);
+    text-decoration-line: line-through;
+    text-decoration-thickness: 1.5px;
+  }
+
+  [data-lexical-suggestion] ins {
+    color: var(--suggest-ins);
+    background: var(--suggest-ins-bg);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.2em;
+  }
+
+  /* A cue at the text for screen readers, as generated content: outside the DOM text, so the editor, the selection and copy never see it. */
+  [data-lexical-suggestion]::before,
+  [data-lexical-suggestion]::after {
+    clip-path: inset(100%);
+    clip: rect(1px, 1px, 1px, 1px);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  [data-lexical-suggestion='deletion']::before {
+    content: ' [suggested deletion start] ';
+  }
+
+  [data-lexical-suggestion='deletion']::after {
+    content: ' [suggested deletion end] ';
+  }
+
+  [data-lexical-suggestion='insertion']::before {
+    content: ' [suggested insertion start] ';
+  }
+
+  [data-lexical-suggestion='insertion']::after {
+    content: ' [suggested insertion end] ';
+  }
+
+  /* Forced colours drop the tints: the line-through and the underline still tell the kinds apart. */
+  @media (forced-colors: active) {
+    [data-lexical-suggestion='deletion'],
+    [data-lexical-suggestion] del {
+      text-decoration-line: line-through;
+    }
+
+    [data-lexical-suggestion='insertion'],
+    [data-lexical-suggestion] ins {
+      text-decoration-line: underline;
     }
   }
 

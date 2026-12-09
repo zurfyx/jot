@@ -7,7 +7,7 @@ import { type RefObject, useEffect, useState } from 'react';
 import { colors, fonts } from '../../theme/tokens.stylex';
 import { Icon } from '../icons';
 import type { NoteSession } from '../session';
-import { useEditable } from '../useSignal';
+import { useEditable, useSignal } from '../useSignal';
 import { CODE_LANGUAGES, codeLanguageId } from './languages';
 
 const styles = stylex.create({
@@ -70,6 +70,8 @@ export function CodeLanguagePicker({
 }) {
   const { editor } = session;
   const editable = useEditable(editor);
+  // A language change is not a suggestion (D39).
+  const suggesting = useSignal(session.suggestions.suggesting);
   const [block, setBlock] = useState<Block | null>(null);
 
   useEffect(() => {
@@ -113,7 +115,7 @@ export function CodeLanguagePicker({
     };
   }, [editor, surfaceRef]);
 
-  if (!editable || block === null) {
+  if (!editable || suggesting || block === null) {
     return null;
   }
   const value = codeLanguageId(block.language);

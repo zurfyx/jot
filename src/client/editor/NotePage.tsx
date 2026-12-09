@@ -14,6 +14,7 @@ import { pushLegacyCopies } from './legacy';
 import { readOnlyMessage } from './readOnly';
 import { localProblemText, prepareNote, setAsideLoaded } from './offline';
 import { createNoteSession, type NoteSession } from './session';
+import { $acceptedTextOf, copyableText } from './suggestions/readers';
 import { ShareButton } from './ShareButton';
 import { StatusPill } from './StatusPill';
 import { useRecentVisit } from './useRecentVisit';
@@ -411,7 +412,8 @@ function useEmptyAndTitle(session: NoteSession): boolean {
       editor.getEditorState().read(() => {
         const root = $getRoot();
         const first = root.getFirstChild();
-        const title = first?.getTextContent().trim() ?? '';
+        // The accepted view: a pending suggestion is not the title yet (D39).
+        const title = $acceptedTextOf(first).trim();
         document.title = `${title === '' ? 'Untitled' : title.slice(0, 80)} · jot`;
         const isEmpty =
           root.getChildrenSize() <= 1 &&
@@ -436,7 +438,7 @@ function CopyYourVersion({ session }: { session: NoteSession }) {
       type="button"
       {...stylex.props(styles.bannerLink, styles.bannerButton)}
       onClick={() => {
-        const text = session.editor.getRootElement()?.innerText ?? '';
+        const text = copyableText(session.editor);
         void copyText(text).then(setCopied);
       }}
     >

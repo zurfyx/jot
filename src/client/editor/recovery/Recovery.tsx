@@ -14,6 +14,7 @@ import { recoveryPath, type RecoveryListItem } from '../../../shared/fence';
 import { colors, motion } from '../../theme/tokens.stylex';
 import { ownClientIds } from '../blame/registry';
 import { jotEditorExtension, TitleExtension } from '../extensions';
+import { copyableText } from '../suggestions/readers';
 import { ago } from '../format';
 import { uploadedHashes } from '../handoff';
 import { MenuItem, popoverProps } from '../menu';
@@ -514,7 +515,8 @@ export function RecoveryPreview({
   }, [render]);
 
   const copyText = () => {
-    const text = rootRef.current?.innerText ?? '';
+    const editor = editorRef.current;
+    const text = editor === null ? (rootRef.current?.innerText ?? '') : copyableText(editor);
     void navigator.clipboard.writeText(text).then(() => setCopied(true));
   };
 

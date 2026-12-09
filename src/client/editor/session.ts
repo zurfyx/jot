@@ -60,6 +60,8 @@ import {
 } from './offline';
 import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
+import { createSuggestions, type Suggestions } from './suggestions/controller';
+import { SUGGESTIONS_ORIGIN } from './suggestions/records';
 
 /** The note's socket. */
 export type Connection = 'connecting' | 'connected' | 'offline';
@@ -174,6 +176,8 @@ export interface NoteSession {
   onReplace(listener: () => void): () => void;
   /** Local edits (D38). */
   offline: NoteOffline;
+  /** Suggesting mode, the suggestions' authors and decisions (D39). */
+  suggestions: Suggestions;
   /** The note's link. */
   link(): string;
   dispose(): void;
@@ -400,8 +404,14 @@ export function createNoteSession(
       }, 1000);
     }
     // Edits after the first sync wait for the server's confirmation; the
-    // people registry's own writes (blame) are not edits.
-    if (origin !== provider && everSynced.peek() && origin !== REGISTRY_ORIGIN) {
+    // people registry's own writes (blame) and the suggestions' records (D39)
+    // are not edits.
+    if (
+      origin !== provider &&
+      everSynced.peek() &&
+      origin !== REGISTRY_ORIGIN &&
+      origin !== SUGGESTIONS_ORIGIN
+    ) {
       edited.value = true;
       if (confirmed.peek()) {
         inFlight++;
@@ -830,6 +840,8 @@ export function createNoteSession(
   }
   const stopCleared = onLocalCopiesCleared(clearedLocally);
 
+  const suggestions = createSuggestions({ noteId: id, editor, doc, provider });
+
   return {
     noteId: id,
     doc,
@@ -882,6 +894,7 @@ export function createNoteSession(
       },
       cleared: clearedLocally,
     },
+    suggestions,
     generation: () => generation,
     onBeforeHandoff(listener) {
       beforeHandoffListeners.add(listener);
@@ -919,6 +932,7 @@ export function createNoteSession(
       save.dispose();
       stopConfirmed();
       stopCleared();
+      suggestions.dispose();
       window.removeEventListener('pagehide', onPageHide);
       doc.off('afterTransaction', onAfterTransaction);
       // What is stored stays; the session lets go of its slot, and the note

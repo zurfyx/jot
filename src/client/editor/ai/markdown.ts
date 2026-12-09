@@ -6,6 +6,11 @@
  * (found through a Yjs cursor, so in each editor's own node keys).
  */
 import {
+  $getNodeMarkIDs,
+  SuggestedDeletionExtension,
+  SuggestedInsertionExtension,
+} from '@lexical/mark';
+import {
   $convertSelectionToMarkdownString,
   $generateNodesFromMarkdownString,
 } from '@lexical/markdown';
@@ -70,7 +75,12 @@ export function cleanReply(reply: string): string {
   return text.slice(0, MAX_REPLY);
 }
 
-export type TargetProblem = 'none' | 'table';
+/**
+ * Why jot AI can't take a target: a table, or pending suggestions (D39). A
+ * rewrite would read both texts of a suggestion as one and replace them with
+ * plain text, deciding it silently; the person decides them first.
+ */
+export type TargetProblem = 'none' | 'table' | 'suggestions';
 
 export interface Target {
   /** Top-level blocks, in order. A caret in a list item takes the whole list. */
@@ -115,8 +125,23 @@ export function $targetBetween(anchor: PointType, focus: PointType): Target | nu
   const problem: TargetProblem =
     blocks.length !== picked.length || blocks.some((block) => $isTableNode(block))
       ? 'table'
-      : 'none';
+      : blocks.some($holdsSuggestion)
+        ? 'suggestions'
+        : 'none';
   return { blocks, problem };
+}
+
+/** Whether a block holds text of a pending suggestion (either kind). */
+function $holdsSuggestion(block: ElementNode): boolean {
+  for (const node of block.getAllTextNodes()) {
+    if (
+      $getNodeMarkIDs(SuggestedDeletionExtension, node).length > 0 ||
+      $getNodeMarkIDs(SuggestedInsertionExtension, node).length > 0
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** The blocks as Markdown, whole (the selection inside them doesn't matter). */
