@@ -24,7 +24,8 @@ suggestions.
 - An end whose opener the original holds but not as such (deleted, of another name, in
   another container, after it), and a malformed `[d]`, name no open run in the original: the
   copy writes `[0]`, which names none either.
-- An end naming an id the original doesn't hold at all refuses the copy
+- An end naming an id the original doesn't hold at all (none there, or a Skip's gap) refuses
+  the copy
   (`UnpairedFormatError`): the note is stuck, as for a copy still over the cap, rather than
   changed silently.
 

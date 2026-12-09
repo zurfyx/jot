@@ -16,10 +16,9 @@ import {
   UPLOAD_MAX_BYTES,
 } from '../shared/fence';
 import {
-  DECISION_GRACE_MS,
   encodeDecided,
   MalformedDecision,
-  MAX_DECIDES_PER_MINUTE,
+  MAX_DECISIONS_PER_MINUTE,
   readDecide,
 } from '../shared/decisions';
 import { isNoteId } from '../shared/ids';
@@ -32,7 +31,7 @@ import {
   FENCE_BOOTSTRAP,
   FENCE_REFUSE_LAYOUT,
   FENCE_STALE,
-  DECIDE_PENDING,
+  DECIDED_SEQ,
   MESSAGE_AWARENESS,
   MESSAGE_DECIDE,
   MESSAGE_NOTE_FENCE,
@@ -95,7 +94,7 @@ import {
 } from './quarantine';
 import { noteTag, shadowReceipt } from './shadow';
 import { freshCopy } from './copy';
-import { decide, overdue, refusedAnswer } from './decisions';
+import { allowedAnswer, check, decisionSeq, record, refusedAnswer } from './decisions';
 import { LAYOUT_FLOOR } from './steps';
 
 /** Header the Worker uses to tell a note's Durable Object its id. */
@@ -124,7 +123,7 @@ interface SocketAttachment {
   snap?: boolean;
   /** The handshake it presented (stale captures name their source with it). */
   hs?: Handshake | null;
-  /** Its decide requests this minute: [the minute's start, the count] (D16, D39). */
+  /** Its decisions committed this minute: [the minute's start, the count] (D16, D39). */
   dq?: [number, number];
 }
 
@@ -423,17 +422,6 @@ export class NoteRoom extends DurableObject<Env> {
     return NOTE_MAX_BYTES;
   }
 
-  /** How long a granted decision may be missing before anyone may apply it, or a test's (development only). */
-  private decisionGrace(): number {
-    if (import.meta.env.DEV) {
-      const value = this.testSetting('decisionGraceMs');
-      if (value !== null) {
-        return value;
-      }
-    }
-    return DECISION_GRACE_MS;
-  }
-
   private testSetting(key: string): number | null {
     const sql = this.ctx.storage.sql;
     sql.exec(
@@ -446,7 +434,7 @@ export class NoteRoom extends DurableObject<Env> {
   }
 
   /** Development and tests only: raise the floor or lower the cap for this note. */
-  testSettings(settings: { floor?: number; maxBytes?: number; decisionGraceMs?: number }): void {
+  testSettings(settings: { floor?: number; maxBytes?: number }): void {
     if (!import.meta.env.DEV) {
       throw new Error('Not in a production build.');
     }
@@ -700,21 +688,6 @@ export class NoteRoom extends DurableObject<Env> {
             server.send(encodeAwarenessMessage(states));
           }
           server.send(encodeNoteStatus(this.size + this.pending, 0));
-          // A granted decision the note still misses, its page gone: for this
-          // client to apply once it has synced (D39).
-          if (handshake !== null) {
-            const pending = overdue(
-              this.ctx.storage.sql,
-              this.doc,
-              Date.now(),
-              this.decisionGrace(),
-            );
-            if (pending.length > 0) {
-              server.send(
-                encodeDecided({ request: 0, status: DECIDE_PENDING, seq: 0, results: [], pending }),
-              );
-            }
-          }
           break;
         }
         case 'stale':
@@ -929,6 +902,8 @@ export class NoteRoom extends DurableObject<Env> {
         encoding.writeVarUint(encoder, MESSAGE_SYNC);
         syncProtocol.writeSyncStep2(encoder, this.doc, stateVector);
         ws.send(encoding.toUint8Array(encoder));
+        // After the state, the number of the last decision it holds (D39).
+        ws.send(this.seqMessage());
         return;
       }
       case SYNC_STEP_2:
@@ -1096,7 +1071,7 @@ export class NoteRoom extends DurableObject<Env> {
    * cap (D05). The cheap bound (`size + pending + update`) decides almost
    * every update; near the cap the merged size is measured exactly.
    */
-  private receiveUpdate(ws: WebSocket, update: Uint8Array): void {
+  private receiveUpdate(ws: WebSocket, update: Uint8Array): boolean {
     if (update.byteLength === 0) {
       throw new MalformedMessage('empty update');
     }
@@ -1107,52 +1082,81 @@ export class NoteRoom extends DurableObject<Env> {
       this.pending = 0;
       if (merged.byteLength > NOTE_MAX_BYTES) {
         ws.send(encodeNoteStatus(this.size, NOTE_STATUS_REJECTED));
-        return;
+        return false;
       }
     }
     Y.applyUpdate(this.doc, update, ws);
     this.pending += update.byteLength;
     this.scheduleSave();
+    return true;
   }
 
   /**
-   * A client asks to decide suggestions (D39). The room orders decisions:
-   * it grants one only to a socket whose copy of the note holds every earlier
-   * decision, once its own copy holds them too, and hands decisions a page
-   * was granted but never wrote to whoever asks after the grace time
-   * (`decisions.ts`). Only the sender gets the answer. A socket that is not
-   * admitted at the note's generation, a stuck note, or a socket past its
-   * rate decides nothing.
+   * A client asks to commit a decision it computed (D39, `decisions.ts`). The
+   * room commits it only when no id has the other verdict and its base is the
+   * note's last decision: it applies the update as it applies any client's
+   * (relayed to everyone, the sender included), then in one transaction
+   * records the verdicts, takes the next number and stores the note, and
+   * tells every socket the new number. Otherwise nothing is applied: the
+   * sender hears stale (with the number to catch up to), denied (with the
+   * verdicts held) or refused. A socket that is not admitted at the note's
+   * generation, a stuck note, or a socket past its rate commits nothing.
    */
   private receiveDecide(ws: WebSocket, decoder: decoding.Decoder, admitted: boolean): void {
     let request;
     try {
       request = readDecide(decoder);
+      // Throws if it isn't a Yjs update.
+      Y.decodeUpdate(request.update);
     } catch (error) {
       if (error instanceof MalformedDecision) {
         throw new MalformedMessage(`decide: ${error.message}`);
       }
-      throw error;
+      throw new MalformedMessage(`decide: ${String(error)}`);
     }
-    if (!admitted || readPhase(this.ctx.storage.sql) === 'stuck' || !this.takeDecideToken(ws)) {
-      ws.send(encodeDecided(refusedAnswer(request)));
+    const sql = this.ctx.storage.sql;
+    if (!admitted || readPhase(sql) === 'stuck') {
+      ws.send(encodeDecided(refusedAnswer(request, decisionSeq(sql))));
       return;
     }
-    ws.send(
-      encodeDecided(decide(this.ctx.storage, this.doc, request, Date.now(), this.decisionGrace())),
-    );
+    const early = check(sql, request);
+    if (early !== null) {
+      ws.send(encodeDecided(early));
+      return;
+    }
+    if (!this.takeDecisionToken(ws) || !this.receiveUpdate(ws, request.update)) {
+      ws.send(encodeDecided(refusedAnswer(request, decisionSeq(sql))));
+      return;
+    }
+    const seq = this.ctx.storage.transactionSync(() => {
+      const next = record(sql, request, Date.now());
+      this.dirty = true;
+      this.save();
+      return next;
+    });
+    ws.send(encodeDecided(allowedAnswer(request, seq)));
+    this.broadcast(this.seqMessage());
   }
 
-  /** Counts a decide request against its socket's rate; false past it. */
-  private takeDecideToken(ws: WebSocket): boolean {
+  /** MESSAGE_DECIDED, unasked: the number of the note's last decision. */
+  private seqMessage(): Uint8Array {
+    return encodeDecided({
+      request: 0,
+      status: DECIDED_SEQ,
+      seq: decisionSeq(this.ctx.storage.sql),
+      held: [],
+    });
+  }
+
+  /** Counts a commit against its socket's rate; false past it. */
+  private takeDecisionToken(ws: WebSocket): boolean {
     const attachment = (ws.deserializeAttachment() as SocketAttachment | null) ?? { clocks: {} };
     const now = Date.now();
     const [start, count] = attachment.dq ?? [now, 0];
-    const fresh = now - start >= 60_000;
-    const next: [number, number] = fresh ? [now, 1] : [start, count + 1];
+    const next: [number, number] = now - start >= 60_000 ? [now, 1] : [start, count + 1];
     attachment.dq = next;
     ws.serializeAttachment(attachment);
-    return next[1] <= MAX_DECIDES_PER_MINUTE;
+    return next[1] <= MAX_DECISIONS_PER_MINUTE;
   }
 
   private receiveAwareness(ws: WebSocket, update: Uint8Array): void {

@@ -245,19 +245,19 @@ export function SuggestModeToggle({ session }: { session: NoteSession }) {
   const { suggestions } = session;
   const suggesting = useSignal(suggestions.suggesting);
   const editable = useEditable(session.editor);
-  // The visible word is the name (label in name): "Editing" or "Suggesting",
-  // the mode the note is in; the title says what a press does.
-  const label = suggesting ? 'Suggesting' : 'Editing';
+  // A toggle with a fixed name, its visible word: "Suggesting", pressed or
+  // not. Pressed, it is accented and the pen gains a plus.
   return (
     <button
       type="button"
       {...stylex.props(dockButton.base, suggesting && styles.modeOn)}
+      aria-pressed={suggesting}
       data-mode={suggesting ? 'suggesting' : 'editing'}
       aria-keyshortcuts={SUGGESTION_ARIA_KEYS.mode}
       title={
         editable
-          ? `${suggesting ? 'Suggesting: your edits are suggestions. Switch to Editing' : 'Editing: your edits change the note. Switch to Suggesting'} (${SUGGESTION_KEYS.mode})`
-          : 'Suggesting mode (this note is read only)'
+          ? `${suggesting ? 'Suggesting: your edits are suggestions' : 'Editing: your edits change the note'} (${SUGGESTION_KEYS.mode})`
+          : 'Suggesting (this note is read only)'
       }
       disabled={!editable}
       data-testid="suggest-toggle"
@@ -265,7 +265,7 @@ export function SuggestModeToggle({ session }: { session: NoteSession }) {
       onClick={() => suggestions.setSuggesting(!suggesting)}
     >
       <Icon name={suggesting ? 'suggesting' : 'suggest'} />
-      <span {...stylex.props(styles.modeLabel)}>{label}</span>
+      <span {...stylex.props(styles.modeLabel)}>Suggesting</span>
     </button>
   );
 }

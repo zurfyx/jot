@@ -6,18 +6,10 @@ import * as encoding from 'lib0/encoding';
 
 import { createYServerLayoutUpgrade } from '@lexical/y';
 
-import {
-  type DecidedAnswer,
-  decisionSeqOf,
-  DECISIONS_SEQ_KEY,
-  encodeDecide,
-  readDecided,
-  type Verdict,
-} from '../shared/decisions';
+import { type DecidedAnswer, encodeDecide, readDecided, type Verdict } from '../shared/decisions';
 import { type Handshake, handshakeParams } from '../shared/fence';
 import { noteSocketPath } from '../shared/ids';
 import {
-  DECISIONS_ROOT,
   MESSAGE_AWARENESS,
   MESSAGE_DECIDED,
   MESSAGE_NOTE_FENCE,
@@ -131,24 +123,39 @@ export class TestClient {
   }
 
   /** Asks the room to decide suggestions (D39); resolves with its answer. */
-  /** The last decision this client's copy of the note holds (DECISIONS_ROOT). */
+  /** The last decision number the room announced to this socket (0 before any). */
   get seq(): number {
-    return decisionSeqOf(this.doc.get(DECISIONS_ROOT).getAttr(DECISIONS_SEQ_KEY));
+    let seq = 0;
+    for (const answer of this.decided) {
+      if (answer.request === 0) {
+        seq = answer.seq;
+      }
+    }
+    return seq;
   }
 
-  /** Records decision `seq` as applied, as a page's decision write does (D39). */
-  markApplied(seq: number): void {
-    this.doc.get(DECISIONS_ROOT).setAttr(DECISIONS_SEQ_KEY, seq);
+  /**
+   * An update a decision could carry: `text` inserted at the start of the
+   * `text` type of a copy of this client's document, as a page computes a
+   * decision against its copy (not applied here).
+   */
+  updateFor(text = 'x'): Uint8Array {
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(this.doc));
+    copy.get('text').insert(0, text);
+    const update = Y.encodeStateAsUpdate(copy, Y.encodeStateVector(this.doc));
+    copy.destroy();
+    return update;
   }
 
-  /** Asks the room to decide (D39), presenting this copy's last decision; resolves with its answer. */
+  /** Asks the room to commit a decision (D39); resolves with its answer. */
   async decide(
     verdict: Verdict,
     ids: readonly string[],
-    seen: number = this.seq,
+    { base = this.seq, update = this.updateFor() }: { base?: number; update?: Uint8Array } = {},
   ): Promise<DecidedAnswer> {
     const request = this.nextRequest++;
-    this.send(encodeDecide({ request, verdict, seen, ids }));
+    this.send(encodeDecide({ request, verdict, base, ids, update }));
     await this.until(() => this.decided.some((a) => a.request === request));
     return this.decided.find((a) => a.request === request)!;
   }

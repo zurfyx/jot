@@ -69,7 +69,12 @@ function holds(doc: Y.Doc, client: number, clock: number): boolean {
   }
   try {
     const struct = structs[Y.findIndexSS(structs, clock)]!;
-    return struct.id.clock <= clock && clock < struct.id.clock + struct.length;
+    // A Skip is a gap the document doesn't hold.
+    return (
+      !(struct instanceof Y.Skip) &&
+      struct.id.clock <= clock &&
+      clock < struct.id.clock + struct.length
+    );
   } catch {
     return false;
   }

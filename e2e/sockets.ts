@@ -102,7 +102,10 @@ export async function holdIncomingContent(page: Page) {
     server.onMessage((message) => {
       const bytes = typeof message === 'string' ? Buffer.from(message) : message;
       const update = bytes[0] === 0 && bytes[1] === 2;
-      if (control.hold && update) {
+      // The note's decision number (MESSAGE_DECIDED, request 0) follows the
+      // updates it counts on the socket: held with them, so order is kept.
+      const decisionNumber = bytes[0] === 67 && bytes[1] === 0;
+      if (control.hold && (update || decisionNumber)) {
         held.push({ send: () => ws.send(message) });
       } else {
         ws.send(message);

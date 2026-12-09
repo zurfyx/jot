@@ -10,7 +10,7 @@ import { writeRawNote } from './raw-client';
 test('the dock holds Aa, the mode switch, Ask AI and ⋯, and their menus act', async ({ page }) => {
   await openNote(page, freshNoteId());
   const dock = page.getByTestId('dock');
-  await expect(dock.getByRole('button')).toHaveText(['Aa', 'Editing', 'Ask AI…', '']);
+  await expect(dock.getByRole('button')).toHaveText(['Aa', 'Suggesting', 'Ask AI…', '']);
 
   await editor(page).click();
   await page.keyboard.type('Title');

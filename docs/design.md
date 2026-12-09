@@ -125,14 +125,14 @@ playground needs: no toolbar is always there.
 
 - **Share** is quiet: the note already has its link, so it only copies it, and confirms
   with "Link copied".
-- **The dock,** one floating row centred at the bottom: **Aa**, the mode switch, **✦ Ask
+- **The dock,** one floating row centred at the bottom: **Aa**, the Suggesting toggle, **✦ Ask
   AI…** and **⋯**, with the suggestions chip and the blame chip right before ⋯ while there
   are suggestions and while blame shows. Aa and Ask AI are disabled while the note is read
   only or the page suggests.
-  - **The mode switch** (D39) says the mode, and its word is its name: a pen and "Editing",
-    quiet, or a pen with a plus and "Suggesting" in `--accent` on `--select`; under 480px
-    only the pen, which still differs by shape, the word left to screen readers. ⌘⌥S
-    toggles it.
+  - **The Suggesting toggle** (D39), named by its word and pressed (`aria-pressed`) while
+    the page suggests: a pen and "Suggesting", quiet, or pressed, a pen with a plus in
+    `--accent` on `--select`; under 480px only the pen, which still differs by shape, the
+    word left to screen readers. ⌘⌥S toggles it.
   - **"3 suggestions"** on `--hover` (under 480px only "3", the word left to screen readers) opens a menu: Next and Previous suggestion with their
     shortcuts, then Accept all and Reject all, which turn into a question with the count
     ("Accept all 3 suggestions? This can't be undone.") and a dark confirm and quiet Cancel.

@@ -28,13 +28,13 @@ const MESSAGES: [number, string, string, string][] = [
     MESSAGE_DECIDE,
     'decide',
     'to server',
-    'a verdict for suggestion ids, and the last decision the copy holds',
+    'a decision to commit: verdict, ids, its base and its Yjs update',
   ],
   [
     MESSAGE_DECIDED,
     'decided',
     'to client',
-    'granted (with its number), ask again, or decisions to apply first',
+    'committed, stale, denied (with the verdict), or the decision number',
   ],
 ];
 

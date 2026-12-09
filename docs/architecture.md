@@ -108,7 +108,7 @@ clients (D03).
   (`copy.ts`: every live item of every top-level type copied into new items, with Yjs
   types only, so the history goes; a paired run's end, which names its opener as `[d]` (same
   client) or `[client, clock]`, is rewritten to `[d]` in the copy's clocks, an end naming no
-  open run is written `[0]`, and an end naming an id the note lacks refuses the copy (D42); ids, cursors and blame attribution are lost for that note; still over the cap or
+  open run is written `[0]`, and an end naming an id the note lacks (a Skip included) refuses the copy (D42); ids, cursors and blame attribution are lost for that note; still over the cap or
   refused, it is stuck). The Worker imports no Lexical: the layout
   constants come from `@lexical/y/server`.
 - **No replay yet** (D34). A handoff is kept as a record and shown read only; nothing is
@@ -120,22 +120,17 @@ clients (D03).
   instance, a stored note under 1 MB is migrated on a copy to the layout the last bundled
   step reaches (`steps.ts`: `1to2`, `2to3` and `3to4`, layout 4) and the receipt is logged with a
   hash of the note id. Nothing is written.
-- **Suggestion decisions** (D39, `decisions.ts`). The object orders decisions and their
-  effects. `suggestion_decisions` (id, verdict, time) holds the first verdict per suggestion
-  id, `decision_log` (number, verdict, ids, time) every decision granted. A page's write of
-  decision n records n in the note's `jot-decisions` root (key `seq`), which the object
-  reads from its Yjs document, as it reads which suggestion ids the note's items carry
-  (`suggestionIdsIn`: the NodeState keys `s:suggestedInsertionIds␟<id>` and
-  `s:suggestedDeletionIds␟<id>`); it never reads Lexical. A `decide` message from an admitted
-  socket of the note's generation is answered, to its sender only: retry, while the note's
-  document misses the last decision (within a 4 s grace) or the page's copy does (its
-  `seen`); pending, after the grace, with the decisions the note misses (for the page to
-  apply first); otherwise done: per id allow (new, recorded, or the same verdict again),
-  deny (the other verdict), missing (not in the note's text; with its verdict if it was
-  decided), the ids allowed logged under the next number in one transaction. On connect, a
-  socket gets the overdue decisions unasked. A fenced socket, a stuck note or a socket past
-  60 requests a minute (counted in its attachment) decides nothing, and past 20,000 decided
-  ids new ids are refused.
+- **Suggestion decisions** (D39, `decisions.ts`). The object commits decisions pages
+  compute. `suggestion_decisions` (id, verdict, time) holds the verdict per decided
+  suggestion id and `decision_seq` the note's decision number. A `decide` message from an
+  admitted socket of the note's generation carries a verdict, ids, `base` and a Yjs update:
+  ids decided the other way are denied (with their verdicts); a `base` that isn't the stored
+  number is stale (with the number); otherwise the update is applied like any client's
+  (cap included, relayed to every socket), and one transaction records the verdicts, takes
+  the next number and stores the note. The sender hears allowed; every socket hears the new
+  number, which each socket also gets after its sync step 2. A fenced socket, a stuck note,
+  a socket past 60 commits a minute (counted in its attachment; stale requests are free)
+  or a note past 20,000 decided ids commits nothing. The object never reads Lexical.
 - **Robustness.** Any malformed frame (text, unknown type, truncated varint, bad awareness
   JSON, undecodable update) closes that socket with 1007 and leaves the others alone.
   Clients reconnect with backoff and re-sync with the sync steps. No socket handler
@@ -166,8 +161,7 @@ own (`shared/decisions.ts` encodes 66 and 67). Every frame starts with a varuint
 A note's Y.Doc has these roots: `lexical-y`, the editor's content in `@lexical/y`'s layout
 (suggestions included, as their ids on text); `jot-people` (`PEOPLE_ROOT`), the people
 registry blame reads (D19); `jot-suggestions` (`SUGGESTIONS_ROOT`), who made each pending
-suggestion and when, and `jot-decisions` (`DECISIONS_ROOT`), the number of the last decision
-applied (D39); and `jot-leftovers` (D38). The relay treats them all as opaque Yjs content. Every client binds with jot's schema version (`SCHEMA_VERSION`
+suggestion and when (D39); and `jot-leftovers` (D38). The relay treats them all as opaque Yjs content. Every client binds with jot's schema version (`SCHEMA_VERSION`
 in `src/shared/schema.ts`), which `@lexical/y` records on the `lexical-y` root with the
 client's first write; a tab running an older jot opens a note a newer one wrote read only
 (D29). Version 2 came with suggestions, so a tab from before them opens a note this release
@@ -446,34 +440,28 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
     card's id). It keeps the mode (in `sessionStorage` per note), the pending ids (both
     flavors' `markIDNodeKeys`), the suggestion at the caret
     (`registerSuggestionAtSelectionListener`), notices (refusals and decisions), the refusal
-    of a to-do's box (a capture listener on the root, and Space), and the shortcuts (⌘⌥S, N,
-    P, A, R; Ctrl+Alt elsewhere, by key code, never with AltGr, only while the note, its card
-    or the dock has the focus). `decide` sends only ids jot mints, in chunks of 256; for
-    each it asks the room with its copy's last decision (`appliedDecision`), asks again on
-    retry, applies handed-over decisions first on pending, and applies each grant as it
-    comes (`applyDecision`: `editYState` of the note's state with `$acceptSuggestions` /
-    `$rejectSuggestions`, recording the number in `jot-decisions` and deleting the records in
-    the same transaction, as the page's "jot decisions" writer, applied under an origin naming
-    the binding, which the offline session stores like the page's own edits and the undo
-    stack doesn't capture); offline, or with no answer in 8 s, it says so, keeping the chunks
-    already applied. Decisions the room sends on connect are applied once the page has
-    synced.
-  - `undo.ts`: when a transaction that sets `jot-decisions` lands (this page's or another's),
-    `decidedItems` reads the suggestion mark items it deleted and collects the live text
-    between an insertion mark's opener and end (kept) and the deleted text between any
-    decided mark's (gone); `forgetDecided` takes the first out of every undo and redo step's
-    inserts and the second out of their deletes, on the binding's UndoManager.
+    of a to-do's box (window capture listeners for pointer, touch and click presses inside
+    the box's hit area, and Space), and the shortcuts (⌘⌥S, N, P, A, R; Ctrl+Alt elsewhere,
+    by key code, never with AltGr, only while the note, its card or the dock has the focus).
+    `decide` sends only ids jot mints that are still in the note, in chunks of 256; for each
+    it computes the update (`computeDecision`: `editYState` of the note's state with
+    `$acceptSuggestions` / `$rejectSuggestions`, deleting the records, as a new "jot
+    decisions" client) and sends it with the last decision number the page heard; stale, it
+    waits for that number and computes again; denied, it decides the rest; allowed, it
+    applies the update (the room relays it too). A decision that lands, its own or another
+    page's, clears the binding's undo and redo. Offline, or with no answer in 8 s, it says so,
+    keeping the chunks already committed.
   - `records.ts`: the `jot-suggestions` root, read defensively (with each record's writer
     client id; a time from the future reads as unknown); a page writes a record for each id
-    it minted once the id is in the document, and deletes its own when the id leaves the
-    note (not for a collaborator's update), under `SUGGESTIONS_ORIGIN`, which the session
-    doesn't count as an edit.
-  - `room.ts`: the decision channel over the provider's socket (`messageHandlers[67]`); a
-    request whose socket closes fails; an unasked answer goes to the controller.
+    it minted once the id is in the document, and again when an undo brings one back
+    without it, under `SUGGESTIONS_ORIGIN`, which the session doesn't count as an edit.
+  - `room.ts`: the decision channel over the provider's socket (`messageHandlers[67]`): the
+    requests, and the note's decision number as the room announces it; a request whose
+    socket closes fails.
   - `readers.ts` (D41): the accepted view of a node (title, recent notes) and the copyable
     text (the preview when the note holds suggestions).
-  - `Suggestions.tsx`: the dock's Editing / Suggesting switch (`dockStart`; named by its word,
-    a plus on the pen while suggesting), the "N suggestions" chip with Next, Previous, and
+  - `Suggestions.tsx`: the dock's Suggesting toggle (`dockStart`; pressed while suggesting,
+    a plus on the pen), the "N suggestions" chip with Next, Previous, and
     Accept all and Reject all behind a question with the count (`dockEnd`), and the surface:
     the review card for the suggestion at the caret or the pointer, placed by `place.ts`
     (beside the text, under the last line, above the line, or over the text letting presses

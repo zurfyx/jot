@@ -2,7 +2,6 @@ import * as decoding from 'lib0/decoding';
 import { describe, expect, it } from 'vitest';
 
 import {
-  decisionSeqOf,
   encodeDecide,
   encodeDecided,
   isSuggestionId,
@@ -12,11 +11,9 @@ import {
   readDecided,
 } from './decisions';
 import {
-  DECIDE_DONE,
-  DECIDE_PENDING,
-  DECISION_ALLOW,
-  DECISION_DENY,
-  DECISION_MISSING,
+  DECIDED_ALLOWED,
+  DECIDED_DENIED,
+  DECIDED_SEQ,
   MESSAGE_DECIDE,
   MESSAGE_DECIDED,
   VERDICT_ACCEPT,
@@ -29,40 +26,31 @@ function body(frame: Uint8Array, type: number): decoding.Decoder {
   return decoder;
 }
 
+const update = new Uint8Array([1, 2, 3]);
+
 describe('suggestion decisions on the wire (D39)', () => {
-  it('round-trips a request, a query with no ids and an answer with pending decisions', () => {
+  it('round-trips a request, an answer with held verdicts and an unasked number', () => {
     const request = {
       request: 42,
       verdict: VERDICT_REJECT,
-      seen: 7,
+      base: 7,
       ids: ['sAbc', 's-1_2'],
+      update,
     } as const;
     expect(readDecide(body(encodeDecide(request), MESSAGE_DECIDE))).toEqual(request);
-    const query = { request: 3, verdict: VERDICT_ACCEPT, seen: 0, ids: [] as string[] } as const;
-    expect(readDecide(body(encodeDecide(query), MESSAGE_DECIDE))).toEqual(query);
-    const answer = {
+    const denied = {
       request: 42,
-      status: DECIDE_DONE,
+      status: DECIDED_DENIED,
       seq: 8,
-      results: [
-        { id: 'sAbc', outcome: DECISION_ALLOW, verdict: VERDICT_REJECT },
-        { id: 's-1_2', outcome: DECISION_DENY, verdict: VERDICT_ACCEPT },
-        { id: 'sGone', outcome: DECISION_MISSING, verdict: VERDICT_REJECT },
-      ],
-      pending: [],
+      held: [{ id: 'sAbc', verdict: VERDICT_ACCEPT }],
     } as const;
-    expect(readDecided(body(encodeDecided(answer), MESSAGE_DECIDED))).toEqual(answer);
-    const pending = {
-      request: 0 as number,
-      status: DECIDE_PENDING,
-      seq: 0,
-      results: [],
-      pending: [
-        { seq: 8, verdict: VERDICT_ACCEPT, ids: ['s1', 's2'] },
-        { seq: 9, verdict: VERDICT_REJECT, ids: ['s3'] },
-      ],
-    } as const;
-    expect(readDecided(body(encodeDecided(pending), MESSAGE_DECIDED))).toEqual(pending);
+    expect(readDecided(body(encodeDecided(denied), MESSAGE_DECIDED))).toEqual(denied);
+    for (const answer of [
+      { request: 3, status: DECIDED_ALLOWED, seq: 9, held: [] },
+      { request: 0, status: DECIDED_SEQ, seq: 9, held: [] },
+    ] as const) {
+      expect(readDecided(body(encodeDecided(answer), MESSAGE_DECIDED))).toEqual(answer);
+    }
   });
 
   it('takes only ids jot mints: 1 to 64 URL-safe characters', () => {
@@ -73,29 +61,27 @@ describe('suggestion decisions on the wire (D39)', () => {
     }
   });
 
-  it('reads a decision number defensively', () => {
-    expect(decisionSeqOf(4)).toBe(4);
-    for (const bad of [0, -1, 1.5, '4', null, undefined, Number.MAX_VALUE]) {
-      expect(decisionSeqOf(bad)).toBe(0);
-    }
-  });
-
-  it('refuses to encode an oversized or malformed request', () => {
+  it('refuses to encode an empty, oversized or malformed request', () => {
+    const base = { request: 1, verdict: VERDICT_ACCEPT, base: 0, update } as const;
+    expect(() => encodeDecide({ ...base, ids: [] })).toThrow();
     expect(() =>
       encodeDecide({
-        request: 1,
-        verdict: VERDICT_ACCEPT,
-        seen: 0,
+        ...base,
         ids: Array.from({ length: MAX_DECISION_IDS + 1 }, (_, i) => `s${i}`),
       }),
     ).toThrow();
-    expect(() =>
-      encodeDecide({ request: 1, verdict: VERDICT_ACCEPT, seen: 0, ids: ['a b'] }),
-    ).toThrow();
+    expect(() => encodeDecide({ ...base, ids: ['a b'] })).toThrow();
+    expect(() => encodeDecide({ ...base, ids: ['s1'], update: new Uint8Array() })).toThrow();
   });
 
   it('reads a truncated request as malformed', () => {
-    const frame = encodeDecide({ request: 1, verdict: VERDICT_ACCEPT, seen: 2, ids: ['s1'] });
+    const frame = encodeDecide({
+      request: 1,
+      verdict: VERDICT_ACCEPT,
+      base: 2,
+      ids: ['s1'],
+      update,
+    });
     expect(() => readDecide(body(frame.slice(0, frame.length - 1), MESSAGE_DECIDE))).toThrow(
       MalformedDecision,
     );

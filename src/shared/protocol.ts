@@ -43,23 +43,23 @@ export const FENCE_STALE = 2;
 export const FENCE_REFUSE_LAYOUT = 3;
 
 /**
- * jot: a client asks the note to decide suggestions (D39). Body: varuint
- * request number, varuint verdict (VERDICT_*), varuint the last decision its
- * copy of the note holds, varuint count (0 to 256), then that many varstring
- * suggestion ids (none: only asks for decisions still to apply). Only
- * admitted sockets are heard; the room answers the sender alone with
- * MESSAGE_DECIDED. `shared/decisions.ts` encodes both.
+ * jot: a client asks the note to commit a decision (D39). Body: varuint
+ * request number, varuint verdict (VERDICT_*), varuint base (the number of
+ * the last decision the client's copy holds), varuint count (1 to 256), that
+ * many varstring suggestion ids, then varuint8array the decision's Yjs update,
+ * computed by the client against its copy. Only admitted sockets are heard;
+ * the room answers the sender alone with MESSAGE_DECIDED. `shared/decisions.ts`
+ * encodes both.
  */
 export const MESSAGE_DECIDE = 66;
 
 /**
- * jot: the room's answer to MESSAGE_DECIDE, to its sender only, or unasked
- * (request 0) on connect when a granted decision is still missing from the
- * note. Body: varuint request, varuint status (DECIDE_*), varuint the number
- * granted (0: none), varuint count, per id: varstring id, varuint outcome
- * (DECISION_*), varuint the verdict the room holds; then varuint count of
- * pending decisions, each varuint number, varuint verdict, varuint count and
- * its ids.
+ * jot: the room's answer to MESSAGE_DECIDE, to its sender only, or (request 0,
+ * DECIDED_SEQ) the number of the last decision the note holds, sent to every
+ * socket after a decision's update and to each socket after its sync step 2.
+ * Body: varuint request, varuint status (DECIDED_*), varuint the note's
+ * decision number, varuint count, per id: varstring id, varuint the verdict
+ * the room holds.
  */
 export const MESSAGE_DECIDED = 67;
 
@@ -68,29 +68,16 @@ export const VERDICT_ACCEPT = 0;
 /** Reject a suggestion: its insertion goes, its deletion stays. */
 export const VERDICT_REJECT = 1;
 
-/** Decided: the results say what the room allowed, under the number granted. */
-export const DECIDE_DONE = 0;
-/** This copy of the note misses the last decision (or the room's does): ask again shortly. */
-export const DECIDE_RETRY = 1;
-/** A granted decision is still missing from the note: apply the pending ones, then ask again. */
-export const DECIDE_PENDING = 2;
-/** Nothing decided: a socket the fence keeps out, a stuck note, or too many requests. */
-export const DECIDE_REFUSED = 3;
-
-/** The room holds this verdict for the id (first, or the same as the first): apply it. */
-export const DECISION_ALLOW = 0;
-/** Someone decided the id the other way first: apply nothing. */
-export const DECISION_DENY = 1;
-/** The room did not decide (the note keeps too many decisions). */
-export const DECISION_REFUSED = 2;
-/** The note holds no suggestion with this id: nothing to decide, nothing recorded. */
-export const DECISION_MISSING = 3;
-
-/**
- * The root that carries the last decision applied to the note (D39): key
- * `seq`, its number, written in the same transaction as the decision's effect.
- */
-export const DECISIONS_ROOT = 'jot-decisions';
+/** Committed: the update is in the note, under the number sent. */
+export const DECIDED_ALLOWED = 0;
+/** The base is not the note's last decision: catch up to the number sent, compute again. */
+export const DECIDED_STALE = 1;
+/** Some ids were decided the other way: the ids listed, with their verdicts; nothing committed. */
+export const DECIDED_DENIED = 2;
+/** Nothing committed: a fenced socket, a stuck note, a full note, or too many decisions. */
+export const DECIDED_REFUSED = 3;
+/** Unasked (request 0): the number of the last decision the note holds. */
+export const DECIDED_SEQ = 4;
 
 /**
  * The root that records who made each suggestion (D39): suggestion id to

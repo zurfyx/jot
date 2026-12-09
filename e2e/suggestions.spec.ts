@@ -259,16 +259,13 @@ test('two people deciding one suggestion differently at once: one decision wins 
   await expect(text(ana).locator('del, ins')).toHaveCount(0);
   await expect(text(bea).locator('ins')).toHaveText('Q4');
   await bea.getByTestId('suggestion-reject').click();
-  // The room orders decisions: Bea's copy misses Ana's, so Bea waits for it
-  // and applies nothing meanwhile.
-  await bea.waitForTimeout(800);
-  await expect(text(bea).locator('ins')).toHaveText('Q4');
-  anaLink.release();
-  beaLink.release();
-  // With Ana's decision in, Bea's is answered: already accepted, left as it is.
+  // The room holds Ana's verdict: Bea's decision is denied, and commits nothing.
   await expect(bea.getByTestId('suggestion-notice')).toContainText(
     'Someone already accepted this suggestion',
   );
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+  anaLink.release();
+  beaLink.release();
 
   // Never both texts deleted: Ana's decision, the same on both.
   for (const page of [ana, bea]) {
@@ -314,7 +311,7 @@ test('two decisions sent in the same moment converge on one outcome', async ({
   await expect.poll(() => outcome(bea)).toBe(await outcome(ana));
 });
 
-test("undo after a decision doesn't bring the suggestion back: the decision is the room's, not on the page's undo", async ({
+test("a decision clears every page's undo history: nothing before it comes back", async ({
   context,
   otherContext,
 }) => {
@@ -334,15 +331,29 @@ test("undo after a decision doesn't bring the suggestion back: the decision is t
     await expect(text(page)).toContainText('Plan Bea');
     await expect(text(page)).toContainText('Ship in Q4 2027.');
   }
-  // Bea's undo takes back her own typing, never the decision.
-  await editor(bea).click({ position: { x: 4, y: 4 } });
-  await bea.keyboard.press('ControlOrMeta+z');
+  // A decision clears the undo history on every page: Bea's undo changes
+  // nothing that came before it, Ana's neither.
+  for (const page of [bea, ana]) {
+    await editor(page).click({ position: { x: 4, y: 4 } });
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+z');
+  }
+  await bea.waitForTimeout(300);
   for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Plan Bea');
     await expect(text(page)).toContainText('Ship in Q4 2027.');
-    await expect(text(page)).not.toContainText('Plan Bea');
     await expect(text(page).locator('del, ins')).toHaveCount(0);
     await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
   }
+  // What she types after it undoes as usual.
+  await to(bea, 'start');
+  await bea.keyboard.press('End');
+  await bea.keyboard.type('!');
+  await expect(text(ana)).toContainText('Plan Bea!');
+  await bea.waitForTimeout(600);
+  await bea.keyboard.press('ControlOrMeta+z');
+  await expect(text(ana)).not.toContainText('Plan Bea!');
+  await expect(text(ana)).toContainText('Plan Bea');
 });
 
 test('the review card never covers the lines after the suggestion, wide or on a phone', async ({
@@ -475,7 +486,7 @@ test('overlapping decisions apply in room order: an insertion and a deletion ove
     await bea.waitForTimeout(150);
   }
   await beaAccept.click();
-  // Bea waits for Ana's decision before hers is granted.
+  // Bea's decision was computed without Ana's: stale until her copy holds it.
   await bea.waitForTimeout(800);
   await expect(text(bea).locator('del')).toHaveText('new');
   await expect(text(bea).locator('ins')).toHaveCount(1);
@@ -504,6 +515,10 @@ test('a to-do box is refused while suggesting, and AltGr typing never triggers a
     "Checking a to-do can't be suggested",
   );
   await expect(item).toHaveAttribute('aria-checked', 'false');
+  // A press on the line's text places the caret there, as ever.
+  await item.getByText('Book a room').click({ position: { x: 30, y: 6 } });
+  await page.keyboard.type('X');
+  await expect(item.locator('ins')).toHaveText('X');
   // AltGr reaches the page as Ctrl+Alt on Windows: never a shortcut.
   const before = await page.getByTestId('suggest-toggle').getAttribute('data-mode');
   await page.evaluate(() => {
@@ -595,11 +610,12 @@ test('Aa and Ask AI wait for Editing, and the mode switches from the keyboard', 
   await openNote(page, freshNoteId());
   await editor(page).click();
   await page.keyboard.type('Hello');
-  const toggle = page.getByTestId('suggest-toggle');
-  await expect(toggle).toHaveText('Editing');
+  // A toggle named by its word, pressed while suggesting.
+  const toggle = page.getByRole('button', { name: 'Suggesting', exact: true });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await chord(page, 'S');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(toggle).toHaveAttribute('data-mode', 'suggesting');
-  await expect(toggle).toHaveText('Suggesting');
   await expect(page.getByTestId('dock').getByRole('button', { name: 'Format' })).toBeDisabled();
   await expect(page.getByTestId('ask-ai')).toBeDisabled();
   // Markdown shortcuts are off: "# " stays text.

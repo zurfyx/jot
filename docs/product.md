@@ -42,15 +42,15 @@ version of the engine.
   Markdown shortcuts while typing; **Aa** in the bottom dock for block types and formats;
   a ⌘K menu (New note, Copy link, Toggle theme, Insert table, Go home). Collaborators'
   carets show their name and colour, and their avatars sit top right.
-- **Suggest instead of editing.** The dock's Editing switch (or ⌘⌥S, Ctrl+Alt+S off Mac)
-  turns to Suggesting: what you type is underlined in green, what you delete stays, struck
+- **Suggest instead of editing.** The dock's Suggesting toggle (or ⌘⌥S, Ctrl+Alt+S off Mac)
+  turns Suggesting on: what you type is underlined in green, what you delete stays, struck
   through in red, and replacing a word keeps both until someone decides. Everyone on the
   note sees the suggestion arrive with your name. Moving the caret into one (or pointing at
   it, or ⌘⌥N / ⌘⌥P) opens a card: who suggested what, when, Accept and Reject (⌘⌥A, ⌘⌥R);
   the dock's "3 suggestions" chip has Accept all and Reject all, which ask first. Decisions
-  are final, on everyone's undo too, and the note takes them one at a time: if two people
-  decide at once, the second waits a moment for the first and decides on top of it (told
-  when the first already settled the same suggestion). Deciding needs a connection.
+  are final: once one lands, nobody's undo reaches back past it. The note takes them one at
+  a time: if two people decide at once, the second is decided again on top of the first (or
+  told the first already settled the same suggestion). Deciding needs a connection.
   Suggesting covers text within a line: new lines, formatting, block types, to-do boxes,
   tables and Ask AI wait for Editing, and the page says
   so when something can't be suggested (D39).

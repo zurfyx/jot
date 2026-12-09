@@ -19,8 +19,9 @@ and the chrome.
 - **The editing is the library's.** Every jot editor carries `SuggestionExtension` (off)
   and `SuggestionMarkupExtension`; the note page's session turns Suggesting on per page
   (Editing by default, remembered for the tab in `sessionStorage`). The switch sits in the
-  dock after Aa, named by the mode it shows ("Editing" or "Suggesting"; on a phone the word
-  is read, not shown, and the pen gains a plus); ⌘⌥S (Ctrl+Alt+S) and ⌘K switch it. While
+  dock after Aa, a toggle named "Suggesting" and pressed while the page suggests (on a phone
+  the word is read, not shown; pressed, the pen gains a plus); ⌘⌥S (Ctrl+Alt+S) and ⌘K
+  switch it. While
   Suggesting, what the library can't record is off: Aa, the markdown shortcuts, the code
   block's language picker, ⌘K → Insert table, a to-do's box, and Ask AI (jot AI writes as a
   collaborator, not as a suggestion; switching stops a running request, and its write checks
@@ -35,44 +36,38 @@ and the chrome.
   id stays. A record is untrusted: a time from the future reads as unknown, and a record is
   "You", and counts for `isOwnSuggestion`, only when it names this browser's person **and**
   one of this browser's own Yjs client ids wrote it (anyone with the link can copy a person
-  id; nobody can write under another browser's client id). A record goes with its
-  suggestion: in the decision's own write, or when its author's page sees the suggestion
-  leave the note (an undo; a redo writes it again). Ids are `s` and 22 base64url characters.
-- **Decisions are ordered by the room.** The room orders decisions and their effects, not
-  just verdicts:
-  - Every decision the room grants gets the next number, logged in SQLite
-    (`decision_log`), beside the first verdict for each id (`suggestion_decisions`). The
-    page's write of a decision records that number in a fourth root, `jot-decisions`
-    (`DECISIONS_ROOT`, key `seq`), in the same Yjs transaction as its effect.
-  - A page asks (`MESSAGE_DECIDE`: request number, verdict, the last decision its copy holds,
-    up to 256 ids). The room grants decision n + 1 only when its own copy of the note holds
-    decision n and the page's copy does too; otherwise the page asks again shortly. So every
-    decision is computed on a copy that holds every earlier one, and two decisions made at
-    once apply one after the other, whatever they overlap. Only the sender hears the answer.
-  - Per id: never decided, the verdict is recorded and allowed; decided the same way, it is
-    allowed again (it finishes a suggestion that came back, under a new number); decided the
-    other way, denied; not in the note's text at all, missing, with the verdict it was decided
-    with if it was (the room reads which suggestion ids the note's Yjs items carry, never
-    Lexical), and missing ids cost nothing.
-  - A decision granted to a page that never wrote it (closed, offline, refused) is not lost:
-    after a 4 s grace the room hands it, with its number, to whoever asks next, and to every
-    page that connects; that page applies it first. Whoever finishes it applies exactly the
-    room's verdict.
-  - The page applies a granted decision to the note's Y.Doc, not through its editor: a
-    headless edit (`editYState`) of the note's state with the batch functions, written as one
-    "jot decisions" writer per page, applied under an origin naming the binding, so the
-    offline session keeps it on the device like the page's own edits (D38), and the binding
-    reads it as an applied update, on no undo stack.
-  - **A decision is final on every page's undo.** When a transaction that sets
-    `jot-decisions` lands on a page (its own decision or another's, through the relay), every
-    undo and redo step there forgets the parts that would take the decided suggestion back:
-    the text an accepted insertion kept (undoing its typing would delete agreed text) and text
-    inside a decided mark that was deleted before the decision (undoing that would restore
-    text nobody decided on). The rest of each step stays undoable.
-  - A socket the fence keeps out (D34), a stuck note, or a socket past 60 requests a minute
-    decides nothing; past 20,000 decided ids in one note, new ids are refused (D16). Deciding
-    needs a connection: offline, the page says so and applies nothing. The records go with
-    the note at expiry (D06).
+  id; nobody can write under another browser's client id). A record is deleted only in its
+  decision's write; one an undo brings back without its record is written again. Ids are
+  `s` and 22 base64url characters.
+- **Decisions are committed by the room.** The room orders decisions and their effects, not
+  just verdicts, and owns their sequence:
+  - The page computes the decision's Yjs update against its copy of the note (a headless
+    edit, `editYState`, with the batch functions, deleting the decided suggestions' records,
+    as a new "jot decisions" client per attempt) and sends it (`MESSAGE_DECIDE`: request
+    number, verdict, `base` = the number of the last decision its copy holds, up to 256 ids,
+    the update).
+  - The room commits it only when no id has the other verdict and `base` is its stored
+    decision number: it applies the update to its document as it applies any client's
+    (relayed to everyone, the sender included), then in one SQLite transaction records the
+    verdicts, takes the next number and stores the note; it answers the sender allowed and
+    tells every socket the new number (`MESSAGE_DECIDED`, request 0), which it also sends
+    after each socket's sync step 2. A socket delivers in order, so a page that has heard
+    number n holds every decision up to n.
+  - Otherwise nothing is applied: **stale** (another decision went first) carries the number
+    to catch up to, and the page waits for it, computes again and resends, waiting longer
+    each time (stale requests cost nothing); **denied** names the ids decided the other way,
+    with their verdicts, and the page decides the rest; **refused** is a fenced socket
+    (D34), a stuck note, a note at its cap (D05), a socket past 60 commits a minute, or past
+    20,000 decided ids (D16). The same verdict again is committed (it finishes a suggestion
+    that came back, a replica's copy).
+  - A decision is in the room's state, with its verdict, or it isn't: nothing is left for a
+    page to write later.
+  - Deciding needs a connection: offline, the page says so and applies nothing. The records
+    go with the note at expiry (D06).
+  - **A decision clears every page's undo history.** When one lands on a page (its own, or
+    another page's number rising past the one it held), the binding's UndoManager forgets
+    both stacks. Undo never reaches a decided suggestion's text, wherever it sits (a table,
+    a run nested in another).
 - **Review.** A card for the suggestion at the caret (or under the pointer) shows the
   author, what they suggested and when, with Accept and Reject, each named for its suggestion
   ("Accept Ana's suggested replacement: …"). It never covers the lines after the suggestion:
@@ -99,24 +94,27 @@ and the chrome.
 - The registry already maps browsers to people for blame; one more small root keeps
   suggestions attributable after reloads and across tabs without accounts.
 - A per-id first verdict orders verdicts but not their effects: each page computes its
-  decision on the copy it has. Numbering decisions, carrying the number in the note, and
-  granting the next one only on a copy that holds the last makes the effects sequential
-  without the Worker running Lexical (D03, D34): the room reads two things from Yjs items
-  (the number and which suggestion ids are present) and never the document's meaning.
+  decision on the copy it has. Committing the computed update in the room, against the
+  room's own sequence, makes the effects sequential without the Worker running Lexical
+  (D03, D34), and leaves nothing for a page to write later: no number in the note to forge
+  or roll back, no decision granted but missing.
+- Clearing the undo history is sound for every shape a suggestion can take (inside a table,
+  nested in another run); taking only the decided parts out of undo steps would have to
+  follow every one of them.
 
 ## Consequences
 
-- Decisions on one note are serial: a page whose copy lags waits for the last decision
-  (about one relay round trip, more on a slow link, up to 8 s before it says so).
-- Undo can't take back a decision; deciding is final, as on a server. An undo right after
-  it takes back the person's own last edit, without the decided parts.
-- A decision is a headless edit of the whole note: proportional to the note's size (2 MB at
-  most), once per click.
-- A decision write the relay refuses at the cap (D05) stays missing; after the grace every
-  page that asks is handed it and is refused the same way, so decisions on a full note stop.
-- Deploys: a page sends `decide` (66) only to a room that knows it; Workers deploys the
-  Worker, its Durable Object class and the assets together, and a code update restarts the
-  objects, so a page and its room run one release. A page of this release meeting an older
-  room (only while a deploy rolls) has its socket closed on 66 and reconnects; the decision
-  is not made and the page says the note didn't answer.
-- Suggesting mode inherits the library's limits (text within one paragraph; see its docs).
+- Decisions on one note are serial: a page whose copy lags computes again once it holds the
+  last decision (about one relay round trip, more on a slow link, up to 8 s before it says
+  so).
+- Undo can't take back a decision, and no edit made before a decision (on any page) can be
+  undone after it; edits after it undo as usual.
+- A decision is a headless edit of the whole note, on the page: proportional to the note's
+  size (2 MB at most), once per click and per stale retry.
+- Deploys: a page sends `decide` (66) only to a room that knows this form; Workers deploys
+  the Worker, its Durable Object class and the assets together, and a code update restarts
+  the objects, so a page and its room run one release. A page of this release meeting an
+  older room (only while a deploy rolls) has its socket closed on 66 and reconnects; the
+  decision is not made and the page says the note didn't answer.
+- Suggesting mode inherits the library's limits (text within one paragraph, nothing inside
+  code; see its docs).

@@ -251,44 +251,43 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   language, and a block with no language read as JavaScript; and, from the source,
   only the lazy `editor/code/highlight.ts` imports `@lexical/code-prism`, which no page,
   note or inspector reaches statically;
-- suggestions (D39, `editor/suggestions/suggestions.test.ts`, `undo.ts` through it,
-  `place.test.ts`, `shared/decisions.test.ts`), with pages joined through a relay whose
-  room orders decisions as the Durable Object does (a page's incoming updates can be held):
-  the decide and decided messages round-trip (a query with no ids, pending decisions),
-  refuse oversized and malformed requests and read a truncated one as malformed; minted ids
-  are what the room takes; records parse defensively, a time from the future reads as
-  unknown, and each carries its writer's client id; the controller records the ids it mints
-  and names authors from the people registry, and a stranger's record claiming this
-  person's id is "Someone" and not theirs; a decision applies only once the room grants it,
-  on every page, with its number and without its record; the author's undo after her
-  replacement was accepted (her unrelated earlier step kept and undoable) never deletes both
-  texts or brings the suggestion back, and the decider's undo after a reject is harmless;
-  an insertion and a deletion over one word decided on two pages, one not seeing the other's
-  decision, apply in room order and end as the same decisions one after the other do; a
-  decision granted to a page that never wrote it is applied by the next page, then that
-  page's on top; nothing is decided offline (with the notice); Accept all decides every
-  suggestion jot minted and skips others; a decision is stored by the offline session as the
-  page's own edit (a plain collaborator's origin is not); the review card's place: beside
-  the text where the margin holds it (narrowed to it), under the last line, above a line text
-  follows or the dock would cover, over the text at the top of a phone's window, always
-  between the top bar and the dock and inside the window; the title reads the accepted view
-  and a copy the preview, never both texts; jot AI refuses a block that holds a suggestion;
-  and a release at schema version 1 can't open a note this release wrote as editable (D40);
+- suggestions (D39, `editor/suggestions/suggestions.test.ts`, `place.test.ts`,
+  `shared/decisions.test.ts`), with pages joined through a relay whose room commits
+  decisions as the Durable Object does (a page's incoming updates and decision numbers can
+  be held, in order): the decide and decided messages round-trip and refuse empty,
+  oversized and malformed requests, reading a truncated one as malformed; minted ids are
+  what the room takes; records parse defensively, a time from the future reads as unknown,
+  and each carries its writer's client id; the controller records the ids it mints and
+  names authors from the people registry, and a stranger's record claiming this person's id
+  is "Someone" and not theirs; a decision applies only once the room commits it, on every
+  page, without its record; a decision that lands clears every page's undo and redo (an
+  unrelated earlier step can't be undone, a later one can), and the author's undo after an
+  accepted replacement, one inside a table she made, and one with another suggestion nested
+  in it all keep the accepted text; deleting her own suggestion and undoing that keeps its
+  record; an insertion and a deletion over one word, decided by two pages while one doesn't
+  see the other's decision, commit in room order (the stale one computed again on top) and
+  end as one after the other does, both orders checked; a denial names who won and the rest
+  of the batch commits; nothing is decided offline (with the notice); Accept all decides
+  every suggestion jot minted and skips others; the review card's place: beside the text
+  where the margin holds it (narrowed to it), under the last line, above a line text follows
+  or the dock would cover, over the text at the top of a phone's window, always between the
+  top bar and the dock and inside the window; the title reads the accepted view and a copy
+  the preview, never both texts; jot AI refuses a block that holds a suggestion; and a
+  release at schema version 1 can't open a note this release wrote as editable (D40);
 - deleted content is compacted out of the stored row;
 - format items the clients keep (a bold around text another client deleted) are stored
   and relayed as they are: the room's document has Yjs's format cleanup off and sends no
   deletions of its own;
-- suggestion decisions (D39, `decisions.test.ts`), on notes whose text carries real
-  suggestion marks: the first verdict is granted under the next number, recorded and logged,
-  the other denied, only the sender answered; a copy that misses the last decision (or a room
-  whose document does) is told to ask again and is granted on top of it once it holds it;
-  two decisions sent at once get one grant and one retry; after the grace a decision nobody
-  wrote is handed to whoever asks, and unasked to a page that connects; the same verdict
-  again finishes a suggestion that came back under a new number; a batch is decided per id,
-  and an id the note doesn't carry is missing and costs nothing; a query with no ids is
-  answered, a hibernated socket decides after eviction, and decisions go at expiry; a socket
-  the fence keeps out decides nothing, one past 60 requests a minute is refused, and past
-  the per-note limit new ids are refused; a malformed decide closes only its socket;
+- suggestion decisions (D39, `decisions.test.ts`): a committed decision's update reaches
+  every client with the new number after it, and the verdict is recorded; the other verdict
+  is denied with the verdict held and nothing applied; a decision computed on a stale base
+  gets the number to catch up to and commits once based on it; two sent at once commit one
+  (the other denied for one id, stale for two); the same verdict again commits, keeping the
+  first record; the effect, the verdict and the number are stored together and a page that
+  connects after an eviction is told the number; a hibernated socket decides after eviction,
+  and decisions go at expiry; a socket the fence keeps out commits nothing; stale requests
+  cost nothing, commits past 60 a minute are refused, and new ids past the per-note limit
+  are refused; a malformed decide (or update) closes only its socket;
 - malformed ids, `public` included, get 400 on both routes;
 - note and API responses (400, 404, 426 and the 101 upgrade) carry
   `X-Robots-Tag: noindex, nofollow`.
@@ -548,13 +547,14 @@ Durable Objects, over real WebSockets.
   notice, and so is Tab, at a line's start (no indent) and inside it (no tab); ⌘⌥N and ⌘⌥A
   accept from the keyboard; Accept all and Reject all ask with the count, then decide two at
   once; two people deciding at once without seeing each other (their incoming updates held):
-  the second waits for the first decision, applies nothing meanwhile, and is told it was
-  already accepted, and two decisions pressed in the same moment converge on one outcome,
-  never both texts deleted; an undo after a decision takes back the decider's own typing,
-  not the decision, and the author's undo after her replacement was accepted keeps the
-  accepted text, in both windows; an insertion and a deletion over one word, decided by two
-  people while one doesn't see the other's decision, end in room order (the word gone); a
-  to-do's box is refused while suggesting, and Ctrl+Alt with AltGr never switches the mode;
+  the second is told it was already accepted and applies nothing, and two decisions pressed
+  in the same moment converge on one outcome, never both texts deleted; after a decision
+  neither window's undo changes anything before it, and a later edit undoes as usual; the
+  author's undo after her replacement was accepted keeps the accepted text; an insertion and
+  a deletion over one word, decided by two people while one doesn't see the other's
+  decision, end in room order (the word gone); a to-do's box is refused while suggesting
+  while a press on its text places the caret, and Ctrl+Alt with AltGr never switches the
+  mode; suggesting inside a code block is refused with its notice;
   the review card never covers the lines after the suggestion (beside the text at 1280,
   letting presses through at the top of a 390 window) and the next line takes a click while
   it shows; after a reload the suggestion, its author and the mode stay, and the author's

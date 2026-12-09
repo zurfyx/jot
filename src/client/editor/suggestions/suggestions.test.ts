@@ -7,10 +7,9 @@ import {
 } from '@lexical/mark';
 import { createYDoc, YCollabExtension } from '@lexical/y';
 import { readYState, seedYState } from '@lexical/y/headless';
-import { attachYOfflineSession, openYOfflineStore } from '@lexical/y/offline';
 import type { WebsocketProvider } from '@y/websocket';
 import * as Y from '@y/y';
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { $createTableCellNode, $createTableNode, $createTableRowNode } from '@lexical/table';
 import {
   $createParagraphNode,
   $createRangeSelection,
@@ -27,21 +26,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type DecidedAnswer,
-  decisionSeqOf,
-  type DecisionResult,
   encodeDecided,
-  type LoggedDecision,
   readDecide,
   type Verdict,
 } from '../../../shared/decisions';
 import { jotNodesExtension } from '../../../shared/nodes';
 import {
-  DECIDE_DONE,
-  DECIDE_PENDING,
-  DECIDE_RETRY,
-  DECISION_ALLOW,
-  DECISION_DENY,
-  DECISIONS_ROOT,
+  DECIDED_ALLOWED,
+  DECIDED_DENIED,
+  DECIDED_SEQ,
+  DECIDED_STALE,
   MESSAGE_DECIDE,
   MESSAGE_DECIDED,
   SUGGESTIONS_ROOT,
@@ -52,7 +46,7 @@ import { SCHEMA_VERSION } from '../../../shared/schema';
 import { writeEntry } from '../blame/registry';
 import { jotEditorExtension } from '../extensions';
 import { $targetBetween } from '../ai/markdown';
-import { appliedDecision, applyDecision, createSuggestions } from './controller';
+import { createSuggestions } from './controller';
 import { $acceptedTextOf, copyableText } from './readers';
 import {
   newSuggestionId,
@@ -65,98 +59,68 @@ import {
 /**
  * A relay and its room, as the note's Durable Object is to pages
  * (src/worker/room.ts, decisions.ts, tested in workerd): a server document
- * every page syncs with through it (a page's incoming updates can be held, as
- * a slow link holds them), and the room's decision order: the first verdict
- * per id, the log of granted decisions, a decision granted only to a copy
- * that holds the last one, once the server's copy holds it too.
+ * every page syncs with through it, and the room's commit rule: a decision is
+ * committed only when no id has the other verdict and its base is the note's
+ * last decision; its update is then applied and relayed to every page, the
+ * sender included, followed by the new number. A page's incoming content can
+ * be held, as a slow link holds it.
  */
-function relay({ graceMs = 60_000 } = {}) {
+function relay() {
   const server = createYDoc();
-  const pages: { doc: Y.Doc; held: Uint8Array[] | null }[] = [];
+  type Event = { update: Uint8Array } | { seq: number };
+  const pages: {
+    doc: Y.Doc;
+    held: Event[] | null;
+    deliver: (event: Event) => void;
+  }[] = [];
   const decided = new Map<string, Verdict>();
-  const log: (LoggedDecision & { at: number })[] = [];
-  server.on('update', (update: Uint8Array, origin: unknown) => {
+  const committed: { seq: number; verdict: Verdict; ids: readonly string[] }[] = [];
+  let seq = 0;
+  const send = (event: Event, except?: Y.Doc) => {
     for (const page of pages) {
-      if (page.doc === origin) {
+      if (page.doc === except) {
         continue;
       }
       if (page.held === null) {
-        Y.applyUpdate(page.doc, update, 'relay');
+        page.deliver(event);
       } else {
-        page.held.push(update);
+        page.held.push(event);
       }
     }
+  };
+  server.on('update', (update: Uint8Array, origin: unknown) => {
+    send({ update }, origin instanceof Y.Doc ? origin : undefined);
   });
   const answer = (frame: Uint8Array): DecidedAnswer => {
     const decoder = decoding.createDecoder(frame);
     expect(decoding.readVarUint(decoder)).toBe(MESSAGE_DECIDE);
     const request = readDecide(decoder);
-    const base = { request: request.request, seq: 0, results: [], pending: [] };
-    const applied = decisionSeqOf(server.get(DECISIONS_ROOT).getAttr('seq'));
-    const last = log.at(-1);
-    const lastSeq = last?.seq ?? 0;
-    if (applied < lastSeq) {
-      return Date.now() - last!.at < graceMs
-        ? { ...base, status: DECIDE_RETRY }
-        : {
-            ...base,
-            status: DECIDE_PENDING,
-            pending: log
-              .filter((e) => e.seq > applied)
-              .map(({ seq, verdict, ids }) => ({ seq, verdict, ids })),
-          };
+    const held = request.ids
+      .filter((id) => decided.has(id) && decided.get(id) !== request.verdict)
+      .map((id) => ({ id, verdict: decided.get(id)! }));
+    if (held.length > 0) {
+      return { request: request.request, status: DECIDED_DENIED, seq, held };
     }
-    if (request.seen < lastSeq) {
-      return { ...base, status: DECIDE_RETRY };
+    if (request.base !== seq) {
+      return { request: request.request, status: DECIDED_STALE, seq, held: [] };
     }
-    const results: DecisionResult[] = [];
-    const allowed: string[] = [];
+    Y.applyUpdate(server, request.update, 'decision');
     for (const id of request.ids) {
-      const held = decided.get(id);
-      if (held === undefined || held === request.verdict) {
+      if (!decided.has(id)) {
         decided.set(id, request.verdict);
-        allowed.push(id);
-        results.push({ id, outcome: DECISION_ALLOW, verdict: request.verdict });
-      } else {
-        results.push({ id, outcome: DECISION_DENY, verdict: held });
       }
     }
-    let seq = 0;
-    if (allowed.length > 0) {
-      seq = lastSeq + 1;
-      log.push({ seq, verdict: request.verdict, ids: allowed, at: Date.now() });
-    }
-    return { ...base, status: DECIDE_DONE, seq, results };
+    seq++;
+    committed.push({ seq, verdict: request.verdict, ids: request.ids });
+    queueMicrotask(() => send({ seq }));
+    return { request: request.request, status: DECIDED_ALLOWED, seq, held: [] };
   };
   return {
     server,
     decided,
-    log,
-    /** Joins a page's document to the relay. */
-    join(doc: Y.Doc) {
-      const page = { doc, held: null as Uint8Array[] | null };
-      pages.push(page);
-      Y.applyUpdate(doc, Y.encodeStateAsUpdate(server), 'relay');
-      doc.on('update', (update: Uint8Array, origin: unknown) => {
-        if (origin !== 'relay') {
-          Y.applyUpdate(server, update, doc);
-        }
-      });
-      return {
-        hold() {
-          page.held = [];
-        },
-        release() {
-          const held = page.held ?? [];
-          page.held = null;
-          for (const update of held) {
-            Y.applyUpdate(doc, update, 'relay');
-          }
-        },
-      };
-    },
-    /** Enough of a WebsocketProvider for the decision channel, answered by this room. */
-    provider(online = true) {
+    committed,
+    /** Joins a page's document to the relay, with the provider its controller talks to. */
+    join(doc: Y.Doc, online = true) {
       const provider = {
         messageHandlers: [] as ((e: encoding.Encoder, d: decoding.Decoder) => void)[],
         wsconnected: online,
@@ -165,17 +129,50 @@ function relay({ graceMs = 60_000 } = {}) {
           readyState: 1,
           send(frame: Uint8Array) {
             const reply = encodeDecided(answer(frame));
-            queueMicrotask(() => {
-              const decoder = decoding.createDecoder(reply);
-              expect(decoding.readVarUint(decoder)).toBe(MESSAGE_DECIDED);
-              provider.messageHandlers[MESSAGE_DECIDED]!(encoding.createEncoder(), decoder);
-            });
+            queueMicrotask(() => hear(reply));
           },
         },
         on() {},
         off() {},
       };
-      return provider as unknown as WebsocketProvider;
+      const hear = (frame: Uint8Array) => {
+        const decoder = decoding.createDecoder(frame);
+        expect(decoding.readVarUint(decoder)).toBe(MESSAGE_DECIDED);
+        provider.messageHandlers[MESSAGE_DECIDED]?.(encoding.createEncoder(), decoder);
+      };
+      const page = {
+        doc,
+        held: null as Event[] | null,
+        deliver: (event: Event) => {
+          if ('update' in event) {
+            Y.applyUpdate(doc, event.update, 'relay');
+          } else if (online) {
+            hear(encodeDecided({ request: 0, status: DECIDED_SEQ, seq: event.seq, held: [] }));
+          }
+        },
+      };
+      pages.push(page);
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(server), 'relay');
+      doc.on('update', (update: Uint8Array, origin: unknown) => {
+        if (origin !== 'relay') {
+          Y.applyUpdate(server, update, doc);
+        }
+      });
+      // After the sync, the note's decision number (once the controller listens).
+      queueMicrotask(() => page.deliver({ seq }));
+      return {
+        provider: provider as unknown as WebsocketProvider,
+        hold() {
+          page.held = [];
+        },
+        release() {
+          const held = page.held ?? [];
+          page.held = null;
+          for (const event of held) {
+            page.deliver(event);
+          }
+        },
+      };
     },
   };
 }
@@ -185,7 +182,7 @@ type Relay = ReturnType<typeof relay>;
 /** A note page on the relay: its document, editor (with the binding) and controller. */
 function page(room: Relay, personId: string, { online = true } = {}) {
   const doc = createYDoc();
-  const link = room.join(doc);
+  const link = room.join(doc, online);
   const editor = buildEditorFromExtensions(
     defineExtension({
       name: 'test/suggestions',
@@ -204,7 +201,7 @@ function page(room: Relay, personId: string, { online = true } = {}) {
     noteId: 'AAAAAAAAAAAAAAAAAAAAAA',
     editor,
     doc,
-    provider: room.provider(online),
+    provider: link.provider,
     personId,
   });
   const history = getExtensionDependencyFromEditor(editor, YCollabExtension).output.collab.history!;
@@ -239,7 +236,9 @@ function write(editor: LexicalEditor, text: string) {
 function markReplacement(editor: LexicalEditor, id: string) {
   editor.update(
     () => {
-      const text = $getRoot().getAllTextNodes()[0]!;
+      const text = $getRoot()
+        .getAllTextNodes()
+        .find((n) => n.getTextContent().includes('Q3Q4'))!;
       const at = text.getTextContent().indexOf('Q3Q4');
       $addMarkID(SuggestedDeletionExtension, id, $range(text, at, at + 2));
       $addMarkID(SuggestedInsertionExtension, id, $range($textNodeStarting('Q4'), 0, 2));
@@ -256,6 +255,9 @@ function writeReplacement(editor: LexicalEditor, id: string) {
 function plain(editor: LexicalEditor): string {
   return editor.getEditorState().read(() => $getRoot().getTextContent());
 }
+
+/** Lets queued relay deliveries run. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** Past the undo stack's capture time, so two edits are two steps. */
 const apart = () => new Promise((resolve) => setTimeout(resolve, 600));
@@ -341,7 +343,7 @@ describe('the controller (D39)', () => {
     ana.suggestions.dispose();
   });
 
-  it('applies a decision only once the room grants it, with its number, and deletes its record', async () => {
+  it('applies a decision only once the room commits it, on every page, and deletes its record', async () => {
     const room = relay();
     const ana = page(room, 'ana');
     const bea = page(room, 'bea');
@@ -349,23 +351,24 @@ describe('the controller (D39)', () => {
     writeRecords(ana.doc, ['s1'], 'ana');
     expect(plain(bea.editor)).toBe('Ship in Q3Q4 2027.');
     await bea.suggestions.decide(VERDICT_ACCEPT, ['s1']);
+    await settle();
     for (const p of [ana, bea]) {
       expect(plain(p.editor)).toBe('Ship in Q4 2027.');
-      expect(appliedDecision(p.doc)).toBe(1);
       expect(readRecords(p.doc).has('s1')).toBe(false);
     }
+    expect(room.committed).toEqual([{ seq: 1, verdict: VERDICT_ACCEPT, ids: ['s1'] }]);
     expect(bea.suggestions.notice.peek()?.text).toBe('Suggestion accepted.');
     ana.suggestions.dispose();
     bea.suggestions.dispose();
   });
 
-  it("keeps a decision final on the author's undo: undoing the accepted replacement never deletes both texts", async () => {
+  it("a decision that lands clears every page's undo and redo: the author's undo never takes accepted text", async () => {
     const room = relay();
     const ana = page(room, 'ana');
     const bea = page(room, 'bea');
-    write(ana.editor, 'Ship in Q3Q4 2027.');
+    write(bea.editor, 'Ship in Q3Q4 2027.');
     await apart();
-    // Ana's own step: an unrelated word, then (a step apart) her suggestion.
+    // Ana's own steps: an unrelated paragraph, then her suggestion.
     ana.editor.update(
       () => {
         $getRoot().append($createParagraphNode().append($createTextNode('Book a room.')));
@@ -374,42 +377,122 @@ describe('the controller (D39)', () => {
     );
     await apart();
     markReplacement(ana.editor, 's1');
-    await apart();
     expect(ana.history.canUndo).toBe(true);
     await bea.suggestions.decide(VERDICT_ACCEPT, ['s1']);
-    expect(plain(ana.editor)).toContain('Ship in Q4 2027.');
-    // Ana's undo takes back her own steps, never the accepted text.
-    while (ana.history.canUndo) {
-      ana.history.undo();
-      expect(plain(ana.editor)).toContain('Q4');
-      expect(plain(ana.editor)).not.toContain('Q3');
-      expect(ana.suggestions.pending.peek()).toEqual([]);
-    }
-    // Her unrelated word went with her own undo, as before.
-    expect(plain(ana.editor)).not.toContain('Book a room.');
-    expect(plain(bea.editor)).toBe(plain(ana.editor));
+    await settle();
+    // Bea's decision landed on Ana's page: nothing before it can be undone
+    // there (the unrelated paragraph included, the cost D39 accepts).
+    expect(ana.history.canUndo).toBe(false);
+    expect(bea.history.canUndo).toBe(false);
+    ana.history.undo();
+    expect(plain(ana.editor)).toBe('Ship in Q4 2027.\n\nBook a room.');
+    // Later edits are undoable as usual.
+    await apart();
+    ana.editor.update(
+      () => {
+        $getRoot().append($createParagraphNode().append($createTextNode('Later.')));
+      },
+      { discrete: true },
+    );
+    expect(ana.history.canUndo).toBe(true);
+    ana.history.undo();
+    expect(plain(ana.editor)).toBe('Ship in Q4 2027.\n\nBook a room.');
     ana.suggestions.dispose();
     bea.suggestions.dispose();
   });
 
-  it("keeps a decision final on the decider's undo too, and a reject leaves the author's undo harmless", async () => {
+  it("keeps accepted text inside a table the author made, after the author's undo", async () => {
     const room = relay();
     const ana = page(room, 'ana');
     const bea = page(room, 'bea');
-    write(ana.editor, 'Ship in Q3Q4 2027.');
+    ana.editor.update(
+      () => {
+        const cell = $createTableCellNode().append(
+          $createParagraphNode().append($createTextNode('Ship in Q3Q4 2027.')),
+        );
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Plan')))
+          .append($createTableNode().append($createTableRowNode().append(cell)));
+      },
+      { discrete: true },
+    );
     await apart();
     markReplacement(ana.editor, 's1');
-    await apart();
-    await ana.suggestions.decide(VERDICT_REJECT, ['s1']);
-    expect(plain(bea.editor)).toBe('Ship in Q3 2027.');
-    ana.history.undo();
-    expect(plain(ana.editor)).toBe('Ship in Q3 2027.');
-    expect(ana.suggestions.pending.peek()).toEqual([]);
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['s1']);
+    await settle();
+    for (let i = 0; i < 3; i++) {
+      ana.history.undo();
+    }
+    for (const p of [ana, bea]) {
+      expect(plain(p.editor)).toContain('Ship in Q4 2027.');
+      expect(p.editor.getEditorState().read(() => $getRoot().getChildrenSize())).toBe(2);
+    }
     ana.suggestions.dispose();
     bea.suggestions.dispose();
   });
 
-  it('applies overlapping decisions in room order: an insertion and a deletion over one word', async () => {
+  it("keeps an accepted suggestion with another nested in it, after the author's undo", async () => {
+    const room = relay();
+    const ana = page(room, 'ana');
+    const bea = page(room, 'bea');
+    write(bea.editor, 'a plan');
+    await apart();
+    // Ana inserts "brand new " (s1); Bea suggests deleting "new" inside it (s2).
+    ana.editor.update(
+      () => {
+        const text = $getRoot().getAllTextNodes()[0]!;
+        text.setTextContent('a brand new plan');
+        $addMarkID(SuggestedInsertionExtension, 's1', $range(text, 2, 12));
+      },
+      { discrete: true },
+    );
+    await apart();
+    bea.editor.update(
+      () => {
+        const node = $getRoot()
+          .getAllTextNodes()
+          .find((n) => n.getTextContent().includes('new'))!;
+        const at = node.getTextContent().indexOf('new');
+        $addMarkID(SuggestedDeletionExtension, 's2', $range(node, at, at + 3));
+      },
+      { discrete: true },
+    );
+    await ana.suggestions.decide(VERDICT_ACCEPT, ['s1']);
+    await settle();
+    for (let i = 0; i < 3; i++) {
+      ana.history.undo();
+    }
+    for (const p of [ana, bea]) {
+      expect(plain(p.editor)).toBe('a brand new plan');
+      expect(p.suggestions.pending.peek()).toEqual(['s2']);
+    }
+    ana.suggestions.dispose();
+    bea.suggestions.dispose();
+  });
+
+  it("keeps the author's record when she deletes her own suggestion and undoes that", async () => {
+    const room = relay();
+    const ana = page(room, 'ana');
+    write(ana.editor, 'Ship in Q3Q4 2027.');
+    await apart();
+    ana.suggestions.setSuggesting(true);
+    const mode = getExtensionDependencyFromEditor(ana.editor, SuggestionExtension).output;
+    const id = mode.createSuggestionID.peek()('ana');
+    markReplacement(ana.editor, id);
+    await settle();
+    expect(readRecords(ana.doc).get(id)?.personId).toBe('ana');
+    await apart();
+    write(ana.editor, 'Gone.');
+    await settle();
+    ana.history.undo();
+    await settle();
+    expect(ana.suggestions.pending.peek()).toEqual([id]);
+    expect(readRecords(ana.doc).get(id)?.personId).toBe('ana');
+    ana.suggestions.dispose();
+  });
+
+  it('commits overlapping decisions in room order: the later one is computed again on top of the first', async () => {
     // "new" is Ana's pending insertion s1, and Bea's pending deletion s2 over it.
     const overlapping = (editor: LexicalEditor) => {
       editor.update(
@@ -427,38 +510,38 @@ describe('the controller (D39)', () => {
         { discrete: true },
       );
     };
-    // In order (the control): accepting s1, then s2, removes the word.
-    const control = relay();
-    const solo = page(control, 'solo');
-    overlapping(solo.editor);
-    await solo.suggestions.decide(VERDICT_ACCEPT, ['s1']);
-    await solo.suggestions.decide(VERDICT_ACCEPT, ['s2']);
-    expect(plain(solo.editor)).toBe('a  plan');
-    solo.suggestions.dispose();
-    // The other order is a sequential outcome too: accepting the deletion of a
-    // pending insertion first leaves the text to the insertion's verdict.
-    const reverse = page(relay(), 'solo');
-    overlapping(reverse.editor);
-    await reverse.suggestions.decide(VERDICT_ACCEPT, ['s2']);
-    await reverse.suggestions.decide(VERDICT_ACCEPT, ['s1']);
-    expect(plain(reverse.editor)).toBe('a new plan');
-    reverse.suggestions.dispose();
+    // One after the other, in both orders (the controls).
+    for (const [first, second, expected] of [
+      ['s1', 's2', 'a  plan'],
+      ['s2', 's1', 'a new plan'],
+    ] as const) {
+      const solo = page(relay(), 'solo');
+      overlapping(solo.editor);
+      await settle();
+      await solo.suggestions.decide(VERDICT_ACCEPT, [first]);
+      await solo.suggestions.decide(VERDICT_ACCEPT, [second]);
+      expect(plain(solo.editor)).toBe(expected);
+      solo.suggestions.dispose();
+    }
 
     // Two pages, Bea seeing nothing of Ana's decision until her link is back.
     const room = relay();
     const ana = page(room, 'ana');
     const bea = page(room, 'bea');
     overlapping(ana.editor);
+    await settle();
     expect(plain(bea.editor)).toBe('a new plan');
     bea.link.hold();
     await ana.suggestions.decide(VERDICT_ACCEPT, ['s1']);
     const late = bea.suggestions.decide(VERDICT_ACCEPT, ['s2']);
-    // The room makes Bea wait for decision 1; then she decides on top of it.
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    expect(room.log.map((e) => e.seq)).toEqual([1]);
+    // Bea's decision was computed on decision 0: stale until she holds decision 1.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(room.committed.map((c) => c.seq)).toEqual([1]);
+    expect(plain(bea.editor)).toBe('a new plan');
     bea.link.release();
     await late;
-    expect(room.log.map((e) => [e.seq, e.ids])).toEqual([
+    await settle();
+    expect(room.committed.map((c) => [c.seq, c.ids])).toEqual([
       [1, ['s1']],
       [2, ['s2']],
     ]);
@@ -469,28 +552,35 @@ describe('the controller (D39)', () => {
     bea.suggestions.dispose();
   });
 
-  it('finishes a granted decision whose page went: the next page applies it, then decides on top', async () => {
-    const room = relay({ graceMs: 0 });
+  it('a denial names who won; the rest of a batch is committed', async () => {
+    const room = relay();
     const ana = page(room, 'ana');
     const bea = page(room, 'bea');
-    write(ana.editor, 'Ship in Q3Q4 2027. one two');
-    markReplacement(ana.editor, 's1');
+    write(ana.editor, 'one two');
     ana.editor.update(
       () => {
-        const text = $textNodeStarting(' 2027.');
-        const at = text.getTextContent().indexOf('two');
-        $addMarkID(SuggestedDeletionExtension, 's2', $range(text, at, at + 3));
+        const text = $getRoot().getAllTextNodes()[0]!;
+        $addMarkID(SuggestedDeletionExtension, 'sa', $range(text, 0, 3));
       },
       { discrete: true },
     );
-    // Decision 1 granted to a page that never wrote it.
-    room.decided.set('s1', VERDICT_REJECT);
-    room.log.push({ seq: 1, verdict: VERDICT_REJECT, ids: ['s1'], at: 0 });
-    await bea.suggestions.decide(VERDICT_ACCEPT, ['s2']);
-    for (const p of [ana, bea]) {
-      expect(plain(p.editor)).toBe('Ship in Q3 2027. one ');
-      expect(appliedDecision(p.doc)).toBe(2);
-    }
+    ana.editor.update(
+      () => {
+        const text = $textNodeStarting(' two');
+        $addMarkID(SuggestedDeletionExtension, 'sb', $range(text, 1, 4));
+      },
+      { discrete: true },
+    );
+    await settle();
+    // The room already holds "reject" for sa (decided on a copy Bea hasn't seen).
+    room.decided.set('sa', VERDICT_REJECT);
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['sa', 'sb']);
+    await settle();
+    expect(room.committed.map((c) => c.ids)).toEqual([['sb']]);
+    expect(plain(bea.editor)).toBe('one ');
+    expect(bea.suggestions.notice.peek()?.text).toBe(
+      '1 suggestion was already decided the other way and left as it is.',
+    );
     ana.suggestions.dispose();
     bea.suggestions.dispose();
   });
@@ -531,50 +621,6 @@ describe('the controller (D39)', () => {
     expect(suggestions.pending.peek()).toEqual(['raw/id']);
     expect(suggestions.notice.peek()?.text).toBe('2 suggestions accepted.');
     suggestions.dispose();
-  });
-
-  it("stores a decision on the device: the offline session counts it as this page's edit (D38)", async () => {
-    const room = relay();
-    const ana = page(room, 'ana');
-    writeReplacement(ana.editor, 's1');
-    const opened = await openYOfflineStore({
-      idb: { indexedDB: new IDBFactory(), IDBKeyRange },
-      locks: {
-        request: (_name: string, callback: (lock: unknown) => Promise<unknown>) => callback({}),
-        query: () => Promise.resolve({ held: [] }),
-      } as never,
-    });
-    if (!opened.ok) {
-      throw new Error(opened.error.message);
-    }
-    const collab = getExtensionDependencyFromEditor(ana.editor, YCollabExtension).output.collab;
-    const session = attachYOfflineSession({
-      binding: collab,
-      key: 'AAAAAAAAAAAAAAAAAAAAAA',
-      epoch: 'g1',
-      loaded: null,
-      offline: { stage: 'replay', store: opened.value, persist: 'unsynced' },
-      stopSync: () => {},
-      onError: () => {},
-    });
-    const verdict = await session.serverEpoch('g1');
-    if (verdict.kind === 'same') {
-      verdict.markSynced();
-    }
-    await session.flush();
-    expect(session.hasUnsyncedEdits).toBe(false);
-    // A decision applied as a plain collaborator's update would not be kept.
-    applyDecision(ana.doc, VERDICT_ACCEPT, ['s1'], 1, 'someone');
-    expect(session.hasUnsyncedEdits).toBe(false);
-    writeReplacement(ana.editor, 's2');
-    if (verdict.kind === 'same') {
-      verdict.markSynced();
-    }
-    await session.flush();
-    await ana.suggestions.decide(VERDICT_REJECT, ['s2']);
-    expect(session.hasUnsyncedEdits).toBe(true);
-    session.dispose();
-    ana.suggestions.dispose();
   });
 });
 

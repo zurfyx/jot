@@ -93,20 +93,6 @@ export function readRecords(doc: Y.Doc, now: number = Date.now()): Map<string, S
   return records;
 }
 
-/** Deletes the records of `ids` (decided, or gone from the note), under SUGGESTIONS_ORIGIN. */
-export function deleteRecords(doc: Y.Doc, ids: Iterable<string>): void {
-  const root = suggestionsRoot(doc);
-  const present = [...ids].filter((id) => root.hasAttr(id));
-  if (present.length === 0) {
-    return;
-  }
-  doc.transact(() => {
-    for (const id of present) {
-      root.deleteAttr(id);
-    }
-  }, SUGGESTIONS_ORIGIN);
-}
-
 /**
  * Records `ids` as `personId`'s, made now, in one transaction under
  * SUGGESTIONS_ORIGIN. An id already recorded keeps its record: the first
