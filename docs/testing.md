@@ -251,52 +251,44 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   language, and a block with no language read as JavaScript; and, from the source,
   only the lazy `editor/code/highlight.ts` imports `@lexical/code-prism`, which no page,
   note or inspector reaches statically;
-- suggestions (D39, `editor/suggestions/suggestions.test.ts`, `shared/decisions.test.ts`):
-  the decide and decided messages round-trip, refuse empty, oversized and malformed requests
-  and read a truncated one as malformed; minted ids are what the room takes; records parse
-  defensively and an id's first record stays; the controller records the ids it mints once
-  they reach the document and names authors from the people registry ("You" for this
-  person); a decision applies only once the room allows it, nothing when it denies it (with
-  the notice) or without a connection, and the same verdict again finishes it; Accept all
-  decides every pending suggestion together; a decision is on no undo stack (an undo after
-  it takes back the page's own last step, and the suggestion stays decided), and a decided
-  suggestion that comes back is finished only with the room's verdict; the review card's
-  place: beside the text where the margin holds it (narrowed to it), under the last line,
-  above a line text follows, over the text at the top of a phone's window, and always inside
-  the window; the title reads the accepted view and a copy
-  the preview, never both texts; jot AI refuses a block that holds a suggestion; and a
-  release at schema version 1 can't open a note this release wrote as editable (D40);
-- the build's `_headers` rules (D33, `scripts/headers.test.ts`): a content-hashed name is
-  told from any other; each text file gets its type and each hashed asset a year's
-  `immutable` caching, file by file, with no pattern, nothing for HTML and nothing for a
-  name without a hash; rules are counted one per path, against Cloudflare's 100.
-
-## Durable Object (`pnpm test`, project `workers`)
-
-`@cloudflare/vitest-plugin` (the successor of `@cloudflare/vitest-pool-workers`) runs the
-real Worker and `NoteRoom` inside workerd with SQLite storage (D11). A small Yjs 14 client
-(`src/worker/test-client.ts`) speaks the same protocol as `@y/websocket`.
-
-- two WebSocket clients converge, and a late joiner gets the merged document;
-- awareness is relayed and a departure is announced;
-- an update that would pass 2 MB is rejected, its sender told, and others never see it;
-- state survives eviction with hibernated sockets, and a reload from storage;
-- the last client leaving saves at once;
-- the expiry alarm is 90 days out and deletes storage when it fires;
-- malformed frames close only their socket;
-- an abnormal close (1006) or a socket error saves and closes without throwing, a dead
-  peer during a departure's awareness removal throws nothing, and a failed save is
-  logged with its handler and close code, still closes the socket and is retried;
+- suggestions (D39, `editor/suggestions/suggestions.test.ts`, `undo.ts` through it,
+  `place.test.ts`, `shared/decisions.test.ts`), with pages joined through a relay whose
+  room orders decisions as the Durable Object does (a page's incoming updates can be held):
+  the decide and decided messages round-trip (a query with no ids, pending decisions),
+  refuse oversized and malformed requests and read a truncated one as malformed; minted ids
+  are what the room takes; records parse defensively, a time from the future reads as
+  unknown, and each carries its writer's client id; the controller records the ids it mints
+  and names authors from the people registry, and a stranger's record claiming this
+  person's id is "Someone" and not theirs; a decision applies only once the room grants it,
+  on every page, with its number and without its record; the author's undo after her
+  replacement was accepted (her unrelated earlier step kept and undoable) never deletes both
+  texts or brings the suggestion back, and the decider's undo after a reject is harmless;
+  an insertion and a deletion over one word decided on two pages, one not seeing the other's
+  decision, apply in room order and end as the same decisions one after the other do; a
+  decision granted to a page that never wrote it is applied by the next page, then that
+  page's on top; nothing is decided offline (with the notice); Accept all decides every
+  suggestion jot minted and skips others; a decision is stored by the offline session as the
+  page's own edit (a plain collaborator's origin is not); the review card's place: beside
+  the text where the margin holds it (narrowed to it), under the last line, above a line text
+  follows or the dock would cover, over the text at the top of a phone's window, always
+  between the top bar and the dock and inside the window; the title reads the accepted view
+  and a copy the preview, never both texts; jot AI refuses a block that holds a suggestion;
+  and a release at schema version 1 can't open a note this release wrote as editable (D40);
 - deleted content is compacted out of the stored row;
 - format items the clients keep (a bold around text another client deleted) are stored
   and relayed as they are: the room's document has Yjs's format cleanup off and sends no
   deletions of its own;
-- suggestion decisions (D39, `decisions.test.ts`): the first verdict is allowed, recorded
-  and the other denied, with only the sender answered; two opposite decisions sent at once
-  get one allow and one deny with the same verdict stored; the same verdict again is
-  allowed, and nothing reopens a verdict (the undo rule); a batch is decided per id; decisions survive eviction and go at expiry; a socket
-  the fence keeps out decides nothing; past the per-note limit new ids are refused; a
-  malformed decide closes only its socket;
+- suggestion decisions (D39, `decisions.test.ts`), on notes whose text carries real
+  suggestion marks: the first verdict is granted under the next number, recorded and logged,
+  the other denied, only the sender answered; a copy that misses the last decision (or a room
+  whose document does) is told to ask again and is granted on top of it once it holds it;
+  two decisions sent at once get one grant and one retry; after the grace a decision nobody
+  wrote is handed to whoever asks, and unasked to a page that connects; the same verdict
+  again finishes a suggestion that came back under a new number; a batch is decided per id,
+  and an id the note doesn't carry is missing and costs nothing; a query with no ids is
+  answered, a hibernated socket decides after eviction, and decisions go at expiry; a socket
+  the fence keeps out decides nothing, one past 60 requests a minute is refused, and past
+  the per-note limit new ids are refused; a malformed decide closes only its socket;
 - malformed ids, `public` included, get 400 on both routes;
 - note and API responses (400, 404, 426 and the 101 upgrade) carry
   `X-Robots-Tag: noindex, nofollow`.
@@ -314,8 +306,11 @@ original, and reads the same; the fresh copy keeps every format and suggestion m
 D42): a replacement, a deletion over someone's insertion, overlapping deletions, and 120
 random sequences of suggestion marks, edits and formats read the same through jot's editor
 (two of them lost a mark under a mask before ends were rewritten), a hand-built masked run's
-ends name their own starts, and an end without its start refuses the copy; a note whose migrated state passes a lowered cap becomes a
-fresh document under a new incarnation.
+ends name their own starts, ends in both forms (`[d]`, and `[client, clock]` naming another
+client's opener, at clock 0 too) in a note without suggestions are rewritten to `[d]`, a
+name the binding doesn't pair is copied as it is, an end whose opener was deleted names
+nothing, and an end naming an id the note lacks refuses the copy; a note whose migrated
+state passes a lowered cap becomes a fresh document under a new incarnation.
 
 Layout 3 notes, as every live note is before layout 4 (`src/shared/testing/layout3.ts`:
 states the layout 3 release seeded and edited with jot's node set, every node type and
@@ -551,15 +546,20 @@ Durable Objects, over real WebSockets.
   off on deletions; the other person's card and live region name Ana and the change, and
   their Reject restores the text on both; Enter in Suggesting mode is refused with its
   notice, and so is Tab, at a line's start (no indent) and inside it (no tab); ⌘⌥N and ⌘⌥A
-  accept from the keyboard; Accept all and Reject all decide two at once;
-  two people deciding at once without seeing each other (their incoming updates held) end
-  with the first decision on both and the other told, and two decisions pressed in the same
-  moment converge on one outcome, never both texts deleted; an undo after a decision takes back
-  the decider's own typing, not the decision, in both windows; the review card never covers
-  the lines after the suggestion (beside the text at 1280, letting presses through at the top
-  of a 390 window) and the next line takes a click while it shows; after a reload the suggestion,
-  its author and the mode stay, and the author's typing still joins their suggestion; Aa and
-  Ask AI are disabled and markdown shortcuts off while suggesting, and ⌘⌥S switches modes;
+  accept from the keyboard; Accept all and Reject all ask with the count, then decide two at
+  once; two people deciding at once without seeing each other (their incoming updates held):
+  the second waits for the first decision, applies nothing meanwhile, and is told it was
+  already accepted, and two decisions pressed in the same moment converge on one outcome,
+  never both texts deleted; an undo after a decision takes back the decider's own typing,
+  not the decision, and the author's undo after her replacement was accepted keeps the
+  accepted text, in both windows; an insertion and a deletion over one word, decided by two
+  people while one doesn't see the other's decision, end in room order (the word gone); a
+  to-do's box is refused while suggesting, and Ctrl+Alt with AltGr never switches the mode;
+  the review card never covers the lines after the suggestion (beside the text at 1280,
+  letting presses through at the top of a 390 window) and the next line takes a click while
+  it shows; after a reload the suggestion, its author and the mode stay, and the author's
+  typing still joins their suggestion; Aa and Ask AI are disabled and markdown shortcuts off
+  while suggesting, and ⌘⌥S switches modes;
 - the keyboard and pointer paths between features: Aa from the keyboard (the first item
   takes the focus, arrows wrap past the last enabled item, Home goes back, Enter applies
   and gives the caret to the note); Aa → Link focuses its field and Esc returns to the

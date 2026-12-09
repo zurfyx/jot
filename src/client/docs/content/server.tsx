@@ -24,8 +24,18 @@ const MESSAGES: [number, string, string, string][] = [
   [MESSAGE_QUERY_AWARENESS, 'query awareness', 'to server', 'none; answered with every state'],
   [MESSAGE_NOTE_STATUS, 'note status', 'to client', 'stored bytes, flags (1: update refused)'],
   [MESSAGE_NOTE_FENCE, 'note fence', 'to client', 'verdict, generation, may seed (handshake only)'],
-  [MESSAGE_DECIDE, 'decide', 'to server', 'a verdict for suggestion ids (accept or reject)'],
-  [MESSAGE_DECIDED, 'decided', 'to client', 'per id: allowed or denied, the first verdict'],
+  [
+    MESSAGE_DECIDE,
+    'decide',
+    'to server',
+    'a verdict for suggestion ids, and the last decision the copy holds',
+  ],
+  [
+    MESSAGE_DECIDED,
+    'decided',
+    'to client',
+    'granted (with its number), ask again, or decisions to apply first',
+  ],
 ];
 
 /** The relay's shape: browsers, the Worker, one Durable Object per note, SQLite. */

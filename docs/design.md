@@ -129,10 +129,13 @@ playground needs: no toolbar is always there.
   AI…** and **⋯**, with the suggestions chip and the blame chip right before ⋯ while there
   are suggestions and while blame shows. Aa and Ask AI are disabled while the note is read
   only or the page suggests.
-  - **The mode switch** (D39) says the mode: a pen and "Editing", quiet, or "Suggesting" in
-    `--accent` on `--select` (`aria-pressed`); under 480px only the pen. ⌘⌥S toggles it.
+  - **The mode switch** (D39) says the mode, and its word is its name: a pen and "Editing",
+    quiet, or a pen with a plus and "Suggesting" in `--accent` on `--select`; under 480px
+    only the pen, which still differs by shape, the word left to screen readers. ⌘⌥S
+    toggles it.
   - **"3 suggestions"** on `--hover` (under 480px only "3", the word left to screen readers) opens a menu: Next and Previous suggestion with their
-    shortcuts, then Accept all and Reject all.
+    shortcuts, then Accept all and Reject all, which turn into a question with the count
+    ("Accept all 3 suggestions? This can't be undone.") and a dark confirm and quiet Cancel.
   - **Aa** opens block types (Text, Heading 1 to 3, Bulleted, Numbered and Todo lists,
     Quote, Code, each with its markdown shortcut as a hint) and a row of inline formats
     (bold, italic, underline, strikethrough, inline code, link). Pointer presses keep the
@@ -188,14 +191,15 @@ playground needs: no toolbar is always there.
     on `--bg` with the menus' border and soft shadow, rising in like the dock's popovers. A
     line per suggestion: the author's colour dot, "**Ana** suggested a replacement · 5 min
     ago" in `--muted`, the change ("~~Q3~~ → Q4", up to three lines), then the dark Accept
-    (✓) and quiet Reject (✗) buttons. Several suggestions at one place are stacked with
-    hairlines. It never hides the lines after the suggestion: it sits beside the text in the
-    right margin when there is room (narrower down to 240px), under the line only when
-    nothing follows, otherwise above the line, inside the window; at the very top of a phone's
-    window, with text below, it goes under the line and lets presses through but for its
-    buttons.
+    (✓) and quiet Reject (✗) buttons, named for their suggestion ("Accept Ana's suggested
+    replacement: Q4"). Several suggestions at one place are stacked with hairlines. It never
+    hides the lines after the suggestion: it sits beside the text in the right margin when
+    there is room (narrower down to 240px), under the line only when nothing follows and the
+    dock leaves room, otherwise above the line, between the top bar and the dock; at the very
+    top of a phone's window, with text below, it goes over the text and lets presses through
+    but for its buttons. It moves with the text as anyone edits.
   - **Notices** (a refused edit, a decision, one that lost to another person's): a dark pill
-    above the dock in `--btn`, for four seconds.
+    above the dock in `--btn`, for four seconds, in one status region that stays mounted.
 - **Blame** (D19), drawn over the page without changing it:
   - a 2px underline in each author's `--peer-*` colour (the CSS Custom Highlight API);
   - in the margin, a 3px bar per run of lines with the same main author, and their name

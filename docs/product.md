@@ -47,10 +47,12 @@ version of the engine.
   through in red, and replacing a word keeps both until someone decides. Everyone on the
   note sees the suggestion arrive with your name. Moving the caret into one (or pointing at
   it, or ⌘⌥N / ⌘⌥P) opens a card: who suggested what, when, Accept and Reject (⌘⌥A, ⌘⌥R);
-  the dock's "3 suggestions" chip has Accept all and Reject all. If two people decide the
-  same suggestion differently at once, the first decision the note receives wins and the
-  other person is told. Deciding needs a connection. Suggesting covers text within a line:
-  new lines, formatting, block types, tables and Ask AI wait for Editing, and the page says
+  the dock's "3 suggestions" chip has Accept all and Reject all, which ask first. Decisions
+  are final, on everyone's undo too, and the note takes them one at a time: if two people
+  decide at once, the second waits a moment for the first and decides on top of it (told
+  when the first already settled the same suggestion). Deciding needs a connection.
+  Suggesting covers text within a line: new lines, formatting, block types, to-do boxes,
+  tables and Ask AI wait for Editing, and the page says
   so when something can't be suggested (D39).
 - **See who wrote what.** ⋯ → Show blame underlines each person's text in their colour and
   puts a bar with their name beside each run of lines they wrote most of. A "Blame" chip

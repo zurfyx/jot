@@ -73,10 +73,10 @@ How expensive is this to get wrong?
 | [D36](D36-layout-4-migrated-on-first-open.md)           | Notes move to `@lexical/y` layout 4, migrated on their first open                   | HIGH   | `PROPOSED` |
 | [D37](D37-saved-means-acknowledged.md)                  | "Saved" means the relay acknowledged it; leaving asks only where nothing is kept    | LOW    | `PROPOSED` |
 | [D38](D38-local-edits-on-this-device.md)                | Local edits: every edit the server hasn't taken is kept on this device; 90 days     | MED    | `DECIDED`  |
-| [D39](D39-suggestions-ordered-by-the-room.md)           | Suggestions on `@lexical/mark`; authors in the note; decisions ordered by the room  | MED    | `PROPOSED` |
+| [D39](D39-suggestions-ordered-by-the-room.md)           | Suggestions on `@lexical/mark`; authors in the note; decisions in room order        | MED    | `PROPOSED` |
 | [D40](D40-older-tabs-fenced-by-schema-2.md)             | Older tabs open notes with suggestions read only, through schema version 2          | MED    | `PROPOSED` |
 | [D41](D41-readers-read-the-accepted-view.md)            | Readers outside the editor read the accepted view or the preview                    | LOW    | `PROPOSED` |
-| [D42](D42-fresh-copy-rewrites-run-ends.md)              | The fresh copy rewrites paired-run ends to its own ids; refuses an unpaired one     | LOW    | `PROPOSED` |
+| [D42](D42-fresh-copy-rewrites-run-ends.md)              | The fresh copy rewrites paired-run ends to its own ids; refuses a missing opener    | LOW    | `PROPOSED` |
 
 ## Superseded
 
