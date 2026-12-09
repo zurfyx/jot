@@ -435,6 +435,14 @@ describe('the controller (D39)', () => {
     await solo.suggestions.decide(VERDICT_ACCEPT, ['s2']);
     expect(plain(solo.editor)).toBe('a  plan');
     solo.suggestions.dispose();
+    // The other order is a sequential outcome too: accepting the deletion of a
+    // pending insertion first leaves the text to the insertion's verdict.
+    const reverse = page(relay(), 'solo');
+    overlapping(reverse.editor);
+    await reverse.suggestions.decide(VERDICT_ACCEPT, ['s2']);
+    await reverse.suggestions.decide(VERDICT_ACCEPT, ['s1']);
+    expect(plain(reverse.editor)).toBe('a new plan');
+    reverse.suggestions.dispose();
 
     // Two pages, Bea seeing nothing of Ana's decision until her link is back.
     const room = relay();
