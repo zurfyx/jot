@@ -33,7 +33,7 @@ import {
   SUGGESTION_REFUSED_COMMAND,
 } from '@lexical/mark';
 import { DEFAULT_ROOT_NAME, type YBinding, YCollabExtension } from '@lexical/y';
-import { createYWriter, editYState } from '@lexical/y/headless';
+import { createYWriter, editYState, type YWriter } from '@lexical/y/headless';
 import type { WebsocketProvider } from '@y/websocket';
 import * as Y from '@y/y';
 import {
@@ -169,15 +169,17 @@ function $sorted(nodes: LexicalNode[]): LexicalNode[] {
  * A decision's Yjs update (D39), computed against the note's Y.Doc and not
  * applied: a headless edit (`editYState`) of the note's state with the batch
  * functions (insertions before deletions, as the previews show), deleting the
- * decided suggestions' records in the same transaction. Each attempt writes as
- * a new "jot decisions" client, so an update the room refuses leaves no gap in
- * a client's clocks. Null when it changes nothing (none of the ids is in the
+ * decided suggestions' records in the same transaction, as the page's "jot
+ * decisions" writer: it continues one client id while the page holds its last
+ * update, and takes a new one after an update the room refused (so no client's
+ * clocks have a gap). Null when it changes nothing (none of the ids is in the
  * note) or the note can't take it.
  */
 export function computeDecision(
   doc: Y.Doc,
   verdict: Verdict,
   ids: readonly string[],
+  writer: YWriter = createYWriter('jot decisions'),
 ): Uint8Array | null {
   try {
     const { update } = editYState(
@@ -191,7 +193,7 @@ export function computeDecision(
         }
       },
       {
-        writer: createYWriter('jot decisions'),
+        writer,
         allowedRoots: [DEFAULT_ROOT_NAME, SUGGESTIONS_ROOT],
         transact: (copy) => {
           const records = copy.get(SUGGESTIONS_ROOT);
@@ -248,7 +250,11 @@ export function createSuggestions({
   // A decision that lands (another page's, or this one's) is final: this
   // page's undo and redo forget everything before it (D39).
   const forgetHistory = () => binding?.undoManager?.clear();
-  const channel: DecisionChannel = createDecisionChannel(provider, forgetHistory);
+  const channel: DecisionChannel = createDecisionChannel(provider, {
+    apply: (update) => Y.applyUpdate(doc, update, provider),
+    landed: forgetHistory,
+  });
+  const writer = createYWriter('jot decisions');
 
   let records: Map<string, SuggestionRecord> = readRecords(doc);
   let registry: Registry = readRegistry(doc, localIdentity());
@@ -348,8 +354,6 @@ export function createSuggestions({
     mode.suggesting.value = true;
   }
 
-  // Ids this page minted that reach the document get their record, in a
-  // transaction of their own once the editor's update is written.
   // Ids this page minted that reach the document get their record, in a
   // transaction of its own once the editor's update is written, and again if
   // an undo brings one back without it. Records go only with decisions.
@@ -454,11 +458,14 @@ export function createSuggestions({
         continue;
       }
       ids = ids.filter(inNote);
-      const update = ids.length === 0 ? null : computeDecision(doc, verdict, ids);
+      const update = ids.length === 0 ? null : computeDecision(doc, verdict, ids, writer);
       if (update === null) {
         return { status: 'gone', ids: [], held: [] };
       }
       const answer = await channel.decide({ verdict, base, ids, update }, left);
+      if (disposed) {
+        return { status: 'refused', ids: [], held: [] };
+      }
       if (answer.status === DECIDED_ALLOWED) {
         // In the room already (and on its way back): applied here at once,
         // under an origin naming the binding, so the offline session keeps it.

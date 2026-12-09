@@ -33,6 +33,7 @@ import {
 import { jotNodesExtension } from '../../../shared/nodes';
 import {
   DECIDED_ALLOWED,
+  DECIDED_COMMIT,
   DECIDED_DENIED,
   DECIDED_SEQ,
   DECIDED_STALE,
@@ -67,7 +68,8 @@ import {
  */
 function relay() {
   const server = createYDoc();
-  type Event = { update: Uint8Array } | { seq: number };
+  type Event = { update: Uint8Array } | { seq: number } | { commit: Uint8Array; seq: number };
+  const delivered: ((doc: Y.Doc, event: Event) => void)[] = [];
   const pages: {
     doc: Y.Doc;
     held: Event[] | null;
@@ -89,7 +91,10 @@ function relay() {
     }
   };
   server.on('update', (update: Uint8Array, origin: unknown) => {
-    send({ update }, origin instanceof Y.Doc ? origin : undefined);
+    // A committed decision goes out with its number, in one message.
+    if (origin !== 'decision') {
+      send({ update }, origin instanceof Y.Doc ? origin : undefined);
+    }
   });
   const answer = (frame: Uint8Array): DecidedAnswer => {
     const decoder = decoding.createDecoder(frame);
@@ -112,13 +117,18 @@ function relay() {
     }
     seq++;
     committed.push({ seq, verdict: request.verdict, ids: request.ids });
-    queueMicrotask(() => send({ seq }));
+    const commit = { commit: request.update, seq };
+    queueMicrotask(() => send(commit));
     return { request: request.request, status: DECIDED_ALLOWED, seq, held: [] };
   };
   return {
     server,
     decided,
     committed,
+    /** Runs after each delivery to a page, in the same task. */
+    onDelivered(listener: (doc: Y.Doc, event: Event) => void) {
+      delivered.push(listener);
+    },
     /** Joins a page's document to the relay, with the provider its controller talks to. */
     join(doc: Y.Doc, online = true) {
       const provider = {
@@ -146,8 +156,23 @@ function relay() {
         deliver: (event: Event) => {
           if ('update' in event) {
             Y.applyUpdate(doc, event.update, 'relay');
+          } else if ('commit' in event) {
+            if (online) {
+              hear(
+                encodeDecided({
+                  request: 0,
+                  status: DECIDED_COMMIT,
+                  seq: event.seq,
+                  held: [],
+                  update: event.commit,
+                }),
+              );
+            }
           } else if (online) {
             hear(encodeDecided({ request: 0, status: DECIDED_SEQ, seq: event.seq, held: [] }));
+          }
+          for (const listener of delivered) {
+            listener(doc, event);
           }
         },
       };
@@ -397,6 +422,33 @@ describe('the controller (D39)', () => {
     expect(ana.history.canUndo).toBe(true);
     ana.history.undo();
     expect(plain(ana.editor)).toBe('Ship in Q4 2027.\n\nBook a room.');
+    ana.suggestions.dispose();
+    bea.suggestions.dispose();
+  });
+
+  it('applies a committed decision and clears the history in the same callback: no undo between them', async () => {
+    const room = relay();
+    const ana = page(room, 'ana');
+    const bea = page(room, 'bea');
+    write(bea.editor, 'Ship in Q3Q4 2027.');
+    await apart();
+    markReplacement(ana.editor, 's1');
+    expect(ana.history.canUndo).toBe(true);
+    const seen: { text: string; canUndo: boolean }[] = [];
+    room.onDelivered((doc, event) => {
+      if (doc === ana.doc && 'commit' in event) {
+        seen.push({
+          text: doc.get('lexical-y').toString().includes('Q3') ? 'both' : 'accepted',
+          canUndo: ana.history.canUndo,
+        });
+      }
+    });
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['s1']);
+    await settle();
+    // The moment Ana's page had the accepted text, it had no undo left.
+    expect(seen).toEqual([{ text: 'accepted', canUndo: false }]);
+    ana.history.undo();
+    expect(plain(ana.editor)).toBe('Ship in Q4 2027.');
     ana.suggestions.dispose();
     bea.suggestions.dispose();
   });

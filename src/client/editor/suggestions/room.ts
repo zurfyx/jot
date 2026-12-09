@@ -2,9 +2,11 @@
  * The page's side of the room's decision protocol (D39): sends MESSAGE_DECIDE
  * on the note's socket and resolves each request with the room's
  * MESSAGE_DECIDED answer, and keeps the number of the last decision the room
- * has announced on this page's socket. The room announces it after the sync
- * step 2 and after every decision's update, on the same socket, so once the
- * page has heard number n its copy holds every decision up to n.
+ * has announced on this page's socket. A committed decision arrives as one
+ * message, its update with its number: the page applies the update and clears
+ * its undo history in that one callback. On connect the number comes before
+ * the sync step 2, so the history is cleared before the state that holds the
+ * decisions arrives; the page takes the number as its base only once synced.
  */
 import type { WebsocketProvider } from '@y/websocket';
 
@@ -14,7 +16,7 @@ import {
   encodeDecide,
   readDecided,
 } from '../../../shared/decisions';
-import { DECIDED_SEQ, MESSAGE_DECIDED } from '../../../shared/protocol';
+import { DECIDED_COMMIT, DECIDED_SEQ, MESSAGE_DECIDED } from '../../../shared/protocol';
 
 /** Why a decision got no answer: no open socket, or none in time. */
 export class DecisionUnavailable extends Error {
@@ -40,19 +42,27 @@ interface Waiting {
   timer: ReturnType<typeof setTimeout>;
 }
 
-/**
- * `onLanded(seq)` runs when a decision this page didn't know of lands: the
- * number rose past one the page already held (not the first it hears).
- */
+export interface DecisionHandlers {
+  /** Applies a committed decision's update to the page's document. */
+  apply: (update: Uint8Array) => void;
+  /** A decision this page didn't know of landed (or one was committed): clear the history. */
+  landed: () => void;
+}
+
 export function createDecisionChannel(
   provider: WebsocketProvider,
-  onLanded: (seq: number) => void = () => {},
+  handlers: DecisionHandlers = { apply: () => {}, landed: () => {} },
 ): DecisionChannel {
   let nextRequest = 1;
   let known: number | null = null;
   const waiting = new Map<number, Waiting>();
   const reachers = new Set<() => void>();
 
+  const wakeAll = () => {
+    for (const wake of [...reachers]) {
+      wake();
+    }
+  };
   const learn = (seq: number) => {
     const previous = known;
     if (previous !== null && seq <= previous) {
@@ -60,17 +70,20 @@ export function createDecisionChannel(
     }
     known = seq;
     if (previous !== null) {
-      onLanded(seq);
+      handlers.landed();
     }
-    for (const wake of reachers) {
-      wake();
-    }
+    wakeAll();
   };
 
   provider.messageHandlers[MESSAGE_DECIDED] = (_encoder, decoder) => {
     const answer = readDecided(decoder);
     if (answer.request === 0) {
-      if (answer.status === DECIDED_SEQ) {
+      if (answer.status === DECIDED_COMMIT && answer.update !== undefined) {
+        // One callback: the decision's effect and the end of the history before it.
+        handlers.apply(answer.update);
+        handlers.landed();
+        learn(answer.seq);
+      } else if (answer.status === DECIDED_SEQ) {
         learn(answer.seq);
       }
       return;
@@ -91,7 +104,12 @@ export function createDecisionChannel(
       clearTimeout(entry.timer);
       entry.reject(new DecisionUnavailable('offline'));
     }
+    // A wait for a number ends too: the caller checks the connection.
+    closed = true;
+    wakeAll();
+    closed = false;
   };
+  let closed = false;
   const onStatus = ({ status }: { status: string }) => {
     if (status !== 'connected') {
       failAll();
@@ -112,7 +130,9 @@ export function createDecisionChannel(
           resolve(ok);
         };
         const wake = () => {
-          if (known !== null && known >= seq) {
+          if (closed) {
+            done(false);
+          } else if (known !== null && known >= seq) {
             done(true);
           }
         };
@@ -146,14 +166,14 @@ export function createDecisionChannel(
       // This page's own decision: known, and not a landing of someone else's.
       if (known === null || seq > known) {
         known = seq;
-        for (const wake of reachers) {
-          wake();
-        }
+        wakeAll();
       }
     },
     dispose() {
       provider.off('status', onStatus);
       failAll();
+      closed = true;
+      wakeAll();
       reachers.clear();
     },
   };

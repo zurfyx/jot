@@ -54,12 +54,14 @@ export const FENCE_REFUSE_LAYOUT = 3;
 export const MESSAGE_DECIDE = 66;
 
 /**
- * jot: the room's answer to MESSAGE_DECIDE, to its sender only, or (request 0,
- * DECIDED_SEQ) the number of the last decision the note holds, sent to every
- * socket after a decision's update and to each socket after its sync step 2.
- * Body: varuint request, varuint status (DECIDED_*), varuint the note's
- * decision number, varuint count, per id: varstring id, varuint the verdict
- * the room holds.
+ * jot: the room's answer to MESSAGE_DECIDE, to its sender only; or unasked
+ * (request 0) to sockets that connected with the `jd` parameter: the number of
+ * the note's last decision (DECIDED_SEQ, before each sync step 2), or a
+ * committed decision's update with its number (DECIDED_COMMIT, to every such
+ * socket; the others get the update as a plain sync update). Body: varuint
+ * request, varuint status (DECIDED_*), varuint the note's decision number,
+ * varuint count, per id: varstring id, varuint the verdict the room holds;
+ * for DECIDED_COMMIT, then varuint8array the update.
  */
 export const MESSAGE_DECIDED = 67;
 
@@ -78,6 +80,8 @@ export const DECIDED_DENIED = 2;
 export const DECIDED_REFUSED = 3;
 /** Unasked (request 0): the number of the last decision the note holds. */
 export const DECIDED_SEQ = 4;
+/** Unasked (request 0): a committed decision's update and its number, together. */
+export const DECIDED_COMMIT = 5;
 
 /**
  * The root that records who made each suggestion (D39): suggestion id to

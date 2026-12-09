@@ -28,6 +28,7 @@ import * as Y from '@y/y';
 import { defineExtension, type LexicalEditorWithDispose } from 'lexical';
 import * as decoding from 'lib0/decoding';
 
+import { DECISIONS_PARAM, DECISIONS_VERSION } from '../../shared/decisions';
 import { type Handshake, handshakeParams } from '../../shared/fence';
 import { NOTE_SOCKET_BASE, notePath } from '../../shared/ids';
 import { type CapState, capState } from '../../shared/limits';
@@ -363,6 +364,12 @@ export function createNoteSession(
   // seed layout and features); never by hand.
   const handshake = (): Handshake =>
     LAYOUT_HANDLE.handshake({ generation, material: localWrites || generation !== null });
+  // The socket's parameters: the handshake, and that this page speaks the
+  // decision messages (D39).
+  const socketParams = (): Record<string, string> => ({
+    ...handshakeParams(handshake()),
+    [DECISIONS_PARAM]: DECISIONS_VERSION,
+  });
 
   const updateCap = () => {
     bytes.value = Math.max(serverBytes.value, localBytes.value);
@@ -387,7 +394,7 @@ export function createNoteSession(
     if (origin !== provider) {
       if (!localWrites) {
         localWrites = true;
-        provider.params = handshakeParams(handshake());
+        provider.params = socketParams();
       }
       try {
         for (const struct of Y.decodeUpdate(update).structs) {
@@ -460,7 +467,7 @@ export function createNoteSession(
     // the server ever delivers updates to this document (D34: `peers: false`).
     disableBc: true,
     // The fence's handshake (D34), re-read on every reconnect.
-    params: handshakeParams(handshake()),
+    params: socketParams(),
   });
 
   let restored: Unconfirmed | null = null;
@@ -674,7 +681,7 @@ export function createNoteSession(
     // completed (D34): the next connection presents it.
     if (offered !== null && generation === null) {
       generation = offered;
-      provider.params = handshakeParams(handshake());
+      provider.params = socketParams();
     }
     // A no-op after the first time. The binding's content-hashed seed keeps
     // two clients opening an empty note at once from doubling it. Before
@@ -771,7 +778,7 @@ export function createNoteSession(
   // The handshake is re-read for the next connection (the URL is built when
   // a socket opens): after a close, before the provider reconnects.
   const refreshHandshake = () => {
-    provider.params = handshakeParams(handshake());
+    provider.params = socketParams();
   };
   provider.on('connection-close', refreshHandshake);
   provider.on('status', onStatus);

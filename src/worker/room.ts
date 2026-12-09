@@ -16,6 +16,9 @@ import {
   UPLOAD_MAX_BYTES,
 } from '../shared/fence';
 import {
+  DECISIONS_PARAM,
+  DECISIONS_VERSION,
+  type DecideRequest,
   encodeDecided,
   MalformedDecision,
   MAX_DECISIONS_PER_MINUTE,
@@ -31,6 +34,7 @@ import {
   FENCE_BOOTSTRAP,
   FENCE_REFUSE_LAYOUT,
   FENCE_STALE,
+  DECIDED_COMMIT,
   DECIDED_SEQ,
   MESSAGE_AWARENESS,
   MESSAGE_DECIDE,
@@ -94,11 +98,22 @@ import {
 } from './quarantine';
 import { noteTag, shadowReceipt } from './shadow';
 import { freshCopy } from './copy';
-import { allowedAnswer, check, decisionSeq, record, refusedAnswer } from './decisions';
+import {
+  allowedAnswer,
+  check,
+  decisionSeq,
+  record,
+  refusedAnswer,
+  staleAnswer,
+  suggestionIdsIn,
+} from './decisions';
 import { LAYOUT_FLOOR } from './steps';
 
 /** Header the Worker uses to tell a note's Durable Object its id. */
 export const NOTE_ID_HEADER = 'x-jot-note';
+
+/** The origin a committed decision is applied to the live note under: sent by receiveDecide, not the relay. */
+const DECISION_ORIGIN = Symbol('jot decision');
 
 /**
  * What a socket is to the room (D34): admitted at a generation, a capture
@@ -123,6 +138,8 @@ interface SocketAttachment {
   snap?: boolean;
   /** The handshake it presented (stale captures name their source with it). */
   hs?: Handshake | null;
+  /** It speaks the decision messages (D39): it gets decisions with their numbers. */
+  jd?: boolean;
   /** Its decisions committed this minute: [the minute's start, the count] (D16, D39). */
   dq?: [number, number];
 }
@@ -206,7 +223,11 @@ export class NoteRoom extends DurableObject<Env> {
     this.doc = createYDoc(state);
     this.size = 0;
     this.pending = 0;
-    this.doc.on('update', (update: Uint8Array) => {
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      // A committed decision goes out with its number (receiveDecide).
+      if (origin === DECISION_ORIGIN) {
+        return;
+      }
       // Every admitted client gets every update, the sender included:
       // @y/websocket counts its own updates as confirmed when they come back.
       const encoder = encoding.createEncoder();
@@ -285,6 +306,15 @@ export class NoteRoom extends DurableObject<Env> {
       return;
     }
     const state = Y.encodeStateAsUpdate(this.doc);
+    this.writeRow(state);
+    this.dirty = false;
+    this.size = state.byteLength;
+    this.pending = 0;
+    this.broadcast(encodeNoteStatus(this.size, 0));
+  }
+
+  /** Stores a document state as the note's row. */
+  private writeRow(state: Uint8Array): void {
     this.ensureSchema();
     this.ctx.storage.sql.exec(
       `INSERT INTO note (id, name, state, saved_at) VALUES (0, ?, ?, ?)
@@ -294,10 +324,6 @@ export class NoteRoom extends DurableObject<Env> {
       toArrayBuffer(state),
       Date.now(),
     );
-    this.dirty = false;
-    this.size = state.byteLength;
-    this.pending = 0;
-    this.broadcast(encodeNoteStatus(this.size, 0));
   }
 
   /**
@@ -669,6 +695,7 @@ export class NoteRoom extends DurableObject<Env> {
             clocks: {},
             role: 'admit',
             gen: room.generation,
+            jd: url.searchParams.get(DECISIONS_PARAM) === DECISIONS_VERSION,
           } satisfies SocketAttachment);
           if (handshake !== null) {
             server.send(
@@ -901,9 +928,13 @@ export class NoteRoom extends DurableObject<Env> {
         const encoder = encoding.createEncoder();
         encoding.writeVarUint(encoder, MESSAGE_SYNC);
         syncProtocol.writeSyncStep2(encoder, this.doc, stateVector);
+        // The number of the last decision first, then the state that holds
+        // it (D39): a page clears its undo on the number, and takes it as its
+        // base only once synced. Only to pages that speak the messages.
+        if (this.speaksDecisions(ws)) {
+          ws.send(this.seqMessage());
+        }
         ws.send(encoding.toUint8Array(encoder));
-        // After the state, the number of the last decision it holds (D39).
-        ws.send(this.seqMessage());
         return;
       }
       case SYNC_STEP_2:
@@ -1094,16 +1125,19 @@ export class NoteRoom extends DurableObject<Env> {
   /**
    * A client asks to commit a decision it computed (D39, `decisions.ts`). The
    * room commits it only when no id has the other verdict and its base is the
-   * note's last decision: it applies the update as it applies any client's
-   * (relayed to everyone, the sender included), then in one transaction
-   * records the verdicts, takes the next number and stores the note, and
-   * tells every socket the new number. Otherwise nothing is applied: the
-   * sender hears stale (with the number to catch up to), denied (with the
-   * verdicts held) or refused. A socket that is not admitted at the note's
-   * generation, a stuck note, or a socket past its rate commits nothing.
+   * note's last decision, and stages it first: the update is applied to a copy
+   * of the note, which must hold all it depends on (else stale: the page syncs
+   * and resends) and differ from the note (else refused), and fit the cap. One
+   * transaction then stores that state as the note, records the verdicts of
+   * the ids the note carries as suggestions and takes the next number. Only
+   * once it commits is the update applied to the live note and sent, with its
+   * number, in one message (to a page that doesn't speak the messages, as a
+   * plain update). A failed transaction leaves the note and every page as
+   * they were. A socket that is not admitted at the note's generation, a stuck
+   * note, or a socket past its rate commits nothing.
    */
   private receiveDecide(ws: WebSocket, decoder: decoding.Decoder, admitted: boolean): void {
-    let request;
+    let request: DecideRequest;
     try {
       request = readDecide(decoder);
       // Throws if it isn't a Yjs update.
@@ -1115,27 +1149,96 @@ export class NoteRoom extends DurableObject<Env> {
       throw new MalformedMessage(`decide: ${String(error)}`);
     }
     const sql = this.ctx.storage.sql;
+    const refused = () => ws.send(encodeDecided(refusedAnswer(request, decisionSeq(sql))));
     if (!admitted || readPhase(sql) === 'stuck') {
-      ws.send(encodeDecided(refusedAnswer(request, decisionSeq(sql))));
+      refused();
       return;
     }
-    const early = check(sql, request);
+    const carried = suggestionIdsIn(this.doc);
+    const early = check(sql, request, carried);
     if (early !== null) {
       ws.send(encodeDecided(early));
       return;
     }
-    if (!this.takeDecisionToken(ws) || !this.receiveUpdate(ws, request.update)) {
-      ws.send(encodeDecided(refusedAnswer(request, decisionSeq(sql))));
+    if (Y.snapshotContainsUpdate(Y.snapshot(this.doc), request.update)) {
+      // Changes nothing: decides nothing.
+      refused();
       return;
     }
-    const seq = this.ctx.storage.transactionSync(() => {
-      const next = record(sql, request, Date.now());
-      this.dirty = true;
-      this.save();
-      return next;
-    });
+    const scratch = createYDoc(Y.encodeStateAsUpdate(this.doc));
+    let state: Uint8Array;
+    try {
+      Y.applyUpdate(scratch, request.update);
+      if (scratch.store.pendingStructs !== null || scratch.store.pendingDs !== null) {
+        // Built on edits the room doesn't hold yet: sync, then send it again.
+        ws.send(encodeDecided(staleAnswer(request, decisionSeq(sql))));
+        return;
+      }
+      state = Y.encodeStateAsUpdate(scratch);
+    } finally {
+      scratch.destroy();
+    }
+    if (state.byteLength > NOTE_MAX_BYTES) {
+      ws.send(encodeNoteStatus(this.size, NOTE_STATUS_REJECTED));
+      refused();
+      return;
+    }
+    if (!this.takeDecisionToken(ws)) {
+      refused();
+      return;
+    }
+    let seq: number;
+    try {
+      seq = this.ctx.storage.transactionSync(() => {
+        const next = record(sql, request, carried, Date.now());
+        this.writeRow(state);
+        return next;
+      });
+    } catch (error) {
+      this.logError('decide', error, undefined, 'decision not committed');
+      refused();
+      return;
+    }
+    // Committed: now the live note and every page.
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    Y.applyUpdate(this.doc, request.update, DECISION_ORIGIN);
+    this.dirty = false;
+    this.size = state.byteLength;
+    this.pending = 0;
     ws.send(encodeDecided(allowedAnswer(request, seq)));
-    this.broadcast(this.seqMessage());
+    this.broadcastCommit(request.update, seq);
+    this.broadcast(encodeNoteStatus(this.size, 0));
+  }
+
+  /** Whether a socket speaks the decision messages (it said so when it connected). */
+  private speaksDecisions(ws: WebSocket): boolean {
+    return (ws.deserializeAttachment() as SocketAttachment | null)?.jd === true;
+  }
+
+  /**
+   * Sends a committed decision: its update and number in one message to pages
+   * that speak the messages, so a page applies both in one callback; a plain
+   * update to the others.
+   */
+  private broadcastCommit(update: Uint8Array, seq: number): void {
+    const commit = encodeDecided({ request: 0, status: DECIDED_COMMIT, seq, held: [], update });
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    syncProtocol.writeUpdate(encoder, update);
+    const plain = encoding.toUint8Array(encoder);
+    for (const ws of this.openSockets()) {
+      if (!this.admitted(ws)) {
+        continue;
+      }
+      try {
+        ws.send(this.speaksDecisions(ws) ? commit : plain);
+      } catch {
+        // The runtime closes broken sockets and calls webSocketClose.
+      }
+    }
   }
 
   /** MESSAGE_DECIDED, unasked: the number of the note's last decision. */

@@ -125,12 +125,17 @@ clients (D03).
   suggestion id and `decision_seq` the note's decision number. A `decide` message from an
   admitted socket of the note's generation carries a verdict, ids, `base` and a Yjs update:
   ids decided the other way are denied (with their verdicts); a `base` that isn't the stored
-  number is stale (with the number); otherwise the update is applied like any client's
-  (cap included, relayed to every socket), and one transaction records the verdicts, takes
-  the next number and stores the note. The sender hears allowed; every socket hears the new
-  number, which each socket also gets after its sync step 2. A fenced socket, a stuck note,
-  a socket past 60 commits a minute (counted in its attachment; stale requests are free)
-  or a note past 20,000 decided ids commits nothing. The object never reads Lexical.
+  number is stale (with the number); an update that changes nothing is refused. The update
+  is staged on a copy of the note: one with missing dependencies is stale, one past the cap
+  refused. One transaction stores the staged state as the note, records the verdicts of the
+  ids the note carries as suggestions (`suggestionIdsIn`: the NodeState keys
+  `s:suggestedInsertionIds␟<id>` and `s:suggestedDeletionIds␟<id>`) and takes the next
+  number; only then is the update applied to the live note (under an origin the relay skips)
+  and sent: with its number in one `decided` message to sockets that connected with `jd=1`,
+  as a plain update to the others. Those sockets also get the number before each sync step 2. A
+  fenced socket, a stuck note, a socket past 60 commits a minute (counted in its attachment;
+  stale requests are free), a note past 20,000 decided ids, or a failed transaction commits
+  nothing. The object never reads Lexical.
 - **Robustness.** Any malformed frame (text, unknown type, truncated varint, bad awareness
   JSON, undecodable update) closes that socket with 1007 and leaves the others alone.
   Clients reconnect with backoff and re-sync with the sync steps. No socket handler
@@ -446,18 +451,20 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
     `decide` sends only ids jot mints that are still in the note, in chunks of 256; for each
     it computes the update (`computeDecision`: `editYState` of the note's state with
     `$acceptSuggestions` / `$rejectSuggestions`, deleting the records, as a new "jot
-    decisions" client) and sends it with the last decision number the page heard; stale, it
-    waits for that number and computes again; denied, it decides the rest; allowed, it
-    applies the update (the room relays it too). A decision that lands, its own or another
-    page's, clears the binding's undo and redo. Offline, or with no answer in 8 s, it says so,
+    decisions" writer, one client id per page while it holds its last update) and sends it
+    with the last decision number the page heard, once synced; stale, it waits for that number
+    and computes again; denied, it decides the rest; allowed, it applies the update. A
+    committed decision's message applies the update and clears the binding's undo and redo in
+    one callback; a number that rises on connect clears them before the state arrives. Offline, or with no answer in 8 s, it says so,
     keeping the chunks already committed.
   - `records.ts`: the `jot-suggestions` root, read defensively (with each record's writer
     client id; a time from the future reads as unknown); a page writes a record for each id
     it minted once the id is in the document, and again when an undo brings one back
     without it, under `SUGGESTIONS_ORIGIN`, which the session doesn't count as an edit.
-  - `room.ts`: the decision channel over the provider's socket (`messageHandlers[67]`): the
-    requests, and the note's decision number as the room announces it; a request whose
-    socket closes fails.
+  - `room.ts`: the decision channel over the provider's socket (`messageHandlers[67]`, the
+    socket opened with `jd=1`): the requests, committed decisions, and the note's decision
+    number as the room announces it; a request or a wait for a number whose socket closes
+    fails at once.
   - `readers.ts` (D41): the accepted view of a node (title, recent notes) and the copyable
     text (the preview when the note holds suggestions).
   - `Suggestions.tsx`: the dock's Suggesting toggle (`dockStart`; pressed while suggesting,

@@ -260,7 +260,9 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   and each carries its writer's client id; the controller records the ids it mints and
   names authors from the people registry, and a stranger's record claiming this person's id
   is "Someone" and not theirs; a decision applies only once the room commits it, on every
-  page, without its record; a decision that lands clears every page's undo and redo (an
+  page, without its record; a committed decision's update and the history reset happen in
+  one callback (the page never holds the accepted text with undo left); a decision that
+  lands clears every page's undo and redo (an
   unrelated earlier step can't be undone, a later one can), and the author's undo after an
   accepted replacement, one inside a table she made, and one with another suggestion nested
   in it all keep the accepted text; deleting her own suggestion and undoing that keeps its
@@ -284,7 +286,12 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   gets the number to catch up to and commits once based on it; two sent at once commit one
   (the other denied for one id, stale for two); the same verdict again commits, keeping the
   first record; the effect, the verdict and the number are stored together and a page that
-  connects after an eviction is told the number; a hibernated socket decides after eviction,
+  connects after an eviction is told the number; a transaction forced to fail leaves the
+  live note and the other page untouched; an update built on edits the room doesn't hold is
+  stale, recording nothing; ids the note doesn't carry are not recorded, and an update that
+  changes nothing is refused; a committed decision reaches a page as one message with its
+  number, and an older tab (no `jd`) gets a plain update and no decision message; a
+  hibernated socket decides after eviction,
   and decisions go at expiry; a socket the fence keeps out commits nothing; stale requests
   cost nothing, commits past 60 a minute are refused, and new ids past the per-note limit
   are refused; a malformed decide (or update) closes only its socket;

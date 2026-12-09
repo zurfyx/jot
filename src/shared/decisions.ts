@@ -17,6 +17,7 @@ import * as encoding from 'lib0/encoding';
 
 import {
   DECIDED_ALLOWED,
+  DECIDED_COMMIT,
   DECIDED_DENIED,
   DECIDED_REFUSED,
   DECIDED_SEQ,
@@ -33,7 +34,16 @@ export type DecidedStatus =
   | typeof DECIDED_STALE
   | typeof DECIDED_DENIED
   | typeof DECIDED_REFUSED
-  | typeof DECIDED_SEQ;
+  | typeof DECIDED_SEQ
+  | typeof DECIDED_COMMIT;
+
+/**
+ * The socket URL parameter, and its value, by which a page says it speaks the
+ * decision messages: only such sockets get unasked MESSAGE_DECIDED (an older
+ * release's tab would throw on it).
+ */
+export const DECISIONS_PARAM = 'jd';
+export const DECISIONS_VERSION = '1';
 
 /** The most ids one request may name: the client splits a longer Accept all. */
 export const MAX_DECISION_IDS = 256;
@@ -76,6 +86,8 @@ export interface DecidedAnswer {
   seq: number;
   /** For DECIDED_DENIED: the ids decided the other way, with their verdicts. */
   held: readonly HeldVerdict[];
+  /** For DECIDED_COMMIT: the decision's update. */
+  update?: Uint8Array;
 }
 
 export class MalformedDecision extends Error {}
@@ -90,7 +102,8 @@ function isStatus(value: number): value is DecidedStatus {
     value === DECIDED_STALE ||
     value === DECIDED_DENIED ||
     value === DECIDED_REFUSED ||
-    value === DECIDED_SEQ
+    value === DECIDED_SEQ ||
+    value === DECIDED_COMMIT
   );
 }
 
@@ -169,6 +182,9 @@ export function encodeDecided(answer: DecidedAnswer): Uint8Array {
     encoding.writeVarString(encoder, id);
     encoding.writeVarUint(encoder, verdict);
   }
+  if (answer.status === DECIDED_COMMIT) {
+    encoding.writeVarUint8Array(encoder, answer.update ?? new Uint8Array());
+  }
   return encoding.toUint8Array(encoder);
 }
 
@@ -192,6 +208,9 @@ export function readDecided(decoder: decoding.Decoder): DecidedAnswer {
       throw new MalformedDecision(`unknown verdict ${verdict}`);
     }
     held.push({ id, verdict });
+  }
+  if (status === DECIDED_COMMIT) {
+    return { request, status, seq, held, update: decoding.readVarUint8Array(decoder) };
   }
   return { request, status, seq, held };
 }

@@ -43,22 +43,28 @@ and the chrome.
   just verdicts, and owns their sequence:
   - The page computes the decision's Yjs update against its copy of the note (a headless
     edit, `editYState`, with the batch functions, deleting the decided suggestions' records,
-    as a new "jot decisions" client per attempt) and sends it (`MESSAGE_DECIDE`: request
+    as the page's "jot decisions" writer, which continues one client id while the page holds
+    its last update) and sends it (`MESSAGE_DECIDE`: request
     number, verdict, `base` = the number of the last decision its copy holds, up to 256 ids,
     the update).
   - The room commits it only when no id has the other verdict and `base` is its stored
-    decision number: it applies the update to its document as it applies any client's
-    (relayed to everyone, the sender included), then in one SQLite transaction records the
-    verdicts, takes the next number and stores the note; it answers the sender allowed and
-    tells every socket the new number (`MESSAGE_DECIDED`, request 0), which it also sends
-    after each socket's sync step 2. A socket delivers in order, so a page that has heard
-    number n holds every decision up to n.
-  - Otherwise nothing is applied: **stale** (another decision went first) carries the number
-    to catch up to, and the page waits for it, computes again and resends, waiting longer
-    each time (stale requests cost nothing); **denied** names the ids decided the other way,
+    decision number, and stages it first: it applies the update to a copy of the note, which
+    must hold everything the update depends on, differ from the note and fit the cap. One
+    SQLite transaction then stores that state as the note, records the verdicts of the ids
+    the note carries as suggestions (others cost nothing) and takes the next number. Only
+    once it commits does the update reach the live note, and every page that connected with
+    the `jd` parameter gets it with its number in one message (`MESSAGE_DECIDED`, request 0),
+    so the page applies the update and clears its undo history in one callback; a page
+    without it (an older release's tab) gets a plain sync update. A failed transaction
+    leaves the note and every page as they were. On connect the room sends the number
+    before the sync step 2, and the page takes it as its base only once synced.
+  - Otherwise nothing is applied: **stale** (another decision went first, or the update
+    depends on edits the room doesn't hold yet) carries the number to catch up to, and the
+    page waits for it, computes again and resends, waiting longer each time (stale requests
+    cost nothing); **denied** names the ids decided the other way,
     with their verdicts, and the page decides the rest; **refused** is a fenced socket
-    (D34), a stuck note, a note at its cap (D05), a socket past 60 commits a minute, or past
-    20,000 decided ids (D16). The same verdict again is committed (it finishes a suggestion
+    (D34), a stuck note, an update that changes nothing, a note at its cap (D05), a socket
+    past 60 commits a minute, past 20,000 decided ids (D16), or a transaction that failed. The same verdict again is committed (it finishes a suggestion
     that came back, a replica's copy).
   - A decision is in the room's state, with its verdict, or it isn't: nothing is left for a
     page to write later.
