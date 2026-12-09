@@ -43,6 +43,40 @@ export const FENCE_STALE = 2;
 export const FENCE_REFUSE_LAYOUT = 3;
 
 /**
+ * jot: a client asks the note to decide suggestions (D39). Body: varuint
+ * request number, varuint verdict (VERDICT_*), varuint count, then that many
+ * varstring suggestion ids. Only admitted sockets are heard; the room answers
+ * the sender alone with MESSAGE_DECIDED. `shared/decisions.ts` encodes both.
+ */
+export const MESSAGE_DECIDE = 66;
+
+/**
+ * jot: the room's answer to MESSAGE_DECIDE, to its sender only. Body: varuint
+ * request number, varuint count, then per id: varstring id, varuint outcome
+ * (DECISION_*), varuint the verdict the room holds for it (the first one).
+ */
+export const MESSAGE_DECIDED = 67;
+
+/** Accept a suggestion: its insertion stays, its deletion goes. */
+export const VERDICT_ACCEPT = 0;
+/** Reject a suggestion: its insertion goes, its deletion stays. */
+export const VERDICT_REJECT = 1;
+
+/** The room holds this verdict for the id (first, or the same as the first): apply it. */
+export const DECISION_ALLOW = 0;
+/** Someone decided the id the other way first: apply nothing. */
+export const DECISION_DENY = 1;
+/** The room did not decide (a fenced socket, or the note keeps too many decisions). */
+export const DECISION_REFUSED = 2;
+
+/**
+ * The root that records who made each suggestion (D39): suggestion id to
+ * `{ person, at }`, the person id from the people registry (`PEOPLE_ROOT`)
+ * and the time. The relay stores it like any other content.
+ */
+export const SUGGESTIONS_ROOT = 'jot-suggestions';
+
+/**
  * The second root of a note's Y.Doc, beside `lexical-y`: the people registry
  * that maps Yjs client ids to people, for blame (D19). The relay stores it
  * like any other content.

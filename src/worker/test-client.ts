@@ -6,10 +6,12 @@ import * as encoding from 'lib0/encoding';
 
 import { createYServerLayoutUpgrade } from '@lexical/y';
 
+import { type DecidedAnswer, encodeDecide, readDecided, type Verdict } from '../shared/decisions';
 import { type Handshake, handshakeParams } from '../shared/fence';
 import { noteSocketPath } from '../shared/ids';
 import {
   MESSAGE_AWARENESS,
+  MESSAGE_DECIDED,
   MESSAGE_NOTE_FENCE,
   MESSAGE_NOTE_STATUS,
   MESSAGE_SYNC,
@@ -50,6 +52,9 @@ export class TestClient {
   readonly fences: { verdict: number; generation: string; initialize: boolean }[] = [];
   /** Every sync payload the server sent (step 2s and updates), for "nothing of the room" checks. */
   readonly received: Uint8Array[] = [];
+  /** The room's answers to this client's decide requests (MESSAGE_DECIDED). */
+  readonly decided: DecidedAnswer[] = [];
+  private nextRequest = 1;
   private listeners = new Set<() => void>();
 
   private constructor(socket: WebSocket, prepare?: (doc: Y.Doc) => void) {
@@ -117,6 +122,14 @@ export class TestClient {
     this.socket.send(message);
   }
 
+  /** Asks the room to decide suggestions (D39); resolves with its answer. */
+  async decide(verdict: Verdict, ids: readonly string[]): Promise<DecidedAnswer> {
+    const request = this.nextRequest++;
+    this.send(encodeDecide({ request, verdict, ids }));
+    await this.until(() => this.decided.some((a) => a.request === request));
+    return this.decided.find((a) => a.request === request)!;
+  }
+
   close(): void {
     this.socket.close(1000, 'done');
   }
@@ -172,6 +185,8 @@ export class TestClient {
         const generation = decoding.readVarString(decoder);
         const initialize = decoding.readVarUint(decoder) === 1;
         this.fences.push({ verdict, generation, initialize });
+      } else if (type === MESSAGE_DECIDED) {
+        this.decided.push(readDecided(decoder));
       } else if (type === MESSAGE_AWARENESS) {
         this.awarenessMessages.push(decoding.readVarUint8Array(decoder));
       } else if (type === MESSAGE_NOTE_STATUS) {

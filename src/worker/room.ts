@@ -15,6 +15,12 @@ import {
   UPLOAD_HASH_HEADER,
   UPLOAD_MAX_BYTES,
 } from '../shared/fence';
+import {
+  type DecisionResult,
+  encodeDecided,
+  MalformedDecision,
+  readDecide,
+} from '../shared/decisions';
 import { isNoteId } from '../shared/ids';
 import { fitsUnderCap, NOTE_EXPIRY_MS, NOTE_MAX_BYTES, SAVE_DEBOUNCE_MS } from '../shared/limits';
 import {
@@ -25,7 +31,9 @@ import {
   FENCE_BOOTSTRAP,
   FENCE_REFUSE_LAYOUT,
   FENCE_STALE,
+  DECISION_REFUSED,
   MESSAGE_AWARENESS,
+  MESSAGE_DECIDE,
   MESSAGE_NOTE_FENCE,
   MESSAGE_NOTE_STATUS,
   MESSAGE_QUERY_AWARENESS,
@@ -86,6 +94,7 @@ import {
 } from './quarantine';
 import { noteTag, shadowReceipt } from './shadow';
 import { freshCopy } from './copy';
+import { decide } from './decisions';
 import { LAYOUT_FLOOR } from './steps';
 
 /** Header the Worker uses to tell a note's Durable Object its id. */
@@ -873,6 +882,9 @@ export class NoteRoom extends DurableObject<Env> {
             ws.send(encodeAwarenessMessage(this.awareness.snapshot()));
           }
           break;
+        case MESSAGE_DECIDE:
+          this.receiveDecide(ws, decoder, admitted);
+          break;
         default:
           throw new MalformedMessage(`unknown message type ${type}`);
       }
@@ -1072,6 +1084,33 @@ export class NoteRoom extends DurableObject<Env> {
     Y.applyUpdate(this.doc, update, ws);
     this.pending += update.byteLength;
     this.scheduleSave();
+  }
+
+  /**
+   * A client asks to decide suggestions (D39): the first verdict per id wins,
+   * recorded in SQLite in one transaction, and only the sender hears the
+   * answer. A socket that is not admitted at the note's generation, or a
+   * stuck note, decides nothing: every id is refused.
+   */
+  private receiveDecide(ws: WebSocket, decoder: decoding.Decoder, admitted: boolean): void {
+    let request;
+    try {
+      request = readDecide(decoder);
+    } catch (error) {
+      if (error instanceof MalformedDecision) {
+        throw new MalformedMessage(`decide: ${error.message}`);
+      }
+      throw error;
+    }
+    const results: DecisionResult[] =
+      admitted && readPhase(this.ctx.storage.sql) !== 'stuck'
+        ? decide(this.ctx.storage, request.verdict, request.ids, Date.now())
+        : request.ids.map((id) => ({
+            id,
+            outcome: DECISION_REFUSED,
+            verdict: request.verdict,
+          }));
+    ws.send(encodeDecided({ request: request.request, results }));
   }
 
   private receiveAwareness(ws: WebSocket, update: Uint8Array): void {
