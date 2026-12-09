@@ -98,4 +98,40 @@ describe('placing the review card (D39)', () => {
     expect(place.width).toBe(284);
     expect(place.left + tiny.left).toBe(8);
   });
+
+  it('keeps clear of the dock: a last line near the bottom gets the card above, and beside stays in the band', () => {
+    const phone = { top: 68, bottom: 900, left: 20, right: 370 };
+    const nearDock = placeCard({
+      line: line(700, 30),
+      surface: phone,
+      textBottom: 730,
+      viewportWidth: 390,
+      cardHeight: 110,
+      topLimit: 60,
+      bottomLimit: 770,
+    });
+    expect(nearDock.mode).toBe('above');
+    const wide = placeCard({
+      line: line(20),
+      surface,
+      textBottom: 600,
+      viewportWidth: 1440,
+      cardHeight: 110,
+      topLimit: 60,
+      bottomLimit: 820,
+    });
+    expect(wide.mode).toBe('beside');
+    expect(wide.top + surface.top).toBe(60);
+    const squeezed = placeCard({
+      line: line(100, 30),
+      surface: phone,
+      textBottom: 800,
+      viewportWidth: 390,
+      cardHeight: 110,
+      topLimit: 60,
+      bottomLimit: 200,
+    });
+    expect(squeezed.mode).toBe('over');
+    expect(squeezed.top + phone.top + 110).toBeLessThanOrEqual(200);
+  });
 });

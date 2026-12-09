@@ -39,7 +39,7 @@ async function replacement(gerard: Page, ana: Page) {
   await gerard.keyboard.type('Ship in Q3 2027, reviewed.');
   await expect(editor(ana)).toContainText('reviewed.');
   await gerard.getByTestId('suggest-toggle').click();
-  await expect(gerard.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(gerard.getByTestId('suggest-toggle')).toHaveAttribute('data-mode', 'suggesting');
   await gerard.keyboard.press('End');
   for (let i = 0; i < ' 2027, reviewed.'.length; i++) {
     await gerard.keyboard.press('ArrowLeft');

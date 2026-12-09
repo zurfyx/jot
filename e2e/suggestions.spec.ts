@@ -56,10 +56,11 @@ async function selectBack(page: Page, n: number) {
 
 async function suggesting(page: Page, on: boolean) {
   const toggle = page.getByTestId('suggest-toggle');
-  if ((await toggle.getAttribute('aria-pressed')) !== String(on)) {
+  const mode = on ? 'suggesting' : 'editing';
+  if ((await toggle.getAttribute('data-mode')) !== mode) {
     await toggle.click();
   }
-  await expect(toggle).toHaveAttribute('aria-pressed', String(on));
+  await expect(toggle).toHaveAttribute('data-mode', mode);
 }
 
 async function setUp(context: BrowserContext, otherContext: BrowserContext) {
@@ -200,6 +201,8 @@ test('accepting from the keyboard, refusals, and Accept all and Reject all', asy
   // Accept all from Bea's chip: both at once.
   await bea.getByTestId('suggestions-chip').click();
   await bea.getByTestId('accept-all').click();
+  await expect(bea.getByRole('group', { name: /Accept all 2 suggestions\?/ })).toBeVisible();
+  await bea.getByTestId('confirm-all').click();
   for (const page of [ana, bea]) {
     await expect(text(page)).toContainText('Plan B');
     await expect(text(page)).toContainText('Ship in Q4.');
@@ -215,6 +218,7 @@ test('accepting from the keyboard, refusals, and Accept all and Reject all', asy
   await expect(bea.getByTestId('suggestions-chip')).toHaveText('2 suggestions');
   await bea.getByTestId('suggestions-chip').click();
   await bea.getByTestId('reject-all').click();
+  await bea.getByTestId('confirm-all').click();
   for (const page of [ana, bea]) {
     await expect(text(page)).toContainText('Plan B');
     await expect(text(page)).toContainText('Ship in Q4.');
@@ -255,13 +259,16 @@ test('two people deciding one suggestion differently at once: one decision wins 
   await expect(text(ana).locator('del, ins')).toHaveCount(0);
   await expect(text(bea).locator('ins')).toHaveText('Q4');
   await bea.getByTestId('suggestion-reject').click();
-  // The room let Ana's through and turned Bea's down: Bea applied nothing.
-  await expect(bea.getByTestId('suggestion-notice')).toContainText(
-    'Someone already accepted this suggestion',
-  );
+  // The room orders decisions: Bea's copy misses Ana's, so Bea waits for it
+  // and applies nothing meanwhile.
+  await bea.waitForTimeout(800);
   await expect(text(bea).locator('ins')).toHaveText('Q4');
   anaLink.release();
   beaLink.release();
+  // With Ana's decision in, Bea's is answered: already accepted, left as it is.
+  await expect(bea.getByTestId('suggestion-notice')).toContainText(
+    'Someone already accepted this suggestion',
+  );
 
   // Never both texts deleted: Ana's decision, the same on both.
   for (const page of [ana, bea]) {
@@ -392,6 +399,131 @@ test('the review card never covers the lines after the suggestion, wide or on a 
   }
 });
 
+test("the author's undo after her replacement was accepted never deletes both texts", async ({
+  context,
+  otherContext,
+}) => {
+  const { ana, bea } = await setUp(context, otherContext);
+  await ana.waitForTimeout(700);
+  await suggestReplacement(ana);
+  await expect(text(bea).locator('ins')).toHaveText('Q4');
+  await editor(bea).click({ position: { x: 4, y: 4 } });
+  await to(bea, 'start');
+  await chord(bea, 'N');
+  await bea.getByTestId('suggestion-accept').click();
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('Ship in Q4 2027.');
+  }
+  // Ana undoes, more than once: her suggestion is decided, its text stays.
+  await editor(ana).click({ position: { x: 4, y: 4 } });
+  for (let i = 0; i < 3; i++) {
+    await ana.keyboard.press('ControlOrMeta+z');
+    await ana.waitForTimeout(150);
+  }
+  for (const page of [ana, bea]) {
+    await expect(text(page)).not.toContainText('Ship in  2027.');
+    await expect(text(page)).toContainText('Q4');
+    await expect(text(page).locator('del, ins')).toHaveCount(0);
+  }
+});
+
+test('overlapping decisions apply in room order: an insertion and a deletion over one word', async ({
+  context,
+  otherContext,
+}) => {
+  const id = freshNoteId();
+  const ana = await as(context, 'Ana', 1);
+  const bea = await as(otherContext, 'Bea', 3);
+  const beaLink = await holdIncomingContent(bea);
+  await openNote(ana, id);
+  await openNote(bea, id);
+  await editor(ana).click();
+  await ana.keyboard.type('Plan');
+  await ana.keyboard.press('Enter');
+  await ana.keyboard.type('A plan.');
+  // Ana suggests " new" after "A"; Bea suggests deleting that "new".
+  await suggesting(ana, true);
+  await to(ana, 'end');
+  for (let i = 0; i < ' plan.'.length; i++) {
+    await ana.keyboard.press('ArrowLeft');
+  }
+  await ana.keyboard.type(' new');
+  await expect(text(bea).locator('ins')).toHaveText(' new');
+  await suggesting(bea, true);
+  await editor(bea).click({ position: { x: 4, y: 4 } });
+  await to(bea, 'end');
+  for (let i = 0; i < ' plan.'.length; i++) {
+    await bea.keyboard.press('ArrowLeft');
+  }
+  await selectBack(bea, 3);
+  await bea.keyboard.press('Backspace');
+  await expect(text(ana).locator('del')).toHaveText('new');
+  beaLink.hold = true;
+  await suggesting(ana, false);
+  await editor(ana).click({ position: { x: 4, y: 4 } });
+  await to(ana, 'start');
+  await chord(ana, 'N');
+  await ana.getByRole('button', { name: /Accept your suggested insertion/ }).click();
+  await expect(text(ana).locator('ins')).toHaveCount(0);
+  await suggesting(bea, false);
+  await editor(bea).click({ position: { x: 4, y: 4 } });
+  await to(bea, 'start');
+  // Ana's insertion (" new") is the first stop, Bea's deletion ("new") the next.
+  const beaAccept = bea.getByRole('button', { name: /Accept your suggested deletion/ });
+  for (let i = 0; i < 3 && (await beaAccept.count()) === 0; i++) {
+    await chord(bea, 'N');
+    await bea.waitForTimeout(150);
+  }
+  await beaAccept.click();
+  // Bea waits for Ana's decision before hers is granted.
+  await bea.waitForTimeout(800);
+  await expect(text(bea).locator('del')).toHaveText('new');
+  await expect(text(bea).locator('ins')).toHaveCount(1);
+  beaLink.release();
+  // In order: the insertion accepted, then the deletion over it: the word goes.
+  for (const page of [ana, bea]) {
+    await expect(text(page)).toContainText('A  plan.');
+    await expect(text(page).locator('del, ins')).toHaveCount(0);
+  }
+});
+
+test('a to-do box is refused while suggesting, and AltGr typing never triggers a shortcut', async ({
+  page,
+}) => {
+  await openNote(page, freshNoteId());
+  await editor(page).click();
+  await page.keyboard.type('Plan');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('[] Book a room');
+  const item = editor(page).locator('li').first();
+  await expect(item).toHaveAttribute('aria-checked', 'false');
+  await suggesting(page, true);
+  const box = (await item.boundingBox())!;
+  await page.mouse.click(box.x + 8, box.y + box.height / 2);
+  await expect(page.getByTestId('suggestion-notice')).toContainText(
+    "Checking a to-do can't be suggested",
+  );
+  await expect(item).toHaveAttribute('aria-checked', 'false');
+  // AltGr reaches the page as Ctrl+Alt on Windows: never a shortcut.
+  const before = await page.getByTestId('suggest-toggle').getAttribute('data-mode');
+  await page.evaluate(() => {
+    for (const code of ['KeyS', 'KeyA', 'KeyN']) {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          code,
+          key: code === 'KeyS' ? 'ś' : code === 'KeyA' ? 'ą' : 'ń',
+          ctrlKey: true,
+          altKey: true,
+          metaKey: /Mac/.test(navigator.platform),
+          modifierAltGraph: true,
+          bubbles: true,
+        } as KeyboardEventInit),
+      );
+    }
+  });
+  await expect(page.getByTestId('suggest-toggle')).toHaveAttribute('data-mode', before!);
+});
+
 test('suggestions, their authors and the mode survive a reload', async ({
   context,
   otherContext,
@@ -405,8 +537,8 @@ test('suggestions, their authors and the mode survive a reload', async ({
   await bea.reload();
   await expect(ana.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
   await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
-  await expect(ana.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'true');
-  await expect(bea.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(ana.getByTestId('suggest-toggle')).toHaveAttribute('data-mode', 'suggesting');
+  await expect(bea.getByTestId('suggest-toggle')).toHaveAttribute('data-mode', 'editing');
   for (const page of [ana, bea]) {
     await expect(text(page).locator('del')).toHaveText('Q3');
     await expect(text(page).locator('ins')).toHaveText('Q4');
@@ -435,7 +567,7 @@ test('Aa and Ask AI wait for Editing, and the mode switches from the keyboard', 
   const toggle = page.getByTestId('suggest-toggle');
   await expect(toggle).toHaveText('Editing');
   await chord(page, 'S');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toHaveAttribute('data-mode', 'suggesting');
   await expect(toggle).toHaveText('Suggesting');
   await expect(page.getByTestId('dock').getByRole('button', { name: 'Format' })).toBeDisabled();
   await expect(page.getByTestId('ask-ai')).toBeDisabled();
@@ -444,6 +576,6 @@ test('Aa and Ask AI wait for Editing, and the mode switches from the keyboard', 
   await page.keyboard.type('# ');
   await expect(editor(page).locator('h1, h2')).toHaveCount(0);
   await chord(page, 'S');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toHaveAttribute('data-mode', 'editing');
   await expect(page.getByTestId('dock').getByRole('button', { name: 'Format' })).toBeEnabled();
 });

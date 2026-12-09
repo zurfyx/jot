@@ -14,6 +14,7 @@ import * as stylex from '@stylexjs/stylex';
 import { $getNearestNodeFromDOMNode } from 'lexical';
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import type { Verdict } from '../../../shared/decisions';
 import { VERDICT_ACCEPT, VERDICT_REJECT } from '../../../shared/protocol';
 import { colors, motion } from '../../theme/tokens.stylex';
 import { dockButton, panelButton } from '../dock.styles';
@@ -35,6 +36,7 @@ import {
   SUGGESTION_CARD_ID,
   SUGGESTION_KEYS,
   type SuggestionDetails,
+  plural,
 } from './controller';
 import { CARD_WIDTH, type CardPlace, placeCard } from './place';
 
@@ -55,9 +57,17 @@ const styles = stylex.create({
   },
   // On a phone the switch is the pen alone (its colour and aria-pressed say the
   // mode), so the dock keeps one line beside Ask AI and the chip.
+  // On a phone the label is read but not shown: the pen says the mode by its
+  // shape (a pen, or a pen with a plus while suggesting), not by colour alone.
   modeLabel: {
     whiteSpace: 'nowrap',
-    display: { default: null, '@media (max-width: 480px)': 'none' },
+    '@media (max-width: 480px)': {
+      position: 'absolute',
+      width: 1,
+      height: 1,
+      overflow: 'hidden',
+      clipPath: 'inset(100%)',
+    },
   },
   chip: {
     backgroundColor: {
@@ -86,6 +96,19 @@ const styles = stylex.create({
   },
   menu: {
     minWidth: 240,
+  },
+  confirm: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    paddingBlock: 8,
+    paddingInline: 10,
+    fontSize: '13px',
+    lineHeight: 1.4,
+  },
+  confirmActions: {
+    display: 'flex',
+    gap: 6,
   },
   card: {
     position: 'absolute',
@@ -222,17 +245,18 @@ export function SuggestModeToggle({ session }: { session: NoteSession }) {
   const { suggestions } = session;
   const suggesting = useSignal(suggestions.suggesting);
   const editable = useEditable(session.editor);
+  // The visible word is the name (label in name): "Editing" or "Suggesting",
+  // the mode the note is in; the title says what a press does.
   const label = suggesting ? 'Suggesting' : 'Editing';
   return (
     <button
       type="button"
       {...stylex.props(dockButton.base, suggesting && styles.modeOn)}
-      aria-pressed={suggesting}
-      aria-label="Suggesting mode"
+      data-mode={suggesting ? 'suggesting' : 'editing'}
       aria-keyshortcuts={SUGGESTION_ARIA_KEYS.mode}
       title={
         editable
-          ? `${suggesting ? 'Suggesting: your edits are suggestions' : 'Editing: your edits change the note'} (${SUGGESTION_KEYS.mode})`
+          ? `${suggesting ? 'Suggesting: your edits are suggestions. Switch to Editing' : 'Editing: your edits change the note. Switch to Suggesting'} (${SUGGESTION_KEYS.mode})`
           : 'Suggesting mode (this note is read only)'
       }
       disabled={!editable}
@@ -240,7 +264,7 @@ export function SuggestModeToggle({ session }: { session: NoteSession }) {
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => suggestions.setSuggesting(!suggesting)}
     >
-      <Icon name="suggest" />
+      <Icon name={suggesting ? 'suggesting' : 'suggest'} />
       <span {...stylex.props(styles.modeLabel)}>{label}</span>
     </button>
   );
@@ -254,11 +278,20 @@ export function SuggestionsChip({ session }: { session: NoteSession }) {
   const editable = useEditable(session.editor);
   const slotRef = useRef<HTMLSpanElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // Accept all and Reject all are final (D39): they ask first, with the count.
+  const [confirming, setConfirming] = useState<Verdict | null>(null);
   const { open, viaKeyboard, close, toggle } = usePopover<'review'>(slotRef, () => {
+    setConfirming(null);
     if (slotRef.current?.contains(document.activeElement)) {
       session.editor.focus();
     }
   });
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirming !== null) {
+      confirmRef.current?.focus();
+    }
+  }, [confirming]);
   useFocusFirstItem(menuRef, open === 'review' && viaKeyboard);
   useEffect(() => {
     if (pending.length === 0 && open !== null) {
@@ -323,20 +356,53 @@ export function SuggestionsChip({ session }: { session: NoteSession }) {
             }
           />
           <MenuSeparator />
-          <MenuItem
-            icon="check"
-            label="Accept all"
-            disabled={!editable || deciding}
-            testId="accept-all"
-            onSelect={() => run(() => void suggestions.decideAll(VERDICT_ACCEPT))}
-          />
-          <MenuItem
-            icon="cross"
-            label="Reject all"
-            disabled={!editable || deciding}
-            testId="reject-all"
-            onSelect={() => run(() => void suggestions.decideAll(VERDICT_REJECT))}
-          />
+          {confirming === null ? (
+            <>
+              <MenuItem
+                icon="check"
+                label="Accept all"
+                disabled={!editable || deciding}
+                testId="accept-all"
+                onSelect={() => setConfirming(VERDICT_ACCEPT)}
+              />
+              <MenuItem
+                icon="cross"
+                label="Reject all"
+                disabled={!editable || deciding}
+                testId="reject-all"
+                onSelect={() => setConfirming(VERDICT_REJECT)}
+              />
+            </>
+          ) : (
+            <div {...stylex.props(styles.confirm)} role="group" aria-labelledby="jot-confirm-all">
+              <span id="jot-confirm-all">
+                {confirming === VERDICT_ACCEPT ? 'Accept' : 'Reject'} all{' '}
+                {plural(pending.length, 'suggestion', 'suggestions')}? This can't be undone.
+              </span>
+              <span {...stylex.props(styles.confirmActions)}>
+                <button
+                  ref={confirmRef}
+                  type="button"
+                  {...stylex.props(panelButton.go)}
+                  data-testid="confirm-all"
+                  onClick={() => {
+                    const verdict = confirming;
+                    setConfirming(null);
+                    run(() => void suggestions.decideAll(verdict));
+                  }}
+                >
+                  {confirming === VERDICT_ACCEPT ? 'Accept all' : 'Reject all'}
+                </button>
+                <button
+                  type="button"
+                  {...stylex.props(panelButton.quiet)}
+                  onClick={() => setConfirming(null)}
+                >
+                  Cancel
+                </button>
+              </span>
+            </div>
+          )}
         </div>
       )}
     </span>
@@ -349,6 +415,17 @@ function kindPhrase(kind: SuggestionDetails['kind']): string {
     : kind === 'deletion'
       ? 'suggested a deletion'
       : 'suggested an insertion';
+}
+
+/**
+ * A decision button's name: its word first (label in name), then whose
+ * suggestion and what it changes, so stacked suggestions' buttons differ.
+ */
+export function decisionName(word: 'Accept' | 'Reject', d: SuggestionDetails): string {
+  const whose = d.author === 'You' ? 'your' : `${d.author}'s`;
+  const text = (d.kind === 'deletion' ? d.deletedText : d.insertedText || d.deletedText).trim();
+  const snippet = text.length > 40 ? `${text.slice(0, 40)}…` : text;
+  return `${word} ${whose} suggested ${d.kind}${snippet === '' ? '' : `: "${snippet}"`}`;
 }
 
 /** What the live region says when the caret enters a suggestion. */
@@ -482,7 +559,10 @@ export function SuggestionSurface({
     let frame = 0;
     const place = () => {
       frame = 0;
-      const rect = element.getClientRects()[0] ?? element.getBoundingClientRect();
+      // Read again: an edit above the suggestion moves (or replaces) its element.
+      const current = editor.getElementByKey(firstKey!) ?? element;
+      const rect = current.getClientRects()[0] ?? current.getBoundingClientRect();
+      const dock = document.querySelector('[data-dock]')?.getBoundingClientRect();
       const last = editor.getRootElement()?.lastElementChild?.getBoundingClientRect();
       const next = placeCard({
         line: rect,
@@ -491,6 +571,7 @@ export function SuggestionSurface({
         viewportWidth: document.documentElement.clientWidth,
         cardHeight: cardRef.current?.offsetHeight ?? 110,
         topLimit: TOP_BAR,
+        bottomLimit: (dock?.top ?? window.innerHeight) - 8,
       });
       setPlaced((previous) =>
         previous !== null &&
@@ -508,10 +589,13 @@ export function SuggestionSurface({
       }
     };
     place();
+    // Every edit can move the line (text above it, a collaborator's change).
+    const stopUpdates = editor.registerUpdateListener(schedule);
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
+      stopUpdates();
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule);
     };
@@ -599,6 +683,7 @@ export function SuggestionSurface({
                   disabled={!editable || deciding}
                   aria-keyshortcuts={index === 0 ? SUGGESTION_ARIA_KEYS.accept : undefined}
                   title={index === 0 ? `Accept (${SUGGESTION_KEYS.accept})` : 'Accept'}
+                  aria-label={decisionName('Accept', d)}
                   data-testid="suggestion-accept"
                   onClick={() => void suggestions.decide(VERDICT_ACCEPT, [d.id])}
                 >
@@ -611,6 +696,7 @@ export function SuggestionSurface({
                   disabled={!editable || deciding}
                   aria-keyshortcuts={index === 0 ? SUGGESTION_ARIA_KEYS.reject : undefined}
                   title={index === 0 ? `Reject (${SUGGESTION_KEYS.reject})` : 'Reject'}
+                  aria-label={decisionName('Reject', d)}
                   data-testid="suggestion-reject"
                   onClick={() => void suggestions.decide(VERDICT_REJECT, [d.id])}
                 >
@@ -622,18 +708,14 @@ export function SuggestionSurface({
           ))}
         </div>
       )}
-      {shownNotice !== null && (
-        <div {...stylex.props(styles.noticeWrap)}>
-          <p
-            key={shownNotice.seq}
-            {...stylex.props(styles.notice)}
-            role="status"
-            data-testid="suggestion-notice"
-          >
+      {/* One live region, always there: only its text changes, as screen readers expect. */}
+      <div {...stylex.props(styles.noticeWrap)} role="status" data-testid="suggestion-status">
+        {shownNotice !== null && (
+          <p key={shownNotice.seq} {...stylex.props(styles.notice)} data-testid="suggestion-notice">
             {shownNotice.text}
           </p>
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
 }

@@ -42,6 +42,7 @@ export function placeCard({
   viewportWidth,
   cardHeight,
   topLimit = EDGE,
+  bottomLimit = Number.POSITIVE_INFINITY,
 }: {
   line: Box;
   surface: Box;
@@ -50,7 +51,11 @@ export function placeCard({
   cardHeight: number;
   /** The highest a card may go in the window (below the top bar). */
   topLimit?: number;
+  /** The lowest its bottom may go (above the dock). */
+  bottomLimit?: number;
 }): CardPlace {
+  /** A top inside the window's free band, as far as the card's height allows. */
+  const clampTop = (top: number) => Math.max(topLimit, Math.min(top, bottomLimit - cardHeight));
   const toSurface = (top: number, left: number, width: number, mode: CardMode): CardPlace => ({
     mode,
     top: top - surface.top,
@@ -61,13 +66,13 @@ export function placeCard({
   const margin = viewportWidth - surface.right - SIDE_GAP - EDGE;
   if (margin >= MIN_BESIDE_WIDTH) {
     const width = Math.min(CARD_WIDTH, margin);
-    return toSurface(line.top - 6, surface.right + SIDE_GAP, width, 'beside');
+    return toSurface(clampTop(line.top - 6), surface.right + SIDE_GAP, width, 'beside');
   }
   const width = Math.min(CARD_WIDTH, viewportWidth - 2 * EDGE);
   // Inside the window horizontally, from the suggestion's start.
   const left = Math.max(EDGE, Math.min(line.left, viewportWidth - width - EDGE));
-  // Under the line, where nothing follows it.
-  if (line.bottom >= textBottom - 2) {
+  // Under the line, where nothing follows it and the dock leaves room.
+  if (line.bottom >= textBottom - 2 && line.bottom + GAP + cardHeight <= bottomLimit) {
     return toSurface(line.bottom + GAP, left, width, 'below');
   }
   // Above the line, when the window has room above it.
@@ -75,5 +80,5 @@ export function placeCard({
   if (above >= topLimit) {
     return toSurface(above, left, width, 'above');
   }
-  return toSurface(line.bottom + GAP, left, width, 'over');
+  return toSurface(clampTop(line.bottom + GAP), left, width, 'over');
 }

@@ -39,7 +39,9 @@ import * as Y from '@y/y';
 import {
   $getNodeByKey,
   COLLABORATION_TAG,
+  COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
+  KEY_SPACE_COMMAND,
   type LexicalEditor,
   type LexicalNode,
   mergeRegister,
@@ -635,6 +637,18 @@ export function createSuggestions({
 
   const caretIds = () => atSelection.peek()?.ids ?? [];
 
+  // The box is the item's ::before: a press on it targets the <li> itself.
+  const refuseCheck = (event: Event) => {
+    if (!suggesting.peek() || !isCheckItem(event.target)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type === 'click') {
+      say(CHECK_REFUSAL);
+    }
+  };
+
   const focusIsOurs = (): boolean => {
     const active = document.activeElement;
     if (active === null || active === document.body) {
@@ -719,6 +733,28 @@ export function createSuggestions({
     registerSuggestionAtSelectionListener(editor, (current) => {
       atSelection.value = current;
     }),
+    // A to-do's box toggles its item for real, outside any command Suggesting
+    // mode intercepts: refused while suggesting, by pointer and by Space.
+    editor.registerRootListener((root, previous) => {
+      previous?.removeEventListener('click', refuseCheck, true);
+      previous?.removeEventListener('pointerdown', refuseCheck, true);
+      previous?.removeEventListener('mousedown', refuseCheck, true);
+      root?.addEventListener('click', refuseCheck, true);
+      root?.addEventListener('pointerdown', refuseCheck, true);
+      root?.addEventListener('mousedown', refuseCheck, true);
+    }),
+    editor.registerCommand(
+      KEY_SPACE_COMMAND,
+      (event) => {
+        if (!suggesting.peek() || !isCheckItem(document.activeElement)) {
+          return false;
+        }
+        event.preventDefault();
+        say(CHECK_REFUSAL);
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH,
+    ),
     // Decisions are final on this page's undo, its own and others' (D39).
     guardUndoAgainstDecisions(doc, () => binding?.undoManager ?? null),
     registerMarkIDsListener(editor, SuggestedInsertionExtension, recordAdded),
@@ -754,6 +790,17 @@ export function createSuggestions({
       channel.dispose();
     },
   };
+}
+
+const CHECK_REFUSAL = "Checking a to-do can't be suggested yet. Switch to Editing for that.";
+
+/** A to-do item's own element (its box is its ::before), not text inside it. */
+function isCheckItem(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    target.tagName === 'LI' &&
+    (target.classList.contains('jot-li-checked') || target.classList.contains('jot-li-unchecked'))
+  );
 }
 
 /** "1 suggestion", "3 suggestions". */

@@ -174,6 +174,13 @@ export function AskAIDockItem({ session }: { session: NoteSession }) {
       close();
     }
   }, [written, close]);
+  // Switching to Suggesting stops a running request: jot AI writes directly,
+  // never as a suggestion (D39); its write checks the mode again too.
+  useEffect(() => {
+    if (suggesting && busy) {
+      ai.cancel();
+    }
+  }, [suggesting, busy, ai]);
   // A note that turns read only closes the field (a running request stops on its own).
   useEffect(() => {
     if (!editable && open !== null && !busy) {

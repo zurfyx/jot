@@ -661,10 +661,12 @@ export function aiState(session: NoteSession): AiState {
         editor: session.editor,
         binding: session.binding,
         connection: session.connection,
+        // Never while this page suggests (D39): jot AI's write is not a suggestion.
         writable: () =>
           session.editor.isEditable() &&
           session.status.peek() === 'active' &&
-          session.cap.peek() !== 'full',
+          session.cap.peek() !== 'full' &&
+          !session.suggestions.suggesting.peek(),
         room: () => NOTE_MAX_BYTES - session.bytes.peek(),
       },
       {

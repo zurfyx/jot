@@ -275,6 +275,24 @@ const PATHS = {
       <path d="M8.8 13.5h4.7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
     </>
   ),
+  /** Suggesting (D39): the pen with a plus, so the mode shows by shape. */
+  suggesting: (
+    <>
+      <path
+        d="M8.6 3.9l2.5 2.5-5.6 5.6-3.1.6.6-3.1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.5 1.6v4M10.5 3.6h4"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </>
+  ),
   check: (
     <path
       d="M3.2 8.4l3 3 6.6-6.8"
