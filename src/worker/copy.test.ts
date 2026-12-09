@@ -250,26 +250,107 @@ describe('the fresh copy keeps suggestion marks (D39)', () => {
     expect(values[3]).toEqual([clocks[3]! - clocks[0]!]);
   });
 
-  it('refuses a copy whose run end names a start it does not hold', () => {
+  /** A container with items placed by hand: `[client, clock, content]` in order. */
+  function handBuilt(items: [number, number, Y.Item['content']][]): Uint8Array {
     const doc = createYDoc(null, { gc: true });
     const root = doc.get('lexical-y');
-    doc.clientID = 1;
-    root.insert(0, 'abc');
-    doc.transact((tr) => {
-      const end = new Y.Item(
-        Y.createID(5, 3),
-        root._start,
-        root._start!.lastId,
-        null,
-        null,
-        root,
-        null,
-        new Y.ContentFormat('k', [2]),
-      );
-      end.integrate(tr, 0);
-    });
+    let left: Y.Item | null = null;
+    for (const [client, clock, content] of items) {
+      doc.transact((tr) => {
+        const item: Y.Item = new Y.Item(
+          Y.createID(client, clock),
+          left,
+          left === null ? null : left.lastId,
+          null,
+          null,
+          root,
+          null,
+          content,
+        );
+        item.integrate(tr, 0);
+        left = item;
+      });
+    }
     const state = Y.encodeStateAsUpdate(doc);
     doc.destroy();
-    expect(() => freshCopy(state)).toThrow(UnpairedFormatError);
+    return state;
+  }
+
+  /** The copy's format items: [key, value, clock], in order. */
+  function formatsOf(state: Uint8Array): [string, unknown, number][] {
+    const doc = createYDoc(state, { gc: true });
+    const out: [string, unknown, number][] = [];
+    for (let it = doc.get('lexical-y')._start; it !== null; it = it.right) {
+      if (!it.deleted && it.content instanceof Y.ContentFormat) {
+        out.push([it.content.key, it.content.value, it.id.clock]);
+      }
+    }
+    doc.destroy();
+    return out;
+  }
+
+  it.each([
+    ['an opener at clock 3 of another client', 3],
+    ['an opener at clock 0 of another client', 0],
+  ])('rewrites a [client, clock] end naming %s to [d] in the copy (D42)', (_name, clock) => {
+    // Italic opened by client 7, ended by client 9 as [7, clock]: no suggestion
+    // in the note at all.
+    const items: [number, number, Y.Item['content']][] = [];
+    for (let c = 0; c < clock; c++) {
+      items.push([7, c, new Y.ContentString('x')]);
+    }
+    items.push([7, clock, new Y.ContentFormat('f:italic', true)]);
+    items.push([8, 0, new Y.ContentString('slanted')]);
+    items.push([9, 0, new Y.ContentFormat('f:italic', [7, clock])]);
+    const copy = freshCopy(handBuilt(items));
+    const formats = formatsOf(copy);
+    expect(formats.map(([key, value]) => [key, value])).toEqual([
+      ['f:italic', true],
+      ['f:italic', [formats[1]![2] - formats[0]![2]]],
+    ]);
+  });
+
+  it('rewrites a same-client [d] end, and keeps a [] mask and names nothing it does not pair', () => {
+    const copy = freshCopy(
+      handBuilt([
+        [1, 0, new Y.ContentFormat('s:suggestedDeletionIds\u001fs1', true)],
+        [1, 1, new Y.ContentString('ab')],
+        [1, 3, new Y.ContentFormat('s:suggestedDeletionIds\u001fs1', [3])],
+        [2, 0, new Y.ContentFormat('x:raw', [5, 5])],
+      ]),
+    );
+    const formats = formatsOf(copy);
+    expect(formats[1]![1]).toEqual([formats[1]![2] - formats[0]![2]]);
+    // A name the binding doesn't pair is copied as it is.
+    expect(formats[2]![1]).toEqual([5, 5]);
+  });
+
+  it('writes an end whose opener is deleted in the original as naming nothing', () => {
+    const doc = createYDoc(
+      handBuilt([
+        [1, 0, new Y.ContentFormat('f:bold', true)],
+        [1, 1, new Y.ContentString('ab')],
+        [2, 0, new Y.ContentFormat('f:bold', [1, 0])],
+      ]),
+      { gc: false },
+    );
+    // Delete the opener (keep it in the store, as a deleted item).
+    doc.transact((tr) => {
+      doc.get('lexical-y')._start!.delete(tr);
+    });
+    const formats = formatsOf(freshCopy(Y.encodeStateAsUpdate(doc)));
+    expect(formats).toEqual([['f:bold', [0], formats[0]![2]]]);
+    doc.destroy();
+  });
+
+  it('refuses a copy whose run end names an id the note does not hold', () => {
+    expect(() =>
+      freshCopy(
+        handBuilt([
+          [1, 0, new Y.ContentString('abc')],
+          [5, 0, new Y.ContentFormat('f:italic', [6, 2])],
+        ]),
+      ),
+    ).toThrow(UnpairedFormatError);
   });
 });
