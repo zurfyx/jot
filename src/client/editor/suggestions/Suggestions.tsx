@@ -49,8 +49,11 @@ const styles = stylex.create({
     },
     color: colors['--accent'],
   },
+  // On a phone the switch is the pen alone (its colour and aria-pressed say the
+  // mode), so the dock keeps one line beside Ask AI and the chip.
   modeLabel: {
-    '@media (max-width: 380px)': { display: 'none' },
+    whiteSpace: 'nowrap',
+    display: { default: null, '@media (max-width: 480px)': 'none' },
   },
   chip: {
     backgroundColor: {
@@ -64,6 +67,18 @@ const styles = stylex.create({
   },
   count: {
     fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+  },
+  /** "suggestions" after the number: hidden on a phone, still read. */
+  countWord: {
+    '@media (max-width: 480px)': {
+      position: 'absolute',
+      width: 1,
+      height: 1,
+      overflow: 'hidden',
+      clipPath: 'inset(100%)',
+      whiteSpace: 'nowrap',
+    },
   },
   menu: {
     minWidth: 240,
@@ -219,10 +234,6 @@ export function SuggestModeToggle({ session }: { session: NoteSession }) {
   );
 }
 
-function count(n: number): string {
-  return n === 1 ? '1 suggestion' : `${n} suggestions`;
-}
-
 /** "3 suggestions" in the dock while there are any: review them all from here. */
 export function SuggestionsChip({ session }: { session: NoteSession }) {
   const { suggestions } = session;
@@ -261,7 +272,12 @@ export function SuggestionsChip({ session }: { session: NoteSession }) {
         onMouseDown={(event) => event.preventDefault()}
         onClick={(event) => toggle('review', event.detail)}
       >
-        <span {...stylex.props(styles.count)}>{count(pending.length)}</span>
+        <span {...stylex.props(styles.count)}>
+          {pending.length}
+          <span {...stylex.props(styles.countWord)}>
+            {pending.length === 1 ? ' suggestion' : ' suggestions'}
+          </span>
+        </span>
       </button>
       {open === 'review' && (
         <div

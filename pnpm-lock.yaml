@@ -163,36 +163,36 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@lexical/a11y': https://pkg.pr.new/meta/lexical/@lexical/a11y@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/code': https://pkg.pr.new/meta/lexical/@lexical/code@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/code-core': https://pkg.pr.new/meta/lexical/@lexical/code-core@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/code-prism': https://pkg.pr.new/meta/lexical/@lexical/code-prism@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/devtools-core': https://pkg.pr.new/meta/lexical/@lexical/devtools-core@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/dragon': https://pkg.pr.new/meta/lexical/@lexical/dragon@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/file': https://pkg.pr.new/meta/lexical/@lexical/file@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/hashtag': https://pkg.pr.new/meta/lexical/@lexical/hashtag@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/headless': https://pkg.pr.new/meta/lexical/@lexical/headless@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/history': https://pkg.pr.new/meta/lexical/@lexical/history@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/link': https://pkg.pr.new/meta/lexical/@lexical/link@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/list': https://pkg.pr.new/meta/lexical/@lexical/list@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/mark': https://pkg.pr.new/meta/lexical/@lexical/mark@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/markdown': https://pkg.pr.new/meta/lexical/@lexical/markdown@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/offset': https://pkg.pr.new/meta/lexical/@lexical/offset@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/overflow': https://pkg.pr.new/meta/lexical/@lexical/overflow@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/plain-text': https://pkg.pr.new/meta/lexical/@lexical/plain-text@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/react': https://pkg.pr.new/meta/lexical/@lexical/react@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/rich-text': https://pkg.pr.new/meta/lexical/@lexical/rich-text@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/table': https://pkg.pr.new/meta/lexical/@lexical/table@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/text': https://pkg.pr.new/meta/lexical/@lexical/text@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/y': https://pkg.pr.new/meta/lexical/@lexical/y@33d291a0646646e85d485be4c3080fd22d35bf95
-  '@lexical/yjs': https://pkg.pr.new/meta/lexical/@lexical/yjs@33d291a0646646e85d485be4c3080fd22d35bf95
-  lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95
+  '@lexical/a11y': https://pkg.pr.new/meta/lexical/@lexical/a11y@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/code': https://pkg.pr.new/meta/lexical/@lexical/code@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/code-core': https://pkg.pr.new/meta/lexical/@lexical/code-core@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/code-prism': https://pkg.pr.new/meta/lexical/@lexical/code-prism@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/devtools-core': https://pkg.pr.new/meta/lexical/@lexical/devtools-core@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/dragon': https://pkg.pr.new/meta/lexical/@lexical/dragon@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/file': https://pkg.pr.new/meta/lexical/@lexical/file@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/hashtag': https://pkg.pr.new/meta/lexical/@lexical/hashtag@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/headless': https://pkg.pr.new/meta/lexical/@lexical/headless@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/history': https://pkg.pr.new/meta/lexical/@lexical/history@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/link': https://pkg.pr.new/meta/lexical/@lexical/link@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/list': https://pkg.pr.new/meta/lexical/@lexical/list@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/mark': https://pkg.pr.new/meta/lexical/@lexical/mark@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/markdown': https://pkg.pr.new/meta/lexical/@lexical/markdown@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/offset': https://pkg.pr.new/meta/lexical/@lexical/offset@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/overflow': https://pkg.pr.new/meta/lexical/@lexical/overflow@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/plain-text': https://pkg.pr.new/meta/lexical/@lexical/plain-text@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/react': https://pkg.pr.new/meta/lexical/@lexical/react@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/rich-text': https://pkg.pr.new/meta/lexical/@lexical/rich-text@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/table': https://pkg.pr.new/meta/lexical/@lexical/table@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/text': https://pkg.pr.new/meta/lexical/@lexical/text@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/y': https://pkg.pr.new/meta/lexical/@lexical/y@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  '@lexical/yjs': https://pkg.pr.new/meta/lexical/@lexical/yjs@075477e830dd089e4218ed5feaf0351d8a1b2e76
+  lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76
 
 importers:
 
@@ -205,47 +205,47 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@lexical/a11y':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/a11y@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/a11y@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/a11y@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/a11y@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/code-core':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/code-core@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/code-core@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/code-core@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/code-core@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/code-prism':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/code-prism@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/code-prism@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/code-prism@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/code-prism@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/extension':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/internal':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/link':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/link@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/link@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/link@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/link@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/list':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/list@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/list@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/list@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/list@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/mark':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/mark@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/mark@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/mark@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/mark@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/markdown':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/markdown@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/markdown@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/markdown@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/markdown@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/rich-text':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/rich-text@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/rich-text@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/rich-text@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/rich-text@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/selection':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/table':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/table@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/table@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/table@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/table@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/utils':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@lexical/y':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/y@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/y@33d291a0646646e85d485be4c3080fd22d35bf95(@y/y@14.0.0-rc.29)(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/y@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/y@075477e830dd089e4218ed5feaf0351d8a1b2e76(@y/y@14.0.0-rc.29)(typescript@6.0.3)
       '@mlc-ai/web-llm':
         specifier: 0.2.86
         version: 0.2.86
@@ -262,8 +262,8 @@ importers:
         specifier: 14.0.0-rc.29
         version: 14.0.0-rc.29
       lexical:
-        specifier: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       lib0:
         specifier: 1.0.0-rc.36
         version: 1.0.0-rc.36
@@ -287,8 +287,8 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))
       '@lexical/eslint-plugin':
-        specifier: https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@33d291a0646646e85d485be4c3080fd22d35bf95
-        version: https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@33d291a0646646e85d485be4c3080fd22d35bf95(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(typescript@6.0.3)
+        specifier: https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@075477e830dd089e4218ed5feaf0351d8a1b2e76
+        version: https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@075477e830dd089e4218ed5feaf0351d8a1b2e76(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(typescript@6.0.3)
       '@playwright/test':
         specifier: 1.64.1
         version: 1.64.1
@@ -903,54 +903,54 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@lexical/a11y@https://pkg.pr.new/meta/lexical/@lexical/a11y@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-klVPV0xDflKSRPTLlAgBItHEPKRneqkhw/aAdHm6nM8oTNve/8vOPrpGdPlf27PkTIhhcXyiuqn/6cUX+N0eYA==, tarball: https://pkg.pr.new/meta/lexical/@lexical/a11y@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/a11y@https://pkg.pr.new/meta/lexical/@lexical/a11y@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-PTp9j4TbIPHGiAqDYNO1lCYaaf0Y5R6C8FUJKJjr6cu9PUpv6veEE4Fjnzb+k81NYjCQwRhYRiq8K3H3855YZw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/a11y@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/clipboard@https://pkg.pr.new/meta/lexical/@lexical/clipboard@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-x2hSDbTkDQQY8wia5y+0s0r07FhVbMsk5NWwp173b+fli27OVXXrnlv9C2GTQkih6HIK+ARr0RbXX7gn/mgw/g==, tarball: https://pkg.pr.new/meta/lexical/@lexical/clipboard@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/clipboard@https://pkg.pr.new/meta/lexical/@lexical/clipboard@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-OiELQcTHBJicurcfpiv2fsxTsocVjs/nHU7ojmhqpe6H7LDiwhpUxEzcyDaeF/TiQvLRNtJdlSqXQpwzCDzcRw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/clipboard@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/code-core@https://pkg.pr.new/meta/lexical/@lexical/code-core@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-PbX1Ey8APiQTA44kyDg4gBIYagHptWVHG5a4qLwd+MpLhxPTiLL/58QKnolTC7LUh9lzh2betE6qHI6A0U5bSQ==, tarball: https://pkg.pr.new/meta/lexical/@lexical/code-core@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/code-core@https://pkg.pr.new/meta/lexical/@lexical/code-core@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-ofbevjmXts4Np2LkepaEo7WfBCq/oq7Dt3pVkkUVn9V4aLbGvJWcgtcNiWpjNML5cvaN4Qoy92dkfFX3HW6V5w==, tarball: https://pkg.pr.new/meta/lexical/@lexical/code-core@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/code-prism@https://pkg.pr.new/meta/lexical/@lexical/code-prism@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-H52obuAm0wmBN99d0Eq8YhU88uA/qSvPLPR1UlkpHc8ecyzteYBZkjs8s6pQtUAMLLhbCcgBOCQ2lOnYtnNe8w==, tarball: https://pkg.pr.new/meta/lexical/@lexical/code-prism@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/code-prism@https://pkg.pr.new/meta/lexical/@lexical/code-prism@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-Y0VsiOQnb6jxFKq6cRwxpgBDlbNJJ9wOysXZ2uriviLbij9d6+OFmA7LULsrZiTSA75UXSgAs09BZC1a+t1SKA==, tarball: https://pkg.pr.new/meta/lexical/@lexical/code-prism@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/dragon@https://pkg.pr.new/meta/lexical/@lexical/dragon@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-3Aj2zp3eIRYzfBxmtyFRXdCPDWphuH+LUrdHUwMOqkFXhO+2Jk7rZVHVVZkcJo4/Ilh0+5BPV/ai7d9GxDsgiA==, tarball: https://pkg.pr.new/meta/lexical/@lexical/dragon@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/dragon@https://pkg.pr.new/meta/lexical/@lexical/dragon@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-IGDTR8rGrfAge78u74mOzoOkvWjah9kJmn82yWmsq3TBnp9Kn98bDIGuxJOUYtY4oGN1m+kBxTOuHva+awi1MQ==, tarball: https://pkg.pr.new/meta/lexical/@lexical/dragon@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/eslint-plugin@https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-itzs5P8heU3PLZaeQ4hdYoQVL6eMskpDcDKowlb/FUKS/g7MMbBuVrNYCMyV4uXSH/OK5wdqK1zvlKY/CQMsWw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/eslint-plugin@https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-+w9nvT68QRt6ugyvApxmQs89Hzw9Ps+FKCrzKUIdNMpezy6i0j0eVoSuHZ/xz5iDDGIQhhiMYBCQD61D6bDIKg==, tarball: https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       eslint: '>=9.0.0'
       typescript: '>=5.2'
@@ -958,117 +958,117 @@ packages:
       typescript:
         optional: true
 
-  '@lexical/extension@https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-aHfSSiG+p6Wd26ZL3nhcxAfry6ktfnGiK7J28G6h0WG2QIzzOoFCOVmISHzcy7x+VOgBx0N8YPyUy1WTRAl/ng==, tarball: https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/extension@https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-4xRk7o0wf+wcPGzRT6n7XVUTKpZVTH+g+OK7PBcE97UUt2Gxqw6akiL7Ml3gDL8Rugzkc4F/wTevfvlP5KfeBA==, tarball: https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/html@https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-/H2xmAIOaz4pIPgOaCZhu7QaYr47mlcwj+lnSRKyQSkEvtHSms8X2HSoBxYVvV4gGGRIAHAv08nCycE/5MUn7Q==, tarball: https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/html@https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-aOnEJcbr6Ibve/eIemQtVa+VbcUFfAVQG/OpngGhy0sazqz7CgVZiOaY4vNYuAWmc6Y9JqUQdEGpTaEMNMpVrw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/internal@https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-Qr1MWTfkGnYiqjEwntJGXJjd3WCq0Pa/CmeguX5KdrxrUWA03IeaM6RJ9izbraulr55n7gJ1PJOCyVuRyhhynw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/internal@https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-MzHVIfgIJF13gvDb6VVjB4OjoXGeIUvqFUkBXyNxrUU/ZUel9EvmguU8MHNkTuqWHZSJMlIGjM2NahLY0Y3OBw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/link@https://pkg.pr.new/meta/lexical/@lexical/link@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-HyieOTtSyiea1UnnxLvdCTNVGLRkd0mVFkApA2hRfesFQi64V4KUFP4NdNAfx9XndzAbjh243SdoUlPxwgeIZw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/link@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/link@https://pkg.pr.new/meta/lexical/@lexical/link@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-D2QvhvngAM0Pnq6zwyKWLu2uz3ln4/7UxAHm3ClTiDRoOKnnIjDc0jiOoh8jR9nLOXXiu5yZad7QiC/QjKIVFA==, tarball: https://pkg.pr.new/meta/lexical/@lexical/link@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/list@https://pkg.pr.new/meta/lexical/@lexical/list@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-7E0yqDDM/xhx5xlmIkvIb4aVxuaR2BjzCN/SNkq9rAJBZ7v9LKRnM+hTli8gVjxU4G8ZIYxQRDFcBO6yIdTE9Q==, tarball: https://pkg.pr.new/meta/lexical/@lexical/list@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/list@https://pkg.pr.new/meta/lexical/@lexical/list@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-602Ib2ttZx+p/4B+M7C7IM/OLmq8DBMXt+UlXJXV/0C0Decv7IR1ap9mLVlcazdRARU6OQqm3j2DhBHozqi1gg==, tarball: https://pkg.pr.new/meta/lexical/@lexical/list@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/mark@https://pkg.pr.new/meta/lexical/@lexical/mark@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-ZzvAwq/5pKwix82zP6ws0cBTey3fa01/qcD3UHRyIHjpFH8tpnIl3z18QJBiLPqA7nfv66zyONzcYiWdbsndhw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/mark@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/mark@https://pkg.pr.new/meta/lexical/@lexical/mark@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-M6JEzwGZcYMIOS/sA0mID+sfDu4lfeNgSgfH2BXXpaOscnX3Xfp+s7R4+h5CE0bgrpRUuBVGJ02XmT6CvPiqIg==, tarball: https://pkg.pr.new/meta/lexical/@lexical/mark@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/markdown@https://pkg.pr.new/meta/lexical/@lexical/markdown@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-glZY0lwfHJcDLPCcdbz3mYQ5GU2s966ytPGBfY20hCZcULKLHI/rJswCV4f7vPGCbZczL88iv2Tlz9PDEIAx3w==, tarball: https://pkg.pr.new/meta/lexical/@lexical/markdown@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/markdown@https://pkg.pr.new/meta/lexical/@lexical/markdown@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-xFO+io31bFt/7lH1yW6JWugeWyJ0DLEP2P1swiJ7EoknCxxvvYBV2DM7EDNLOlggm9uV+s7HmCD4chqcrH1oCQ==, tarball: https://pkg.pr.new/meta/lexical/@lexical/markdown@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/rich-text@https://pkg.pr.new/meta/lexical/@lexical/rich-text@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-AdF4AVKznszJ2NPh98VXGhzpiiYZFHeDJIXGy0OAEgPHr8ihKNOVjApJx1j4ixla3AXFl46QuqDynck+EN7DAA==, tarball: https://pkg.pr.new/meta/lexical/@lexical/rich-text@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/rich-text@https://pkg.pr.new/meta/lexical/@lexical/rich-text@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-QeH9OoLCnj8nI9dBuJ8qLlCgjvEG4nTncSn2J/WxW9wMNXTUqGHAMU+uL02q17xSPTs74AkE9pmMwt9BwgRk/Q==, tarball: https://pkg.pr.new/meta/lexical/@lexical/rich-text@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/selection@https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-V/o/pHg6yeF9CBB/VvInLhcZvOC8aS0B04DStqHcTd0Hq1jhKWII+2ShBf6C1yc4qk1TSS2iuA8gIYPH+sTL+g==, tarball: https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/selection@https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-y4RnuHtmVt50h0DLjAn3iBa2+/DSv8beRuAo9Po5cjI4nCntfvRVjWsRBXbEM/3bywKHdYlRseUKcq2CxhvLHg==, tarball: https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/table@https://pkg.pr.new/meta/lexical/@lexical/table@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-Q7FX6LeRHGC1y4R+4C1R6LKqodN+4XumRo9g9UjQRQlDq+ryYDYytAibc4EsZ4u07400v3G8GBtGkim6ERVH2g==, tarball: https://pkg.pr.new/meta/lexical/@lexical/table@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/table@https://pkg.pr.new/meta/lexical/@lexical/table@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-DOK2QjLL1dDw2ugxm5sSfFpTkWgGuuDz1eTcm5yd2EbE4bh03XM2CjgTB6xaUVQvIkO81VncYrWLnMinU9+ckw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/table@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/text@https://pkg.pr.new/meta/lexical/@lexical/text@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-m/WuWppyfLGG64epf+RHyUEmgKvmC+vRf+JCe6ohJnHCsTDyOEhLeC+Ci+43XQHrofkrTyMTX6dLQ+RtviKVpg==, tarball: https://pkg.pr.new/meta/lexical/@lexical/text@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/text@https://pkg.pr.new/meta/lexical/@lexical/text@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-k7RVHK+iVCstJnyvp1vwExSFsv+9PDHrC/kdd/XuDSOZp4loVwwiM+yESIJVuGLqNUKDDq/ELpwJrzk2Ub/SfQ==, tarball: https://pkg.pr.new/meta/lexical/@lexical/text@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/utils@https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-RHCIgzXt1Yeg7LCoLrlMrZePRxYXf9egcdTpdaQRQVpkwB80c2f67ALAXWj6bPvfzhtPNNdRWj+lXcLu/vBnxQ==, tarball: https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/utils@https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-fp7xbzhfGb1oozJr6krsuYcsHEDc9VmZpU/3gfu5kygZQZr0ScTc9v6bPIO4MEhIHmw+du06BrHYbFg5cqozvw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@lexical/y@https://pkg.pr.new/meta/lexical/@lexical/y@33d291a0646646e85d485be4c3080fd22d35bf95':
-    resolution: {integrity: sha512-fHsNuuhJDR5v/dr6l0sgcoQSCBvTDRr6Gu542i0Uv/V3ljxtbGZFtHUJu+4cZGr1EOMNTZj4nzeDQqISP+6fSw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/y@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  '@lexical/y@https://pkg.pr.new/meta/lexical/@lexical/y@075477e830dd089e4218ed5feaf0351d8a1b2e76':
+    resolution: {integrity: sha512-7XtMzsXxh631w+KZiEaMq/KMhx3u2UgJElKGXBfVh3XAvu3QRvS7Ra2SwX+0mpx3ni2TDYqZY10BQ8HXlSTDvw==, tarball: https://pkg.pr.new/meta/lexical/@lexical/y@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       '@y/y': 14.0.0-rc.29
       typescript: '>=5.2'
@@ -1660,9 +1660,9 @@ packages:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
 
-  lexical@https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95:
-    resolution: {integrity: sha512-79QWzwIbOQRbLDX/rBLTx/BdlXikx/v1Ch9oSEQKNltnMlWTKlB2Cheg25OU/oBMcUYNTZS6oFF+0++mJvylPg==, tarball: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95}
-    version: 0.54.1-pr.10080.g33d291a
+  lexical@https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76:
+    resolution: {integrity: sha512-16CRHk45+lGlXkK3RwqtIyYvU3Gulb3xl1zrlQFrP3VhTWtog5JJNk0qjcS2U3QbxfuZ34hCAnvr81dSgOElgw==, tarball: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76}
+    version: 0.54.1-pr.10080.g075477e
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
@@ -2599,180 +2599,180 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lexical/a11y@https://pkg.pr.new/meta/lexical/@lexical/a11y@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/a11y@https://pkg.pr.new/meta/lexical/@lexical/a11y@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/clipboard@https://pkg.pr.new/meta/lexical/@lexical/clipboard@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/clipboard@https://pkg.pr.new/meta/lexical/@lexical/clipboard@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/list': https://pkg.pr.new/meta/lexical/@lexical/list@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/list': https://pkg.pr.new/meta/lexical/@lexical/list@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@types/trusted-types': 2.0.7
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/code-core@https://pkg.pr.new/meta/lexical/@lexical/code-core@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/code-core@https://pkg.pr.new/meta/lexical/@lexical/code-core@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/code-prism@https://pkg.pr.new/meta/lexical/@lexical/code-prism@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/code-prism@https://pkg.pr.new/meta/lexical/@lexical/code-prism@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/code-core': https://pkg.pr.new/meta/lexical/@lexical/code-core@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/code-core': https://pkg.pr.new/meta/lexical/@lexical/code-core@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       prismjs: 1.30.0
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/dragon@https://pkg.pr.new/meta/lexical/@lexical/dragon@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/dragon@https://pkg.pr.new/meta/lexical/@lexical/dragon@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/eslint-plugin@https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@33d291a0646646e85d485be4c3080fd22d35bf95(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(typescript@6.0.3)':
+  '@lexical/eslint-plugin@https://pkg.pr.new/meta/lexical/@lexical/eslint-plugin@075477e830dd089e4218ed5feaf0351d8a1b2e76(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(typescript@6.0.3)':
     dependencies:
       eslint: 10.13.0(jiti@2.7.0)(supports-color@10.2.2)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/extension@https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/extension@https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@preact/signals-core': 1.14.4
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/html@https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/html@https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/internal@https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/internal@https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/link@https://pkg.pr.new/meta/lexical/@lexical/link@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/link@https://pkg.pr.new/meta/lexical/@lexical/link@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/a11y': https://pkg.pr.new/meta/lexical/@lexical/a11y@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/a11y': https://pkg.pr.new/meta/lexical/@lexical/a11y@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/list@https://pkg.pr.new/meta/lexical/@lexical/list@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/list@https://pkg.pr.new/meta/lexical/@lexical/list@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/mark@https://pkg.pr.new/meta/lexical/@lexical/mark@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/mark@https://pkg.pr.new/meta/lexical/@lexical/mark@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/markdown@https://pkg.pr.new/meta/lexical/@lexical/markdown@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/markdown@https://pkg.pr.new/meta/lexical/@lexical/markdown@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/code-core': https://pkg.pr.new/meta/lexical/@lexical/code-core@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/link': https://pkg.pr.new/meta/lexical/@lexical/link@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/list': https://pkg.pr.new/meta/lexical/@lexical/list@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/rich-text': https://pkg.pr.new/meta/lexical/@lexical/rich-text@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/text': https://pkg.pr.new/meta/lexical/@lexical/text@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/code-core': https://pkg.pr.new/meta/lexical/@lexical/code-core@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/link': https://pkg.pr.new/meta/lexical/@lexical/link@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/list': https://pkg.pr.new/meta/lexical/@lexical/list@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/rich-text': https://pkg.pr.new/meta/lexical/@lexical/rich-text@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/text': https://pkg.pr.new/meta/lexical/@lexical/text@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/rich-text@https://pkg.pr.new/meta/lexical/@lexical/rich-text@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/rich-text@https://pkg.pr.new/meta/lexical/@lexical/rich-text@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/a11y': https://pkg.pr.new/meta/lexical/@lexical/a11y@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/dragon': https://pkg.pr.new/meta/lexical/@lexical/dragon@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/a11y': https://pkg.pr.new/meta/lexical/@lexical/a11y@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/dragon': https://pkg.pr.new/meta/lexical/@lexical/dragon@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/selection@https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/selection@https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/table@https://pkg.pr.new/meta/lexical/@lexical/table@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/table@https://pkg.pr.new/meta/lexical/@lexical/table@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/text@https://pkg.pr.new/meta/lexical/@lexical/text@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/text@https://pkg.pr.new/meta/lexical/@lexical/text@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/utils@https://pkg.pr.new/meta/lexical/@lexical/utils@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)':
+  '@lexical/utils@https://pkg.pr.new/meta/lexical/@lexical/utils@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)':
     dependencies:
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
-  '@lexical/y@https://pkg.pr.new/meta/lexical/@lexical/y@33d291a0646646e85d485be4c3080fd22d35bf95(@y/y@14.0.0-rc.29)(typescript@6.0.3)':
+  '@lexical/y@https://pkg.pr.new/meta/lexical/@lexical/y@075477e830dd089e4218ed5feaf0351d8a1b2e76(@y/y@14.0.0-rc.29)(typescript@6.0.3)':
     dependencies:
-      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
       '@y/y': 14.0.0-rc.29
-      lexical: https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      lexical: https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 
@@ -3337,9 +3337,9 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
-  lexical@https://pkg.pr.new/meta/lexical/lexical@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3):
+  lexical@https://pkg.pr.new/meta/lexical/lexical@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3):
     dependencies:
-      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@33d291a0646646e85d485be4c3080fd22d35bf95(typescript@6.0.3)
+      '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@075477e830dd089e4218ed5feaf0351d8a1b2e76(typescript@6.0.3)
     optionalDependencies:
       typescript: 6.0.3
 

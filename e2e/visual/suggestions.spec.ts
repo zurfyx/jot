@@ -11,6 +11,7 @@ import {
   openNote,
   pageFor,
   rest,
+  settle,
   shoot,
   test,
 } from './setup';
@@ -34,12 +35,13 @@ async function replacement(gerard: Page, ana: Page) {
   await editor(gerard).click();
   await gerard.keyboard.type('Offsite plan');
   await gerard.keyboard.press('Enter');
-  await gerard.keyboard.type('Ship the new editor in Q3 2027, after the review.');
-  await expect(editor(ana)).toContainText('after the review.');
+  // One line on a phone too: End is the end of the visual line.
+  await gerard.keyboard.type('Ship in Q3 2027, reviewed.');
+  await expect(editor(ana)).toContainText('reviewed.');
   await gerard.getByTestId('suggest-toggle').click();
   await expect(gerard.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'true');
   await gerard.keyboard.press('End');
-  for (let i = 0; i < ' 2027, after the review.'.length; i++) {
+  for (let i = 0; i < ' 2027, reviewed.'.length; i++) {
     await gerard.keyboard.press('ArrowLeft');
   }
   await gerard.keyboard.press('Shift+ArrowLeft');
@@ -47,7 +49,7 @@ async function replacement(gerard: Page, ana: Page) {
   await gerard.keyboard.type('Q4');
   await gerard.keyboard.press('End');
   await gerard.keyboard.press('ArrowLeft');
-  for (let i = 0; i < ', after the review'.length; i++) {
+  for (let i = 0; i < ', reviewed'.length; i++) {
     await gerard.keyboard.press('Backspace');
   }
   await expect(editor(ana).locator('ins')).toHaveText('Q4');
@@ -86,9 +88,12 @@ test('suggestions: a refused edit says why', async ({ page }) => {
   await editor(page).click();
   await page.keyboard.type('One line, suggested');
   await page.getByTestId('suggest-toggle').click();
+  // Settled first (a held clock holds animation frames too), then the
+  // notice's timer held, so it is still up at the capture.
+  await settle(page);
+  await holdTimers(page);
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('suggestion-notice')).toBeVisible();
-  await rest(page);
-  await holdTimers(page);
-  await shoot(page, 'suggestions-notice');
+  await page.mouse.move(0, 0);
+  await expect(page).toHaveScreenshot('suggestions-notice.png');
 });

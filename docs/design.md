@@ -130,8 +130,8 @@ playground needs: no toolbar is always there.
   are suggestions and while blame shows. Aa and Ask AI are disabled while the note is read
   only or the page suggests.
   - **The mode switch** (D39) says the mode: a pen and "Editing", quiet, or "Suggesting" in
-    `--accent` on `--select` (`aria-pressed`); under 380px only the pen. ⌘⌥S toggles it.
-  - **"3 suggestions"** on `--hover` opens a menu: Next and Previous suggestion with their
+    `--accent` on `--select` (`aria-pressed`); under 480px only the pen. ⌘⌥S toggles it.
+  - **"3 suggestions"** on `--hover` (under 480px only "3", the word left to screen readers) opens a menu: Next and Previous suggestion with their
     shortcuts, then Accept all and Reject all.
   - **Aa** opens block types (Text, Heading 1 to 3, Bulleted, Numbered and Todo lists,
     Quote, Code, each with its markdown shortcut as a hint) and a row of inline formats

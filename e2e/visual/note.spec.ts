@@ -201,6 +201,8 @@ test('focus rings: the dock and a menu opened from the keyboard', async ({ conte
   // Keyboard focus, so :focus-visible applies.
   await dock(page).getByRole('button', { name: 'Format' }).focus();
   await page.keyboard.press('Tab');
+  await expect(dock(page).getByTestId('suggest-toggle')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(dock(page).getByTestId('ask-ai')).toBeFocused();
   await shootElement(dock(page), 'focus-dock');
   await page.keyboard.press('Tab');
