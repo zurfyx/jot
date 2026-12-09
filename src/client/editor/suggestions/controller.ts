@@ -239,9 +239,6 @@ export function createSuggestions({
   } catch {
     // An editor without the binding (tests of other parts): no undo to guard.
   }
-  // The binding's own applied writes, by the library's convention: the
-  // offline session stores them as this page's edits (D38).
-  const decisionOrigin = binding === null ? 'jot-decision' : { binding, decision: true };
   let disposed = false;
   const mode = getExtensionDependencyFromEditor(editor, SuggestionExtension).output;
   const markup = getExtensionDependencyFromEditor(editor, SuggestionMarkupExtension).output;
@@ -467,9 +464,10 @@ export function createSuggestions({
         return { status: 'refused', ids: [], held: [] };
       }
       if (answer.status === DECIDED_ALLOWED) {
-        // In the room already (and on its way back): applied here at once,
-        // under an origin naming the binding, so the offline session keeps it.
-        Y.applyUpdate(doc, update, decisionOrigin);
+        // Committed and stored by the room before it answered: applied here as
+        // the room's update (the provider's origin), so it is not sent again,
+        // and nothing waits for an echo the room never sends.
+        Y.applyUpdate(doc, update, provider);
         channel.committed(answer.seq);
         forgetHistory();
         return { status: 'allowed', ids, held: [] };

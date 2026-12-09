@@ -135,6 +135,8 @@ test('a suggestion reaches the other window with its author, and the other side 
     await expect(text(page).locator('del, ins')).toHaveCount(0);
     await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
   }
+  // The decider's page has nothing waiting: the room stored the decision.
+  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
 });
 
 test('accepting from the keyboard, refusals, and Accept all and Reject all', async ({
@@ -186,6 +188,7 @@ test('accepting from the keyboard, refusals, and Accept all and Reject all', asy
     await expect(text(page)).toContainText('Ship in Q4 2027.');
     await expect(text(page).locator('del, ins')).toHaveCount(0);
   }
+  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
 
   // Two more: a deletion of " 2027" and an insertion of "Plan" → "Plan B".
   await caretAtEnd(ana);

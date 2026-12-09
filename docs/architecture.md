@@ -453,9 +453,11 @@ binding status, size, cap state, Work offline, edits waiting and "merged".
     `$acceptSuggestions` / `$rejectSuggestions`, deleting the records, as a new "jot
     decisions" writer, one client id per page while it holds its last update) and sends it
     with the last decision number the page heard, once synced; stale, it waits for that number
-    and computes again; denied, it decides the rest; allowed, it applies the update. A
-    committed decision's message applies the update and clears the binding's undo and redo in
-    one callback; a number that rises on connect clears them before the state arrives. Offline, or with no answer in 8 s, it says so,
+    and computes again; denied, it decides the rest; allowed, it applies the update as the
+    room's (the provider's origin: stored there already, not sent again). A committed
+    decision's message applies the update and clears the binding's undo and redo in one
+    callback; a number that rises on connect clears them before the state arrives. Offline,
+    or with no answer in 8 s, it says so,
     keeping the chunks already committed.
   - `records.ts`: the `jot-suggestions` root, read defensively (with each record's writer
     client id; a time from the future reads as unknown); a page writes a record for each id
