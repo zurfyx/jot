@@ -81,10 +81,11 @@ Worker in a second Cloudflare account with its own connection and token.
 ## Why
 
 Workers Builds already holds the token, deploys with the Worker's own settings, and posts
-the Preview URL on the PR. Deploying from GitHub Actions instead meant a Cloudflare token readable by every same-repo workflow run, a separate Worker per
-pull request (Cloudflare's version preview URLs do not support Durable Objects), and a
-cleanup workflow on `pull_request_target`. Worker Previews give each branch its own Durable
-Object namespace under the same Worker, so none of that is needed.
+the Preview URL on the PR. Deploying from GitHub Actions instead meant a Cloudflare token
+readable by every same-repo workflow run, a separate Worker per pull request (Cloudflare's
+version preview URLs do not support Durable Objects), and a cleanup workflow on
+`pull_request_target`. Worker Previews give each branch its own Durable Object namespace
+under the same Worker, so none of that is needed.
 
 ## Consequences
 

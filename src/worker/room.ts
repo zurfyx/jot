@@ -372,6 +372,20 @@ export class NoteRoom extends DurableObject<Env> {
     }
   }
 
+  /**
+   * Development and tests only (the Worker routes to it only in development
+   * builds): the expiry alarm, now (D06). True when it expired the note; false
+   * when a socket was still connected, as the alarm then only reschedules.
+   */
+  async testAlarm(): Promise<boolean> {
+    if (!import.meta.env.DEV) {
+      throw new Error('Not in a production build.');
+    }
+    const connected = this.ctx.getWebSockets().length > 0;
+    await this.alarm();
+    return !connected;
+  }
+
   /** The room's incarnation, inheritance and generation, for tests. */
   get fenceIdentity(): RoomRow | null {
     return this.room;

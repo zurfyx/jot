@@ -54,10 +54,15 @@ export function openNote(element: HTMLElement, id: string, server = 'wss://jot.r
   editable();
 
   // The handshake goes in the socket's URL: the generation this copy belongs to
-  // (none yet) and whether it holds edits of its own.
+  // (none yet) and whether it holds anything of its own. Once synced, it holds the
+  // note as it was, so it counts as material: a note that moved on meanwhile (migrated,
+  // or expired and created again) answers stale, and never takes this copy's text.
   let generation: YGeneration | null = null;
   let offered: YGeneration | null = null;
-  const params = () => handshakeParams(collab.handshake(generation));
+  const params = () => {
+    const handshake = collab.handshake(generation);
+    return handshakeParams({ ...handshake, material: handshake.material || generation !== null });
+  };
   const provider = new WebsocketProvider(`${server}/api/n`, `${id}/ws`, doc, { params: params() });
   provider.on('connection-close', () => {
     provider.params = params(); // read again for the next connection

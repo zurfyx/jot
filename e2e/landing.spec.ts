@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { SCHEMA_VERSION } from '../src/shared/schema';
 import { expect, freshNoteId, test } from './helpers';
 
 /**
@@ -542,4 +543,11 @@ test("the quick start's code is in Geist Mono, not the system's monospace", asyn
   await page.goto('/');
   const code = page.getByLabel('Quick start', { exact: true }).locator('code');
   await expect(code).toHaveCSS('font-family', /^"Geist Mono Variable"/);
+});
+
+test("the quick start's code binds with jot's own schema version", async ({ page }) => {
+  await page.goto('/');
+  const code = page.getByLabel('Quick start', { exact: true }).locator('code');
+  await expect(code).toContainText(`schemaVersion: ${SCHEMA_VERSION},`);
+  await expect(code).toContainText('layoutUpgrade: createYServerLayoutUpgrade(),');
 });

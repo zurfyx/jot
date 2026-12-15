@@ -24,6 +24,7 @@ import { landingLight } from '../theme/themes';
 import { colors, fonts, landing, motion } from '../theme/tokens.stylex';
 import { TwoWindows } from './TwoWindows';
 import { notePath } from '../../shared/ids';
+import { SCHEMA_VERSION } from '../../shared/schema';
 import { RecentNotes } from './RecentNotes';
 
 const GITHUB_URL = 'https://github.com/zurfyx/jot';
@@ -760,6 +761,7 @@ function FooterLink(props: ComponentProps<'a'>) {
   return <a {...props} {...stylex.props(styles.link, styles.footItem, styles.footLink)} />;
 }
 
+// The schema version is jot's own, so the teaser stays true when it is raised (D29).
 const QUICK_START = `const doc = createYDoc();
 const editor = buildEditorFromExtensions(
   defineExtension({
@@ -768,7 +770,7 @@ const editor = buildEditorFromExtensions(
       jotNodesExtension,
       createYCollabConfig({
         doc,
-        schemaVersion: 2,
+        schemaVersion: ${SCHEMA_VERSION},
         layoutUpgrade: createYServerLayoutUpgrade(),
         synced: false,
         onYStatus: showStatus,

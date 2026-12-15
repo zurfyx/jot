@@ -14,11 +14,10 @@ browser                                   Cloudflare
 
 One Worker with static assets (D01). `wrangler.jsonc` runs the Worker first for `/api/*`,
 `/n/*`, `/new` (and `/new/`) and `/404` (and `/404.html`); everything else is an asset. The
-landing page and the docs are
-prerendered files (D31): `/` is `index.html` and `/docs/blame` is `docs/blame/index.html`,
-`/docs/blame/` redirects to `/docs/blame` (`html_handling: "drop-trailing-slash"`), and a
-path no file answers gets the prerendered `404.html` with a 404 (`not_found_handling:
-"404-page"`), an unknown docs page included.
+landing page and the docs are prerendered files (D31): `/` is `index.html` and `/docs/blame`
+is `docs/blame/index.html`, `/docs/blame/` redirects to `/docs/blame`
+(`html_handling: "drop-trailing-slash"`), and a path no file answers gets the prerendered
+`404.html` with a 404 (`not_found_handling: "404-page"`), an unknown docs page included.
 
 | Route                 | Behaviour                                                                                                                                                                                             |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -50,14 +49,14 @@ clients (D03).
 
 - **Memory.** The constructor loads the stored state into a fresh `Y.Doc` from
   `createYDoc()` (`@lexical/y/server`, through the adapter `library.ts`): gc on, with Yjs's
-  format cleanup off, as `@lexical/y` requires of a server that stores state: otherwise
-  the room would delete format items the clients keep and send the deletions out as its
-  own edit. It loads the stored bytes whole, text a client integrated across a missing
-  update included, which a plain `applyUpdate` would hold pending. Sockets are
-  accepted with the Hibernation API, so an idle note is evicted from memory while its
-  sockets stay open; the next message runs the constructor again, which reloads the
-  document. Each socket's awareness client ids and clocks ride in its attachment, so a
-  departure can be announced after a wake.
+  format cleanup off, as `@lexical/y` requires of a server that stores state: otherwise the
+  room would delete format items the clients keep and send the deletions out as its own
+  edit. It loads the stored bytes whole, text a client integrated across a missing update
+  included, which a plain `applyUpdate` would hold pending. Sockets are accepted with the
+  Hibernation API, so an idle note is evicted from memory while its sockets stay open; the
+  next message runs the constructor again, which reloads the document. Each socket's
+  awareness client ids and clocks ride in its attachment, so a departure can be announced
+  after a wake.
 - **Storage.** One row, `note(id = 0, name, state, saved_at)`. A save writes
   `encodeStateAsUpdate(doc)` two seconds after the first unsaved change, and at once when
   the last socket leaves. Because the document is gc-on, every save is also a compaction:
@@ -72,55 +71,57 @@ clients (D03).
   made at the first request that finds none, again after an expiry), whether it was
   inherited (the note had a stored row when the row was made), its seed contract, its
   generation, stored and never recomputed from the document per update, and its phase
-  (`serving`, or `stuck`, below). Every socket a page of this release opens
-  presents a handshake in its URL; `checkYSession` (`@lexical/y/server`, behind the
-  adapter `library.ts`) decides, and the verdict and generation ride in the socket's
-  attachment, so they survive hibernation. Only admitted sockets of the note's generation
-  receive updates and awareness, and an update is applied only if its socket's generation
-  is still the note's; anything else a fenced socket sends goes to a record. A socket
-  without a handshake is admitted as before on an inherited, never-migrated note whose
-  root is readable;
+  (`serving`, or `stuck`, below). Every socket a page of this release opens presents a
+  handshake in its URL; `checkYSession` (`@lexical/y/server`, behind the adapter
+  `library.ts`) decides, and the verdict and generation ride in the socket's attachment, so
+  they survive hibernation. Only admitted sockets of the note's generation receive updates
+  and awareness, and an update is applied only if its socket's generation is still the
+  note's; anything else a fenced socket sends goes to a record. A socket without a handshake
+  is admitted as before on an inherited, never-migrated note whose root is readable;
   elsewhere it is captured: the object sends sync step 1 with an empty state vector, keeps
-  the client's step 2 as a standalone snapshot and every later update as a delta, then
-  sends an update built on that snapshot that records `lexical-y-schema:<n + 1>` (the
-  client's binding turns read only) and an empty step 2. The update is never applied to the
-  note; a collision with the client's own ids is kept and signalled again.
+  the client's step 2 as a standalone snapshot and every later update as a delta, then sends
+  an update built on that snapshot that records `lexical-y-schema:<n + 1>` (the client's
+  binding turns read only) and an empty step 2. The update is never applied to the note; a
+  collision with the client's own ids is kept and signalled again.
 - **Offline edits** (D34). `quarantine.ts`: `records` and `record_parts` (parts of at most
   1.9 MB, under the 2 MB row cap), and `bases` and `base_parts`, the immutable states a
   migration keeps (below). An upload of at most 8 MB (413 past it) is checked against the
   SHA-256 its `x-jot-upload-sha256` header names (400 when they differ, or when it doesn't
-  decode), stored in one transaction, and answered
-  with its acknowledgement (`shared/fence.ts`'s `UploadAcknowledgement`, `@lexical/y/server`'s
+  decode), stored in one transaction, and answered with its acknowledgement
+  (`shared/fence.ts`'s `UploadAcknowledgement`, `@lexical/y/server`'s
   `YRecordAcknowledgement` version 1: the note, the replica and its source generation, the
   record and its hash, plus the upload's SHA-256): the object holds a response until its
   writes are durable, so the answer is durable; the same upload twice is one record. Records
   past 90 days are pruned (with the bases no record names), on the first recovery request an
   instance serves; 256 records or 64 MB per note answer further uploads with 507.
-- **Migration on first open** (D34, D36). Every request a note's object serves (a socket or a
-  recovery request) first checks its served root against the floor (`steps.ts`:
+- **Migration on first open** (D34, D36). Every request a note's object serves (a socket or
+  a recovery request) first checks its served root against the floor (`steps.ts`:
   `LAYOUT_FLOOR`, the library's `MIN_LAYOUT`, with the frozen steps in chain order). Below
-  it, before anything is served and with no `await` from the check to the commit (a
-  Durable Object interleaves only at awaits): every socket closes with 4000; the live
-  document is saved and its bytes migrate in place on a copy (`prepareYRoom`); one SQLite
-  transaction stores the migrated state, the room's new generation, the old state as the
-  immutable base of the old generation (`bases`), the transition (`transitions`, with the
-  receipt) and, when the runner split pending material out, a `pending` record. The
-  receipt is logged. A served root with content and no well-formed layout record (a note
-  from before `@lexical/y` froze its layout records `lexical-y` = `1` or `2`, not
-  `lexical-y:<n>`), a malformed epoch or requirement, or a refused
-  migration leaves the note `stuck`: no client is admitted to an unreadable root, and an
-  update that still arrives is kept as a record, never applied. If the migrated state
-  passes the 2 MB cap, the note becomes a fresh document under a new incarnation
-  (`copy.ts`: every live item of every top-level type copied into new items, with Yjs
-  types only, so the history goes; a paired run's end, which names its opener as `[d]` (same
-  client) or `[client, clock]`, is rewritten to `[d]` in the copy's clocks, an end naming no
-  open run is written `[0]`, and an end naming an id the note lacks (a Skip included)
-  refuses the copy (D42); ids, cursors and blame attribution are lost for that note; still
-  over the cap or refused, it is stuck). The Worker imports no Lexical: the layout
-  constants come from `@lexical/y/server`.
-- **No replay yet** (D34). A handoff is kept as a record and shown read only; nothing is
-  replayed onto the note: the `@lexical/y` this release pins ships no replay of a record
-  (it comes with meta/lexical#9771). `/view` serves a record's source view (`sourceView`:
+  it, before anything is served and with no `await` from the check to the commit (a Durable
+  Object interleaves only at awaits): every socket closes with 4000; the live document is
+  saved and its bytes migrate in place on a copy (`prepareYRoom`); one SQLite transaction
+  stores the migrated state, the room's new generation, the old state as the immutable base
+  of the old generation (`bases`), the transition (`transitions`, with the receipt) and,
+  when the runner split pending material out, a `pending` record. The receipt is logged. A
+  served root with content and no well-formed layout record (a note from before `@lexical/y`
+  froze its layout records `lexical-y` = `1` or `2`, not `lexical-y:<n>`), a malformed epoch
+  or requirement, or a refused migration leaves the note `stuck`: no client is admitted to
+  an unreadable root, and an update that still arrives is kept as a record, never applied.
+  Layout 4 is the floor (D43, as in Artifacts): a note that can't be migrated to it, such as
+  one from before the layouts froze, isn't supported, and every page is refused
+  (`refuse-layout`, or `stale` for a page holding edits), so nobody can open it. If the
+  migrated state passes the 2 MB cap, the note becomes a fresh document under a new
+  incarnation (`copy.ts`: every live item of every top-level type copied into new items,
+  with Yjs types only, so the history goes; a paired run's end, which names its opener as
+  `[d]` (same client) or `[client, clock]`, is rewritten to `[d]` in the copy's clocks, an
+  end naming no open run is written `[0]`, and an end naming an id the note lacks (a Skip
+  included) refuses the copy (D42); ids, cursors and blame attribution are lost for that
+  note; still over the cap or refused, it is stuck). The Worker imports no Lexical: the
+  layout constants come from `@lexical/y/server`.
+- **Records are not replayed** (D34). A record the object keeps is shown read only, and
+  nothing of it is replayed onto the note: the `@lexical/y` this release pins replays only
+  captures kept on the device (`recoverYOfflineEdits`, below) and exports nothing that
+  replays a record (meta/lexical#9771 implemented one and was closed unmerged). `/view` serves a record's source view (`sourceView`:
   its snapshot, deltas and queue in one scratch document, over its base when it misses a
   dependency) migrated on that copy through the bundled steps to the layout this build's
   pages read (`migrateYState`), as Yjs bytes with `x-jot-complete`, for rendering only, so
@@ -139,14 +140,13 @@ clients (D03).
   ids decided the other way are denied (with their verdicts); a `base` that isn't the stored
   number is stale (with the number); an update that changes nothing is refused. The update
   is staged on a copy of the note: one with missing dependencies is stale, one past the cap
-  refused (and its sender gets a note status with the rejected flag). One transaction
-  stores the staged state as the note, records the verdicts of the
-  ids the note carries as suggestions (`suggestionIdsIn`: the NodeState keys
-  `s:suggestedInsertionIds` and `s:suggestedDeletionIds`, each followed by U+001F and the
-  id) and takes the next
-  number; only then is the update applied to the live note (under an origin the relay skips)
-  and sent: with its number in one `decided` message to sockets that connected with `jd=1`,
-  as a plain update to the others. Those sockets also get the number before each sync step 2. A
+  refused (and its sender gets a note status with the rejected flag). One transaction stores
+  the staged state as the note, records the verdicts of the ids the note carries as
+  suggestions (`suggestionIdsIn`: the NodeState keys `s:suggestedInsertionIds` and
+  `s:suggestedDeletionIds`, each followed by U+001F and the id) and takes the next number;
+  only then is the update applied to the live note (under an origin the relay skips) and
+  sent: with its number in one `decided` message to sockets that connected with `jd=1`, as a
+  plain update to the others. Those sockets also get the number before each sync step 2. A
   fenced socket, a stuck note, a socket past 60 commits a minute (counted in its attachment;
   stale requests are free), a note past 20,000 decided ids, or a failed transaction commits
   nothing. The object never reads Lexical.
@@ -180,22 +180,23 @@ own (`shared/decisions.ts` encodes 66 and 67). Every frame starts with a varuint
 A note's Y.Doc has these roots: `lexical-y`, the editor's content in `@lexical/y`'s layout
 (suggestions included, as their ids on text); `jot-people` (`PEOPLE_ROOT`), the people
 registry blame reads (D19); `jot-suggestions` (`SUGGESTIONS_ROOT`), who made each pending
-suggestion and when (D39); and `jot-leftovers` (D38). The relay treats them all as opaque Yjs content. Every client binds with jot's schema version (`SCHEMA_VERSION`
-in `src/shared/schema.ts`), which `@lexical/y` records on the `lexical-y` root with the
+suggestion and when (D39); and `jot-leftovers` (D38). The relay treats them all as opaque
+Yjs content. Every client binds with jot's schema version (`SCHEMA_VERSION` in
+`src/shared/schema.ts`), which `@lexical/y` records on the `lexical-y` root with the
 client's first write; a tab running an older jot opens a note a newer one wrote read only
 (D29). Version 2 came with suggestions, so a tab from before them opens a note this release
 wrote read only (D40).
 
-On connect an admitted socket gets its fence verdict first (when it sent a handshake),
-then sync step 1, the current awareness states and a note status. The client answers
-step 1 and sends its own; the server's step 2 marks the client synced, and a socket that
-connected with `jd=1` gets the note's decision number (67, status 4) just before each
-step 2. The server broadcasts every applied update to every admitted socket of the note's
-generation, the sender included: `@y/websocket` counts its own updates as confirmed when
-they come back. A committed decision goes out once, as one 67 message (status 5) to `jd=1`
-sockets and as a plain sync update to the others. Awareness is
-relayed without the y-protocols `Awareness` class, whose timer would keep the object from
-hibernating; clients time out stale states themselves.
+On connect an admitted socket gets its fence verdict first (when it sent a handshake), then
+sync step 1, the current awareness states and a note status. The client answers step 1 and
+sends its own; the server's step 2 marks the client synced, and a socket that connected with
+`jd=1` gets the note's decision number (67, status 4) just before each step 2. The server
+broadcasts every applied update to every admitted socket of the note's generation, the
+sender included: `@y/websocket` counts its own updates as confirmed when they come back. A
+committed decision goes out once, as one 67 message (status 5) to `jd=1` sockets and as a
+plain sync update to the others. Awareness is relayed without the y-protocols `Awareness`
+class, whose timer would keep the object from hibernating; clients time out stale states
+themselves.
 
 ## Client (`src/client/`)
 
@@ -241,52 +242,51 @@ logged and skipped. The landing page's `RecentNotes` reads the list with
 is empty, refreshes its times every minute while visible, and opens a note through
 `landing/open.ts` with its row as the card.
 
-**Migration from local drafts** (D23, D34, D38). An earlier version kept an unshared draft in
-`jot:draft` and, until the relay confirmed it, a shared note's copy in `jot:pending:<id>`
+**Migration from local drafts** (D23, D34, D38). An earlier version kept an unshared draft
+in `jot:draft` and, until the relay confirmed it, a shared note's copy in `jot:pending:<id>`
 (localStorage, `{ id, state }` with the Yjs state in base64). `newNotePath()`, called when a
 start commits to opening (`landing/open.ts` calls it after the editor chunk loads), copies a
 leftover `jot:draft` to the new note's `jot:pending:<id>` under the Web Lock
 `jot:legacy-draft`, re-reading the draft inside it, and removes the draft only once the copy
-reads back; it never rejects, so storage or lock failures just open the note. `editor/legacy.ts`
-runs when a note page opens: each `jot:pending:<id>`, under the Web Lock
-`jot:legacy-copy:<id>`, has no generation the note can check, so
-it becomes a `legacy` capture of its note on this device (D38), never merged into the note
-as it is, and is removed from localStorage once stored; its blocks go into the note as
-leftovers. When this device's captures can't be read, it stays for the next page. Where
-this browser has no store, or the store refuses the write, it is uploaded to its note's
-offline edits as a record of its own (`uploadMaterial`, the handoff's upload), and removed
-once the object acknowledges it or refuses it for good; after four failed attempts it
-stays for the next page.
+reads back; it never rejects, so storage or lock failures just open the note.
+`editor/legacy.ts` runs when a note page opens: each `jot:pending:<id>`, under the Web Lock
+`jot:legacy-copy:<id>`, has no generation the note can check, so it becomes a `legacy`
+capture of its note on this device (D38), never merged into the note as it is, and is
+removed from localStorage once stored; its blocks go into the note as leftovers. When this
+device's captures can't be read, it stays for the next page. Where this browser has no
+store, or the store refuses the write, it is uploaded to its note's offline edits as a
+record of its own (`uploadMaterial`, the handoff's upload), and removed once the object
+acknowledges it or refuses it for good; after four failed attempts it stays for the next
+page.
 
 **The generation fence** (D34). `session.ts` keeps the generation the page's document
-belongs to, adopted when a full sync with the note completes, and presents it in the
-socket URL: the version 1 handshake `@lexical/y`'s layout upgrade handle builds
-(`shared/fence.ts`: `f` its version, `g`, `m`, `lo`, `hi`, `seed`, and `ft` its features
-when it has any), beside `jd=1` (it speaks the decision messages, D39); `@y/websocket`
-re-reads `provider.params` on every reconnect. This
-release's `@lexical/y` reads and writes layout 4 only (MIN_LAYOUT 4), and a new note records only
-`lexical-y:4`; the binding gets the same handle as `layoutUpgrade`, since a note stored at
-layout 1, 2 or 3 is migrated by its object on its first open, before any page is served. The note's verdict (message 65) comes first: admit
-and bootstrap sync as before; refuse-layout reloads the page, at most once a minute (a
-guard in sessionStorage, `jot:fence-reload:<id>`), and shows "This note was upgraded.
-Reload to keep editing." (the pill says "Reload to edit"); stale runs the handoff: the
-provider stops, `onBeforeHandoff` listeners
-stop the example's peers and jot AI, and the offline session (D38, below) freezes the
-binding and stores what it holds as a capture on this device. Only where that fails (no
-store here, or the store refused it) does `editor/handoff.ts` upload the whole document
-(plus a draft only for what could not be committed), with its SHA-256, retried with the
-same bytes, backing off from 1 s to 30 s, until the object acknowledges exactly that
-upload: the same note, replica, source generation and SHA-256 (`acknowledges`); a bare
-hash acknowledges nothing. A refusal for good (400, 413, 507) ends it: the page keeps the
-edits read only and says to copy them, with Copy your version. Once saved,
-`onReplace` has `NotePage` open a fresh session (its effect is keyed on the id and a
-generation key), which bootstraps from the note and recovers the capture. The uploaded hash is kept in sessionStorage (`jot:uploaded:<id>`).
-`editor/recovery/` is the feature that shows what the note couldn't take: this device's
-captures (`session.offline.captures`) and the note's records. A banner shows this browser's
-own (its captures, and records matched by `jot:clients` or an uploaded hash; Dismiss is
-remembered in `jot:recovery-seen:<id>`), and ⋯ → Offline edits lists every capture and
-record that holds something the note lacks; each renders read only, with Copy text and
-Export (the raw bytes):
+belongs to, adopted when a full sync with the note completes, and presents it in the socket
+URL: the version 1 handshake `@lexical/y`'s layout upgrade handle builds (`shared/fence.ts`:
+`f` its version, `g`, `m`, `lo`, `hi`, `seed`, and `ft` its features when it has any),
+beside `jd=1` (it speaks the decision messages, D39); `@y/websocket` re-reads
+`provider.params` on every reconnect. This release's `@lexical/y` reads and writes layout 4
+only (MIN_LAYOUT 4), and a new note records only `lexical-y:4`; the binding gets the same
+handle as `layoutUpgrade`, since a note stored at layout 1, 2 or 3 is migrated by its object
+on its first open, before any page is served. The note's verdict (message 65) comes first:
+admit and bootstrap sync as before; refuse-layout reloads the page, at most once a minute (a
+guard in sessionStorage, `jot:fence-reload:<id>`), and shows "This note was upgraded. Reload
+to keep editing." (the pill says "Reload to edit"); stale runs the handoff: the provider
+stops, `onBeforeHandoff` listeners stop the example's peers and jot AI, and the offline
+session (D38, below) freezes the binding and stores what it holds as a capture on this
+device. Only where that fails (no store here, or the store refused it) does
+`editor/handoff.ts` upload the whole document (plus a draft only for what could not be
+committed), with its SHA-256, retried with the same bytes, backing off from 1 s to 30 s,
+until the object acknowledges exactly that upload: the same note, replica, source generation
+and SHA-256 (`acknowledges`); a bare hash acknowledges nothing. A refusal for good (400,
+413, 507) ends it: the page keeps the edits read only and says to copy them, with Copy your
+version. Once saved, `onReplace` has `NotePage` open a fresh session (its effect is keyed on
+the id and a generation key), which bootstraps from the note and recovers the capture. The
+uploaded hash is kept in sessionStorage (`jot:uploaded:<id>`). `editor/recovery/` is the
+feature that shows what the note couldn't take: this device's captures
+(`session.offline.captures`) and the note's records. A banner shows this browser's own (its
+captures, and records matched by `jot:clients` or an uploaded hash; Dismiss is remembered in
+`jot:recovery-seen:<id>`), and ⋯ → Offline edits lists every capture and record that holds
+something the note lacks; each renders read only, with Copy text and Export (the raw bytes):
 `recovery/render.ts`, a chunk only the recovery view loads, reads a record's source view
 headless (`readYState`) with `jotNodesExtension` (`shared/nodes.ts`, jot's node set without
 styles or DOM) and the higher of jot's schema version and the one the view records, and a
@@ -311,44 +311,43 @@ server; a load problem beside a working store is `offline.loadProblem`, said abo
 
 - **The offline session** (`attachYOfflineSession`, stage `replay`, `persist: 'unsynced'`,
   no write delay, a flush on `pagehide` and on dispose) stores every local update the moment
-  it is made, as rows of the slot keyed by the note id and its generation. The generation
-  an admit or bootstrap verdict names is its epoch (`serverEpoch`): the same one lets the
-  edits sync, another (`moved`: the session froze the binding and kept a capture) runs the
-  handoff as stale does; a stale verdict captures with `freeze()` (never
-  `serverEpoch`, which would adopt the new generation for a session that never learnt one);
-  the `'same'` verdict's `markSynced()` runs once the
-  page is synced and confirmed, nothing is unacknowledged and that has held for 3 s (the
-  relay writes the note to storage within about 2 s of an echo), and never after the relay
-  refused an update (the cap): the slot is then replaced by a base and holds nothing.
+  it is made, as rows of the slot keyed by the note id and its generation. The generation an
+  admit or bootstrap verdict names is its epoch (`serverEpoch`): the same one lets the edits
+  sync, another (`moved`: the session froze the binding and kept a capture) runs the handoff
+  as stale does; a stale verdict captures with `freeze()` (never `serverEpoch`, which would
+  adopt the new generation for a session that never learnt one); the `'same'` verdict's
+  `markSynced()` runs once the page is synced and confirmed, nothing is unacknowledged and
+  that has held for 3 s (the relay writes the note to storage within about 2 s of an echo),
+  and never after the relay refused an update (the cap): the slot is then replaced by a base
+  and holds nothing.
 - **Recovery.** After the first confirmed sync, `recoverYOfflineEdits` turns slots left at
   another generation into captures, describes each capture against the note and, while the
   note is editable, writes it back in one editor update, one undo step
   (`autoReplay: 'replayable'`; a read-only note gets the descriptions only, stage
-  `persist`). jot stores no block
-  ids, so no block is replayable: every block the person added or changed goes into the note
-  at the top as leftovers, a bold line "Offline edits that didn't merge · <time>" and the
-  blocks as quotes (`wrapLeftoversAsQuote`), claimed once across tabs and reloads. A capture
-  the note already holds in full is deleted; one that can't be read or written stays on the
-  device and is listed under ⋯ → Offline edits ("On this device": View, Export, Remove).
+  `persist`). jot stores no block ids, so no block is replayable: every block the person
+  added or changed goes into the note at the top as leftovers, a bold line "Offline edits
+  that didn't merge · <time>" and the blocks as quotes (`wrapLeftoversAsQuote`), claimed
+  once across tabs and reloads. A capture the note already holds in full is deleted; one
+  that can't be read or written stays on the device and is listed under ⋯ → Offline edits
+  ("On this device": View, Export, Remove).
 - **When it can't keep them.** `offline.problem` says why (the store's error code: no store,
   quota, a limit, a blocked database, a corrupt row, a closed database, a newer row, a
-  failed write, a throw, or `cleared`), and the page
-  shows it above the note in a sentence while edits are waiting; a write that later succeeds
-  clears it. `onDevice` is true while there is a store and no problem; `atRisk` (unsaved, and not
-  on the device or a write to it still on its way) is the only thing that makes
-  `beforeunload` ask. A session that throws
+  failed write, a throw, or `cleared`), and the page shows it above the note in a sentence
+  while edits are waiting; a write that later succeeds clears it. `onDevice` is true while
+  there is a store and no problem; `atRisk` (unsaved, and not on the device or a write to it
+  still on its way) is the only thing that makes `beforeunload` ask. A session that throws
   while it attaches runs without a store and says so.
 - **Leftovers once.** A capture's leftovers are recorded in the note itself (the
   `jot-leftovers` root: capture id to when it was taken and the state vector the write
-  reached) in the same task as the replay's
-  write: `recoverIntoNote` watches the store write that marks the capture resolved, which the
-  library starts synchronously after the replay's one editor update, and records exactly
-  that capture. The record follows the leftovers in the document, and counts only where the
-  document holds the write it names: the relay checks the cap per update, so it can refuse
-  the leftovers and take the small receipt. The next recovery deletes recorded captures first (a lost resolve write, a
-  closed tab), and writes nothing while one of them can't go. Salvaged, set-aside and D18
-  captures take an id from their content and are stored once, so two pages taking the same
-  copy make one capture.
+  reached) in the same task as the replay's write: `recoverIntoNote` watches the store write
+  that marks the capture resolved, which the library starts synchronously after the replay's
+  one editor update, and records exactly that capture. The record follows the leftovers in
+  the document, and counts only where the document holds the write it names: the relay
+  checks the cap per update, so it can refuse the leftovers and take the small receipt. The
+  next recovery deletes recorded captures first (a lost resolve write, a closed tab), and
+  writes nothing while one of them can't go. Salvaged, set-aside and D18 captures take an id
+  from their content and are stored once, so two pages taking the same copy make one
+  capture.
 - **Expiry and clearing.** Copies older than 90 days go: on every page load, once idle,
   where the database exists (`startupPurge.ts` checks `indexedDB.databases()` before it
   fetches the offline module, so the landing page loads nothing more), and per note when it
@@ -376,15 +375,15 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
   been confirmed.
 - **Status.** The binding reports every status with its cause (`onYStatus`, required by
   `@lexical/y`): `readOnlyCause` holds it while the note is read only, and the page's banner
-  says what helps (`readOnly.ts`): a reload for a newer jot (a newer layout, schema, feature or
-  node set), for an older layout the note's object upgrades on open (`layout-older`), or
+  says what helps (`readOnly.ts`): a reload for a newer jot (a newer layout, schema, feature
+  or node set), for an older layout the note's object upgrades on open (`layout-older`), or
   for a binding frozen to keep its edits for a handoff (`frozen`); a copy first, then a
   reload, when the editor holds a change the note can't store (`unstorable-change`); a copy,
   and no promise, for content or records this release can't read (`unreadable-content`,
   `malformed-record`, `unsupported-doc`). In-tab peers pass `onYStatus: null` and read the
   binding's status signal before they write; the docs' inspector and tests pass `null` and
-  ignore it. The lint rule `@lexical/y-collab-status` (`@lexical/eslint-plugin`, from the same
-  Lexical build, D04) fails a config that passes neither.
+  ignore it. The lint rule `@lexical/y-collab-status` (`@lexical/eslint-plugin`, from the
+  same Lexical build, D04) fails a config that passes neither.
 - **The network** (`network.ts`): the browser's `online` event reconnects at once (the
   backoff reset), and its `offline` event closes the socket at once, so the pill says
   Offline the moment the browser reports the network gone rather than when the provider's
@@ -407,23 +406,21 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
   it has stayed off for 600 ms, so the pill's "Saving…" doesn't flicker while someone types;
   only "Saved" waits. `edited` turns on with the page's first edit (a peer's in this tab
   counts, the people registry's and the suggestions' records don't, and restored edits the
-  server lacked do), which makes the pill's steady word "Saved" rather
-  than "Synced", and holds "Saving…" only after an edit: a write that isn't one (the people
-  registry's entry before jot AI's edit) says "Saving…" while unacknowledged, and the
-  binding's seed comes before the first confirmation, so it reads as "Connecting…". The
-  pill's offline word says the edits waiting are "saved on this device" while `onDevice`
-  (D38), and counts them otherwise. A `beforeunload` listener, attached only while
-  `offline.atRisk` (so the page stays eligible for the back/forward cache otherwise), asks
-  before leaving.
+  server lacked do), which makes the pill's steady word "Saved" rather than "Synced", and
+  holds "Saving…" only after an edit: a write that isn't one (the people registry's entry
+  before jot AI's edit) says "Saving…" while unacknowledged, and the binding's seed comes
+  before the first confirmation, so it reads as "Connecting…". The pill's offline word says
+  the edits waiting are "saved on this device" while `onDevice` (D38), and counts them
+  otherwise. A `beforeunload` listener, attached only while `offline.atRisk` (so the page
+  stays eligible for the back/forward cache otherwise), asks before leaving.
 - **Size and cap:** the size is the larger of the server's note-status figure and a local
-  estimate (measured a second after changes, and when a sync is confirmed): the page's
-  state re-encoded from a scratch gc-on document (`createYDoc`, `size.ts`), the way the
-  room compacts it. The page's
-  own encoding would count content the binding's undo stack keeps alive, so replacing a
-  large passage a few times would look full long before the stored note is. It
-  drives the pill, Note info and the cap state; a rejection makes the note read only at
-  once, and `refused` keeps the full banner saying the edits that didn't fit are kept on this
-  device (or only in this tab), with Copy your version.
+  estimate (measured a second after changes, and when a sync is confirmed): the page's state
+  re-encoded from a scratch gc-on document (`createYDoc`, `size.ts`), the way the room
+  compacts it. The page's own encoding would count content the binding's undo stack keeps
+  alive, so replacing a large passage a few times would look full long before the stored
+  note is. It drives the pill, Note info and the cap state; a rejection makes the note read
+  only at once, and `refused` keeps the full banner saying the edits that didn't fit are
+  kept on this device (or only in this tab), with Copy your version.
 
 **The chrome** (`editor/`):
 
@@ -436,12 +433,11 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
   popover behaviour (Escape, outside press, arrow keys) and the menu item primitives.
 - `features.ts`: the extension points for features. A `NoteFeature` can add a dock item
   between Aa and ⋯ (`dockStart`) or right before ⋯ (`dockEnd`), items at the top of ⋯
-  (`menuTop`),
-  a ⋯ item after Note info that opens a panel in the menu's place (`menuPanel`), a banner
-  above the text (`banner`) and a layer over the note surface (`surface`);
-  `session.onReconnect` reports merges. Suggestions, Ask AI, blame, the example, the code
-  language picker, offline edits (`recovery/`) and local copies (`localCopies.tsx`) use
-  them, in that order.
+  (`menuTop`), a ⋯ item after Note info that opens a panel in the menu's place
+  (`menuPanel`), a banner above the text (`banner`) and a layer over the note surface
+  (`surface`); `session.onReconnect` reports merges. Suggestions, Ask AI, blame, the
+  example, the code language picker, offline edits (`recovery/`) and local copies
+  (`localCopies.tsx`) use them, in that order.
 - `blame/` (D19), all in the browser:
   - `registry.ts`: the `jot-people` root. `trackLocalPerson` writes this tab's entry
     (person id, name, colour, kind, last seen) on its first local edit, an insert or a
@@ -463,7 +459,7 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
     when a delta holds them, this walk of the stored items marks the lines a record's range
     covers (and a join's own line) unreadable, or every line if the walk and the delta
     disagree. Such a note records no `lexical-y:<n>` layout, so its object serves it to no
-    page (stuck, above).
+    page (stuck, above; D43), and this walk runs on no note jot serves.
   - `lexical.ts`, `paint.ts`, `highlights.ts`: Lexical's lines (blocks with inline
     children, by DFS), their elements by `getElementByKey`, run offsets mapped to
     `StaticRange`s over text nodes in one sweep (a TreeWalker; a `<br>` counts as a line
@@ -491,17 +487,16 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
     the box's hit area, and Space), and the shortcuts (⌘⌥S, N, P, A, R; Ctrl+Alt elsewhere,
     by key code, never with AltGr, only while the note, its card or the dock has the focus).
     `decide` sends only ids in the form jot mints (1 to 64 URL-safe characters, what the
-    room takes) that are still in the note, in chunks of 256; for each
-    it computes the update (`computeDecision`: `editYState` of the note's state with
-    `$acceptSuggestions` / `$rejectSuggestions`, deleting the records, as a new "jot
-    decisions" writer, one client id per page while it holds its last update) and sends it
-    with the last decision number the page heard, once synced; stale, it waits for that number
-    and computes again; denied, it decides the rest; allowed, it applies the update as the
-    room's (the provider's origin: stored there already, not sent again). A committed
-    decision's message applies the update and clears the binding's undo and redo in one
-    callback; a number that rises on connect clears them before the state arrives. Offline,
-    or with no answer in 8 s, it says so,
-    keeping the chunks already committed.
+    room takes) that are still in the note, in chunks of 256; for each it computes the
+    update (`computeDecision`: `editYState` of the note's state with `$acceptSuggestions` /
+    `$rejectSuggestions`, deleting the records, as a new "jot decisions" writer, one client
+    id per page while it holds its last update) and sends it with the last decision number
+    the page heard, once synced; stale, it waits for that number and computes again; denied,
+    it decides the rest; allowed, it applies the update as the room's (the provider's
+    origin: stored there already, not sent again). A committed decision's message applies
+    the update and clears the binding's undo and redo in one callback; a number that rises
+    on connect clears them before the state arrives. Offline, or with no answer in 8 s, it
+    says so, keeping the chunks already committed.
   - `records.ts`: the `jot-suggestions` root, read defensively (with each record's writer
     client id; a time from the future reads as unknown); a page writes a record for each id
     it minted once the id is in the document, and again when an undo brings one back
@@ -513,17 +508,16 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
   - `readers.ts` (D41): the accepted view of a node (title, recent notes) and the copyable
     text (the preview when the note holds suggestions).
   - `Suggestions.tsx`: the dock's Suggesting toggle (`dockStart`; pressed while suggesting,
-    a plus on the pen), the "N suggestions" chip with Next, Previous, and
-    Accept all and Reject all behind a question with the count (`dockEnd`), and the surface:
-    the review card for up to three suggestions at the caret or the pointer, placed by
-    `place.ts` (beside the text, under the line when no text follows, above the line, or
-    over the text letting presses
-    through, always between the top bar and the dock) and placed again after every editor
-    update, its buttons named for their suggestion; a polite live region for the caret, and
-    one always-mounted status region for notices.
-    Aa, Ask AI, the code language picker and ⌘K → Insert table wait for Editing; Ask AI's
-    running request stops when the page starts suggesting, and jot AI also refuses a target
-    holding a suggestion (`ai/markdown.ts`, D41).
+    a plus on the pen), the "N suggestions" chip with Next, Previous, and Accept all and
+    Reject all behind a question with the count (`dockEnd`), and the surface: the review
+    card for up to three suggestions at the caret or the pointer, placed by `place.ts`
+    (beside the text, under the line when no text follows, above the line, or over the text
+    letting presses through, always between the top bar and the dock) and placed again after
+    every editor update, its buttons named for their suggestion; a polite live region for
+    the caret, and one always-mounted status region for notices. Aa, Ask AI, the code
+    language picker and ⌘K → Insert table wait for Editing; Ask AI's running request stops
+    when the page starts suggesting, and jot AI also refuses a target holding a suggestion
+    (`ai/markdown.ts`, D41).
 - `peers/peer.ts` (D20): in-tab peers, collaborators that run inside the tab as real Yjs
   clients. `createInTabPeer(host, person)` makes a `Y.Doc` of its own (its own client id),
   copies the note into it, and keeps the two in sync through `update` events, each side
@@ -597,16 +591,15 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
     cache holds of each build (`refreshCache()`), `remove()`, and `resolve()`, the backend
     Ask AI uses now or why none can run.
   - `markdown.ts`: the target (the top-level blocks between two points; tables, and blocks
-    holding a suggestion, refused),
-    its Markdown (`$convertSelectionToMarkdownString` over whole blocks, text points only
-    on text nodes, so blocks that start or end with a line break export too), its lossless
-    snapshot (every node's JSON), the prompt, the reply cleaned of an unambiguous
-    `markdown` fence, and `$replaceBlocks` (`$generateNodesFromMarkdownString`, links
-    other than http, https and mailto unwrapped; when the reply has as many blocks as the
-    target, each of the same kind and holding plain text alone, each old block takes its
-    new text in place, its text nodes' text changed by `$applyTextDiff` from
-    `textDiff.ts`; otherwise the new blocks are inserted before the first target, then
-    the targets removed).
+    holding a suggestion, refused), its Markdown (`$convertSelectionToMarkdownString` over
+    whole blocks, text points only on text nodes, so blocks that start or end with a line
+    break export too), its lossless snapshot (every node's JSON), the prompt, the reply
+    cleaned of an unambiguous `markdown` fence, and `$replaceBlocks`
+    (`$generateNodesFromMarkdownString`, links other than http, https and mailto unwrapped;
+    when the reply has as many blocks as the target, each of the same kind and holding plain
+    text alone, each old block takes its new text in place, its text nodes' text changed by
+    `$applyTextDiff` from `textDiff.ts`; otherwise the new blocks are inserted before the
+    first target, then the targets removed).
   - `textDiff.ts`: `diffWords` (a word-level diff into ordered hunks: the common start
     and end, then a longest common subsequence of words, whitespace runs and punctuation)
     and `$applyTextDiff`, which turns a text node into new text with one `spliceText` per
@@ -650,36 +643,35 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
   shortcuts (off while Suggesting), the title on the first block, code highlighting, and
   the theme that maps each node type, and each of Prism's token types, to its classes.
 - `code/` (D35): syntax highlighting, fetched on demand. `extension.ts` watches each
-  commit's changed nodes for the first code block (the note opened with one, a
-  collaborator added one, or ` ``` ` made one) and only then imports `highlight.ts`,
-  its own chunk: `@lexical/code-prism`, Prism and its grammars, about 19 KB gzipped, after
-  `prismManual.ts`, which keeps Prism from highlighting the page's own `<code>`. It
-  fetches and registers the highlighter only while the editor is editable. The tokens are stored in the
-  note, written by whoever edits a block: `@lexical/y` doesn't write the pass Lexical makes
-  over existing nodes when a transform registers, so a block written without the
+  commit's changed nodes for the first code block (the note opened with one, a collaborator
+  added one, or ` ``` ` made one) and only then imports `highlight.ts`, its own chunk:
+  `@lexical/code-prism`, Prism and its grammars, 19.45 KB gzipped, after
+  `prismManual.ts`, which keeps Prism from highlighting the page's own `<code>`. It fetches
+  and registers the highlighter only while the editor is editable. The tokens are stored in
+  the note, written by whoever edits a block: `@lexical/y` doesn't write the pass Lexical
+  makes over existing nodes when a transform registers, so a block written without the
   highlighter shows as stored until someone edits it. `CodeLanguage.tsx` (a `surface`) is
-  the language picker on the block holding the caret, hidden while the note is read only
-  or the page suggests; `languages.ts` is the list it
-  offers, a copy of `@lexical/code-prism`'s so the picker needs nothing from the lazy
-  chunk.
+  the language picker on the block holding the caret, hidden while the note is read only or
+  the page suggests; `languages.ts` is the list it offers, a copy of `@lexical/code-prism`'s
+  so the picker needs nothing from the lazy chunk.
 
 **The landing page** and the note page are separate chunks: the editor, Lexical and Yjs load
-only on a note page (`loadNote.ts`). The landing page prefetches that chunk when
-a person points at or focuses a start action, or holds ⌘ or Ctrl. Its start actions open a
-fresh `/n/<id>` (the example ones `/new?example`) through `landing/open.ts`: it loads the
-editor chunk, then navigates inside `document.startViewTransition`, so a cold start never
-freezes the page. The card (the clicked one, a recent note's row, or the New note card for
-the button and the keys), when it is on screen, carries `view-transition-name: jot-note` in the old state and
-`#root` carries it in the new one, both with a StyleX `viewTransitionClass` that styles the
-pair (`<html>` gets one too, for the page's own `root` group): the group animates from
-the card's box to the page's in 450ms; its `::view-transition-image-pair` is the sheet,
-`--bg` clipped to corners that go from 20px to square (the page's picture is otherwise
-transparent, and the clip keeps the card's shadow from scaling up);
+only on a note page (`loadNote.ts`). The landing page prefetches that chunk when a person
+points at or focuses a start action, or holds ⌘ or Ctrl. Its start actions open a fresh
+`/n/<id>` (the example ones `/new?example`) through `landing/open.ts`: it loads the editor
+chunk, then navigates inside `document.startViewTransition`, so a cold start never freezes
+the page. The card (the clicked one, a recent note's row, or the New note card for the
+button and the keys), when it is on screen, carries `view-transition-name: jot-note` in the
+old state and `#root` carries it in the new one, both with a StyleX `viewTransitionClass`
+that styles the pair (`<html>` gets one too, for the page's own `root` group): the group
+animates from the card's box to the page's in 450ms; its `::view-transition-image-pair` is
+the sheet, `--bg` clipped to corners that go from 20px to square (the page's picture is
+otherwise transparent, and the clip keeps the card's shadow from scaling up);
 `::view-transition-old(jot-note)` and `::view-transition-new(jot-note)` fill it (`width` and
 `height` 100%, `object-fit: cover`, anchored top centre) and cross-fade with plain opacity
 keyframes in the first 20%, in place of the browser's plus-lighter fade, which would add
-them onto the sheet's colour. Under reduced motion no card is named and the pages cross-fade in 150ms; browsers
-without the API switch pages directly.
+them onto the sheet's colour. Under reduced motion no card is named and the pages cross-fade
+in 150ms; browsers without the API switch pages directly.
 
 **The docs** (`docs/`, D22) are a third chunk: a table of contents (`pages.ts`), one
 component per page under `docs/content/`, and code blocks from real files imported with
@@ -714,18 +706,18 @@ App marks a note's page; tests wait for it.
 
 Every public page's head comes from one list, `heads.ts` (the landing page's head from
 `head.ts`, its title and description from `site.ts`, and one per docs page from
-`docs/pages.ts`): its title, description, canonical URL
-on jot.rovira.sh, link-preview image (`public/og/`) and type. The prerender writes them as
-`<title>`, the description, `<link rel=canonical>`, Open Graph and Twitter tags and JSON-LD
-(`WebSite` on `/`, `TechArticle` on a docs page), from `headTags` (`head.ts`); when the app
-moves to another page without a reload, `applyHead` puts the same tags in place for the
-landing page or a docs page. The docs import it. The landing page, the 404 page and a note
-use `syncHead.ts`, in the entry chunk: a note's head (none of a public page's tags) and the
-404 page's (`noindex`, no canonical) need no data, so it drops a public
-page's tags itself; the landing page's title it sets at once, and its other tags come from
-`head.ts`, loaded only when they aren't already in place. Each page claims the head as it
-shows (`claimHead`), so a `head.ts` that arrives after the app has moved on is dropped; if it
-fails to load (offline), the title stays right and the next move home tries again.
+`docs/pages.ts`): its title, description, canonical URL on jot.rovira.sh, link-preview image
+(`public/og/`) and type. The prerender writes them as `<title>`, the description,
+`<link rel=canonical>`, Open Graph and Twitter tags and JSON-LD (`WebSite` on `/`,
+`TechArticle` on a docs page), from `headTags` (`head.ts`); when the app moves to another
+page without a reload, `applyHead` puts the same tags in place for the landing page or a
+docs page. The docs import it. The landing page, the 404 page and a note use `syncHead.ts`,
+in the entry chunk: a note's head (none of a public page's tags) and the 404 page's
+(`noindex`, no canonical) need no data, so it drops a public page's tags itself; the landing
+page's title it sets at once, and its other tags come from `head.ts`, loaded only when they
+aren't already in place. Each page claims the head as it shows (`claimHead`), so a `head.ts`
+that arrives after the app has moved on is dropped; if it fails to load (offline), the title
+stays right and the next move home tries again.
 
 ## Build and deploy
 
@@ -735,36 +727,34 @@ build of `src/client/prerender.tsx` (Vite's SSR build, with the same StyleX plug
 same class names) renders each public page with React's `prerender` into the built
 `index.html`, with its head, the main Geist font preloaded, a docs page's chunk and
 stylesheet linked (from the client build's manifest, which it then moves out of the served
-files to `dist/client.manifest.json`) and a
-`<noscript>` style that gives the dark token sets to a system in dark mode when no script
-runs. It writes `index.html`, `docs/index.html`, `docs/<slug>/index.html` and `404.html`,
-and keeps the built shell as `n/shell.html`, with a `<noscript>` notice (`NoScriptNotice`,
-which shares the 404 page's styles) that jot needs JavaScript to edit notes. Any error
-React reports while rendering, a part it leaves for the browser to render, or a page
-without its heading fails the build. Then it
-writes what crawlers and assistants read (D32): `robots.txt` (the rules and the
-sitemap's address), `sitemap.xml` from every page's canonical URL, a Markdown copy of each docs page converted from its prerendered `<article>` by
-`scripts/markdown.ts` (`/docs.md`, `/docs/<slug>.md`, code fenced with its `<pre>`'s
-`data-language`), `llms.txt` (jot's summary and every docs page by group, from
-`docs/pages.ts`) and `llms-full.txt`. Every page it writes, and the shell, loads the app's
-script at low priority (`fetchpriority="low"`, and on a docs page its `modulepreload`
-links too), so the HTML, the stylesheet and the font arrive first (D33). Last it appends to
-`_headers`, file by file (a pattern would also reach the 404 page served for a missing
-path): each text file's type in UTF-8, and `Cache-Control: public, max-age=31536000,
-immutable` for every content-hashed file in `assets/`; everything else keeps the assets'
-default, revalidated on every use. The build fails past Cloudflare's 100 rules.
-`wrangler` reads the built config. The
-link-preview cards are not built: `pnpm og-images` (`scripts/og-images.ts`) draws them in
-Chromium from `heads.ts` and they are committed, each PNG carrying the hash of its card
-(`scripts/og.ts`). Cloudflare Workers Builds, connected to the
-repository, deploys every push to `main` to jot.rovira.sh (`wrangler deploy`) and every
-other branch as a Worker Preview at `<preview-name>-jot.rovira.workers.dev`
-(`wrangler preview`), with its own Durable Object namespace, where Cloudflare marks every
-response noindex (D10, D24). GitHub Actions runs CI only: the
-required checks gate merges, and no Cloudflare credential lives in GitHub.
+files to `dist/client.manifest.json`) and a `<noscript>` style that gives the dark token
+sets to a system in dark mode when no script runs. It writes `index.html`,
+`docs/index.html`, `docs/<slug>/index.html` and `404.html`, and keeps the built shell as
+`n/shell.html`, with a `<noscript>` notice (`NoScriptNotice`, which shares the 404 page's
+styles) that jot needs JavaScript to edit notes. Any error React reports while rendering, a
+part it leaves for the browser to render, or a page without its heading fails the build.
+Then it writes what crawlers and assistants read (D32): `robots.txt` (the rules and the
+sitemap's address), `sitemap.xml` from every page's canonical URL, a Markdown copy of each
+docs page converted from its prerendered `<article>` by `scripts/markdown.ts` (`/docs.md`,
+`/docs/<slug>.md`, code fenced with its `<pre>`'s `data-language`), `llms.txt` (jot's
+summary and every docs page by group, from `docs/pages.ts`) and `llms-full.txt`. Every page
+it writes, and the shell, loads the app's script at low priority (`fetchpriority="low"`, and
+on a docs page its `modulepreload` links too), so the HTML, the stylesheet and the font
+arrive first (D33). Last it appends to `_headers`, file by file (a pattern would also reach
+the 404 page served for a missing path): each text file's type in UTF-8, and
+`Cache-Control: public, max-age=31536000, immutable` for every content-hashed file in
+`assets/`; everything else keeps the assets' default, revalidated on every use. The build
+fails past Cloudflare's 100 rules. `wrangler` reads the built config. The link-preview cards
+are not built: `pnpm og-images` (`scripts/og-images.ts`) draws them in Chromium from
+`heads.ts` and they are committed, each PNG carrying the hash of its card (`scripts/og.ts`).
+Cloudflare Workers Builds, connected to the repository, deploys every push to `main` to
+jot.rovira.sh (`wrangler deploy`) and every other branch as a Worker Preview at
+`<preview-name>-jot.rovira.workers.dev` (`wrangler preview`), with its own Durable Object
+namespace, where Cloudflare marks every response noindex (D10, D24). GitHub Actions runs CI
+only: the required checks gate merges, and no Cloudflare credential lives in GitHub.
 
 The WebLLM worker builds as an ES module worker (`worker.format: 'es'`) into one asset of
-about 6 MB (2.1 MB compressed), `assets/webllm-worker-<hash>.js`, that only the worker
+6.12 MB (2.17 MB gzipped), `assets/webllm-worker-<hash>.js`, that only the worker
 loads; `public/_headers` serves it with `Referrer-Policy: no-referrer`, so its requests to
 Hugging Face carry no Referer (huggingface.co refuses `*.workers.dev` Previews that send
 one). The models themselves are not

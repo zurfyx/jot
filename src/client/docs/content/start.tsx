@@ -17,6 +17,7 @@ import {
   PageHeader,
   prose,
   Source,
+  SourceLink,
   Ul,
 } from '../ui';
 
@@ -100,13 +101,21 @@ export function QuickStart() {
       </P>
       <Code source={SNIPPETS.quickStart} />
       <P>
+        Its last five imports are small modules from jot's{' '}
+        <SourceLink href={`${REPO_URL}/tree/main/src/shared`}>src/shared/</SourceLink>, the ones
+        jot's own pages and relay share: the note id check, jot's node set, the message types, the
+        schema version, and <C>handshakeParams</C>, which writes the handshake as the socket URL's
+        query (below). Copy them, or write your own.
+      </P>
+      <P>
         Any Yjs 14 provider works with the binding. This one talks to jot's relay, which speaks the
         y-websocket protocol plus messages of its own (<DocLink slug="relay">the relay</DocLink>{' '}
-        lists them). Every page gets two: the verdict on its session (type 65), first, and the
-        note's stored size with whether an update was refused (type 64). A stock <C>@y/websocket</C>{' '}
-        provider doesn't know those types: it misreads the rest of the frame and throws, so the
-        snippet reads both. The room must be a jot note id, 22 base64url characters: the relay
-        answers anything else with a 400, and the provider would retry forever.
+        lists them). Every page gets the verdict on its session (type 65), first, and the note's
+        stored size with whether an update was refused (type 64); jot's own pages also ask for the
+        decisions' numbers and updates (type 67), which this one doesn't. A stock{' '}
+        <C>@y/websocket</C> provider doesn't know those types: it misreads the rest of the frame and
+        throws, so the snippet reads both. The room must be a jot note id, 22 base64url characters:
+        the relay answers anything else with a 400, and the provider would retry forever.
       </P>
       <H2>The choices the binding asks for</H2>
       <P>
@@ -135,13 +144,19 @@ export function QuickStart() {
         </Li>
       </Ul>
       <P>
-        The handshake rides in the socket's URL: the generation the copy belongs to (none until a
-        sync with the note completes), whether it holds edits of its own, and the layouts and
-        features this release of the binding reads. <C>collab.handshake(generation)</C> builds it.
-        The relay admits the session, or says it is stale (its edits were made against a note that
-        has moved on since: migrated, or created again after it expired), or that this release can't
-        read the note. The snippet then freezes its editor; jot keeps such edits on the device and
-        writes them back into the note (<DocLink slug="offline">Offline and merging</DocLink>).
+        The handshake rides in the socket's URL, built by <C>collab.handshake(generation)</C>:{' '}
+        <C>f</C>, its version (1); <C>g</C>, the generation the copy belongs to (empty until a sync
+        with the note completes); <C>m</C>, 1 when the copy holds anything of its own; <C>lo</C> and{' '}
+        <C>hi</C>, the layouts this release of the binding reads (4 and 4); <C>seed</C>, the layout
+        its seed records (4); and <C>ft</C>, its features, when it has any. The binding counts only
+        what it loaded or wrote as its own, so once the copy has synced the snippet marks it too, as
+        jot's pages do: it holds the note as it was then. The relay admits the session; or says it
+        is stale (the copy was made against a note that has moved on since: migrated, or created
+        again after it expired), or that this release can't read the note. Without that mark, a copy
+        that only read a note that then expired would be let in as a newcomer, and would write the
+        old text into the new note. On either refusal the snippet freezes its editor; jot keeps such
+        edits on the device and writes them back into the note (
+        <DocLink slug="offline">Offline and merging</DocLink>).
       </P>
       <Callout title="Why wait for the first sync?">
         Initializing earlier would write an empty note on top of content you haven't received yet.

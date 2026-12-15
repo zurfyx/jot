@@ -102,10 +102,11 @@ export function ContentInYjs() {
       <P>
         These names are the binding's private encoding: read them, never write them under the root
         yourself. Each layout is frozen once released, and changing a name makes a new layout, which
-        older clients open read only. The pinned binding reads and writes layout 4 only, so a note
-        stored in an older one is migrated by its server before anyone edits it (
-        <DocLink slug="relay">the relay</DocLink> does it on a note's first open). The full wire
-        format is in the{' '}
+        older clients open read only. The pinned binding reads and writes layout 4 only, and layout
+        4 is jot's floor: a note stored in an older one is migrated by its server before anyone
+        edits it (<DocLink slug="relay">the relay</DocLink> does it on a note's first open), and one
+        from before the layouts froze, which no step can migrate, doesn't open. The full wire format
+        is in the{' '}
         <a href={LEXICAL_Y_WIRE_FORMAT}>
           <C>@lexical/y</C> README
         </a>

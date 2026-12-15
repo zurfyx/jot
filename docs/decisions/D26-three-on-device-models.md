@@ -59,7 +59,7 @@ them from Hugging Face into the browser's cache.
 - **WebLLM runs in a worker, loaded only when used.** `editor/ai/webllm/worker.ts` runs
   WebLLM's `MLCEngine` and is the only file that imports WebLLM; the page speaks a small
   protocol to it (`load` with progress, `chat`, `interrupt`). WebLLM's own worker client
-  would load its whole bundle on the page too: about 2.1 MB compressed, which doesn't
+  would load its whole bundle on the page too: about 2.2 MB compressed, which doesn't
   tree-shake. The worker starts on an Ask, never on page load; a test checks that only the
   worker imports WebLLM. A worker with no model loaded stops as soon as it is idle; a
   loaded model stays in GPU memory for 5 minutes after its last use, then the worker

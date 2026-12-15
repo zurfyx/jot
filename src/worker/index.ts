@@ -14,6 +14,12 @@ const SOCKET_ROUTE = /^\/api\/n\/([^/]+)\/ws$/;
 const TEST_REPLACE_ROUTE = /^\/api\/test\/n\/([^/]+)\/replace-incarnation$/;
 /** Development and tests only: `?floor=` and `?maxBytes=` for one note (D34). */
 const TEST_SETTINGS_ROUTE = /^\/api\/test\/n\/([^/]+)\/settings$/;
+/**
+ * Development and tests only: the note's expiry alarm, now (D06), so the
+ * end-to-end tests can expire a note a page has open. Answers `expired`, or
+ * `open` while a socket is still connected (the alarm then only reschedules).
+ */
+const TEST_ALARM_ROUTE = /^\/api\/test\/n\/([^/]+)\/alarm$/;
 /** A note's offline-edit recovery (D34): uploads, the list, a record's source view and export. */
 const RECOVERY_ROUTE = /^\/api\/n\/([^/]+)\/recovery(?:\/\d+\/(?:view|raw))?$/;
 const NOTE_ROUTE = /^\/n\/([^/]+)\/?$/;
@@ -104,6 +110,11 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
         url.searchParams.get('inherited') === '1',
       );
       return new Response('replaced');
+    }
+    const alarm = TEST_ALARM_ROUTE.exec(url.pathname);
+    if (alarm !== null && request.method === 'POST' && isNoteId(alarm[1] ?? '')) {
+      const expired = await env.NOTES.get(env.NOTES.idFromName(alarm[1]!)).testAlarm();
+      return new Response(expired ? 'expired' : 'open');
     }
     const settings = TEST_SETTINGS_ROUTE.exec(url.pathname);
     if (settings !== null && request.method === 'POST' && isNoteId(settings[1] ?? '')) {

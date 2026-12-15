@@ -1,6 +1,9 @@
 import type { Page } from '@playwright/test';
 
+import * as Y from '@y/y';
+
 import { editor, expect, freshNoteId, openNote, test } from './helpers';
+import { readRawNote } from './raw-client';
 
 const PAGES: [string, string][] = [
   ['/docs', 'Learn collaborative Lexical'],
@@ -50,6 +53,33 @@ test('Copy puts the snippet on the clipboard', async ({ context, page }) => {
   expect(copied).toContain("} from '@lexical/y';");
 });
 
+/** Opens the quick start's `openNote` on note `id` in `page`; `window.note` holds what it returns. */
+async function openSnippet(page: Page, id: string) {
+  await page.goto('/docs/quick-start');
+  await page.evaluate(async (noteId) => {
+    const element = document.createElement('div');
+    element.dataset.testid = 'snippet-editor';
+    document.body.prepend(element);
+    const path = '/src/docs/snippets/quick-start.ts';
+    const snippet = (await import(/* @vite-ignore */ path)) as {
+      openNote: (element: HTMLElement, id: string, server: string) => unknown;
+    };
+    (window as Window & { note?: unknown }).note = snippet.openNote(
+      element,
+      noteId,
+      `ws://${location.host}`,
+    );
+  }, id);
+  return page.getByTestId('snippet-editor');
+}
+
+function provider(page: Page, method: 'connect' | 'disconnect') {
+  return page.evaluate((name) => {
+    const note = (window as Window & { note?: { provider: Record<string, () => void> } }).note!;
+    note.provider[name]!();
+  }, method);
+}
+
 test("the quick start's openNote reads and writes a note through the relay", async ({
   context,
 }) => {
@@ -63,18 +93,7 @@ test("the quick start's openNote reads and writes a note through the relay", asy
   // The snippet as a page of your own would run it, on this relay: the dev
   // server serves its module as it is in the repo.
   const mine = await context.newPage();
-  await mine.goto('/docs/quick-start');
-  await mine.evaluate(async (noteId) => {
-    const element = document.createElement('div');
-    element.dataset.testid = 'snippet-editor';
-    document.body.prepend(element);
-    const path = '/src/docs/snippets/quick-start.ts';
-    const snippet = (await import(/* @vite-ignore */ path)) as {
-      openNote: (element: HTMLElement, id: string, server: string) => unknown;
-    };
-    snippet.openNote(element, noteId, `ws://${location.host}`);
-  }, id);
-  const theirs = mine.getByTestId('snippet-editor');
+  const theirs = await openSnippet(mine, id);
   // Admitted by the fence (D34), and editable: jot's schema version and node set.
   await expect(theirs).toContainText('Written in jot');
   await expect(theirs).toHaveAttribute('contenteditable', 'true');
@@ -83,6 +102,51 @@ test("the quick start's openNote reads and writes a note through the relay", asy
   await mine.keyboard.type(' and in my editor');
   await expect(editor(jot)).toContainText('Written in jot and in my editor');
   await expect(theirs).not.toHaveAttribute('title', /Read only/);
+});
+
+test("the quick start's copy of an expired note never brings its text back", async ({
+  baseURL,
+  context,
+}) => {
+  const id = freshNoteId();
+  const jot = await context.newPage();
+  await openNote(jot, id);
+  await editor(jot).click();
+  await jot.keyboard.type('From the first life');
+  await expect(jot.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await jot.close();
+
+  // Read the note without typing, go offline, and let the note expire.
+  const mine = await context.newPage();
+  const theirs = await openSnippet(mine, id);
+  await expect(theirs).toContainText('From the first life');
+  await provider(mine, 'disconnect');
+  await expect
+    .poll(async () => {
+      const response = await fetch(`${baseURL}/api/test/n/${id}/alarm`, { method: 'POST' });
+      return response.text();
+    })
+    .toBe('expired');
+
+  // Back online: the copy is of the first life, so the note, created again, refuses it.
+  await provider(mine, 'connect');
+  // Whatever the verdict, wait for it: frozen, or synced with the note.
+  await expect
+    .poll(() =>
+      mine.evaluate(() => {
+        const note = (window as Window & { note?: { provider: { synced: boolean } } }).note!;
+        const frozen = document
+          .querySelector('[data-testid=snippet-editor]')
+          ?.getAttribute('title');
+        return note.provider.synced || frozen === 'Read only: frozen';
+      }),
+    )
+    .toBe(true);
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, await readRawNote(baseURL!, id));
+  expect(JSON.stringify(doc.get('lexical-y').toJSON())).not.toContain('From the first life');
+  await expect(theirs).toHaveAttribute('title', 'Read only: frozen');
+  await expect(theirs).toHaveAttribute('contenteditable', 'false');
 });
 
 test('the nav, Previous and Next move between pages without a reload', async ({ page }) => {

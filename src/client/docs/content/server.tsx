@@ -129,10 +129,11 @@ export function Relay() {
         Sockets are accepted with the Hibernation API: an idle note is evicted from memory while its
         sockets stay open, and the next message runs the constructor again, which reloads the
         document from SQLite. Before it serves anything, a note stored in a layout older than the
-        binding reads migrates in place, with the frozen steps <C>@lexical/y/migrate</C> ships. On
-        connect the room reads the socket's handshake and answers with its verdict first (the
-        generation fence below); an admitted socket then gets sync step 1, everyone's awareness and
-        the note's size.
+        binding reads migrates in place to layout 4, jot's floor, with the frozen steps{' '}
+        <C>@lexical/y/migrate</C> ships; one those steps can't reach (from before the layouts froze)
+        is refused to every page. On connect the room reads the socket's handshake and answers with
+        its verdict first (the generation fence below); an admitted socket then gets sync step 1,
+        everyone's awareness and the note's size.
       </P>
       <Code source={SNIPPETS.roomFetch} />
       <H2>The protocol</H2>

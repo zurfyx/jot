@@ -69,10 +69,11 @@ export function Blame() {
         </Li>
         <Li>
           <B>What it costs.</B> A session writes its entry on its first edit, not on a visit, and
-          refreshes its last-seen time at most every ten minutes while editing. An entry is about 85
-          bytes; each refresh leaves about 26 bytes behind for good (the old value's tombstone, and
-          the split it makes in the writer's run of items), about 160 bytes per person per hour of
-          editing. It all counts towards the <DocLink slug="size">2 MB</DocLink>.
+          refreshes its last-seen time at most every ten minutes while editing. An entry is about 88
+          bytes, and each refresh leaves a little behind for good (the old value's tombstone, and
+          the split it makes in the writer's run of items): about 249 bytes after ten refreshes,
+          more than an hour and a half of editing. It all counts towards the{' '}
+          <DocLink slug="size">2 MB</DocLink>.
         </Li>
       </Ul>
       <H2>Attributions</H2>
@@ -95,10 +96,10 @@ export function Blame() {
           <B>Moves and joins.</B> The binding writes a moved line as a deletion and an insertion, so
           whoever moved it wrote it again, and blame names them. <C>toDelta</C> renders storage
           order, which then is Lexical's order. Builds from before its layouts froze wrote move
-          records (<C>↷</C>), which show a range of lines somewhere else; jot can't open such notes,
-          but blame still walks the stored items for any line a record covers, and the line a join
-          shows in, and leaves those unpainted. If that walk and the delta disagree at all, nothing
-          is painted.
+          records (<C>↷</C>), which show a range of lines somewhere else, but layout 4 is jot's
+          floor, and a note that old can't be migrated to it, so it doesn't open. Blame still leaves
+          unpainted any line such a record covers, and the line a join shows in; if its walk of the
+          stored items and the delta disagree at all, nothing is painted.
         </Li>
         <Li>
           <B>Pairing lines.</B> Blame's lines pair with Lexical's line elements (a walk of the

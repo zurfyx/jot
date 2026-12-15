@@ -1,6 +1,8 @@
 # D25: Notes in an older `@lexical/y` layout stay read only; no conversion
 
-Status: `DECIDED`
+Status: `SUPERSEDED` by [D43](D43-layout-4-is-the-floor.md) (2026-12-15): layout 4 is the
+floor; notes at layouts 1 to 3 migrate on their first open (D36), and a note from before the
+layouts froze is refused to every page, not shown read only. Kept for its reasoning.
 
 ## Context
 

@@ -38,11 +38,10 @@ for the near-production version of the engine.
   link or code.
 - **Write together.** Rich text with headings, bold, italic, underline, strikethrough,
   inline code, links, bulleted, numbered and todo lists, quotes, code blocks (highlighted,
-  with a language picker) and tables.
-  Markdown shortcuts while typing; **Aa** in the bottom dock for block types and formats;
-  a ⌘K menu (New note, Copy link, Toggle theme, Switch Editing / Suggesting, Insert table,
-  Go home). Collaborators' carets show their name and colour, and their avatars sit top
-  right.
+  with a language picker) and tables. Markdown shortcuts while typing; **Aa** in the bottom
+  dock for block types and formats; a ⌘K menu (New note, Copy link, Toggle theme, Switch
+  Editing / Suggesting, Insert table, Go home). Collaborators' carets show their name and
+  colour, and their avatars sit top right.
 - **Suggest instead of editing.** The dock's Suggesting toggle (or ⌘⌥S, Ctrl+Alt+S off Mac)
   turns Suggesting on: what you type is underlined in green, what you delete stays, struck
   through in red, and replacing a word keeps both until someone decides. Everyone on the
@@ -78,8 +77,9 @@ for the near-production version of the engine.
   "Saving…" the moment you type, "Saved · 238 KB" once the server has acknowledged every
   edit you made, "Connecting…", "Offline · saved on this device" (as soon as the browser
   reports the network gone), "Saving 3 edits…" while reconnecting, or "Back online ·
-  merged". It never says Saved or Synced while an edit of yours is still on its way. ⋯ → Note info shows
-  the size against the 2 MB cap, who is here, and until when the note is kept.
+  merged". It never says Saved or Synced while an edit of yours is still on its way. ⋯ →
+  Note info shows the size against the 2 MB cap, who is here, and until when the note is
+  kept.
 - **Work offline on purpose.** ⋯ → Work offline, or a click on the pill, disconnects the
   note and keeps it editable, so a merge can be tried: edit in two windows, then
   Reconnect; blame then shows for four seconds, so the merge is visible. Losing the network
@@ -118,6 +118,9 @@ nofollow` and, with the links that create a note, disallowed in `robots.txt`; on
   expiring, or upgraded to a newer layout), they go in as leftovers, at the top under
   "Offline edits that didn't merge · <time>", for the person to merge; a copy that can't be
   put back waits under ⋯ → Offline edits, read only, to copy back in (D34, D38).
+- **Layout 4 is the floor.** A note stored in an older `@lexical/y` layout is migrated to
+  layout 4 the first time it opens; one from before the binding froze its layouts can't be,
+  and doesn't open (D36, D43).
 - **A newer note is never misread.** A tab running an older jot never writes over what it
   can't read. A note in a document layout its binding can't read refuses it, and the page
   reloads into the release that can (D34); a note with suggestions opens read only in a
