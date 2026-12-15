@@ -1,7 +1,8 @@
 /**
  * Wire protocol between the client's `@y/websocket` provider and the note's
  * Durable Object: the y-websocket message types (sync and awareness), plus
- * one message of jot's own that reports the note's stored size.
+ * jot's own: the note's stored size (64), the generation fence's verdict (65,
+ * D34) and the two that order suggestion decisions (66 and 67, D39).
  *
  * Every message starts with a varuint message type.
  */

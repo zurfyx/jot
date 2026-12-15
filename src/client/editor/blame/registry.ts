@@ -43,9 +43,10 @@ export interface BlamePerson {
 export const REGISTRY_ORIGIN = 'jot-people';
 
 /**
- * `seen` is refreshed at most this often while editing. Each refresh leaves
- * about 26 bytes behind (the old value's tombstone, and the split it makes
- * in the writer's run of items), so it is rare.
+ * `seen` is refreshed at most this often while editing. Each refresh leaves a
+ * little behind for good (the old value's tombstone, and the split it makes in
+ * the writer's run of items: an entry of about 88 bytes holds about 249 after
+ * ten refreshes), so it is rare.
  */
 export const SEEN_REFRESH_MS = 10 * 60_000;
 

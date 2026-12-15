@@ -50,14 +50,19 @@ export function ContentInYjs() {
       <Ul>
         <Li>
           <B>The root's attributes:</B> <C>lexical-y:&lt;n&gt;</C> = <C>true</C> records each layout
-          the note has been stored in (a new note records only <C>lexical-y:4</C>), and{' '}
-          <C>k:&lt;type&gt;</C> records how each element type is stored, on its first write.
+          the note has been stored in (a new note records only <C>lexical-y:4</C>; a migrated one
+          keeps its older records and an epoch, <C>lexical-y-epoch</C>),{' '}
+          <C>lexical-y-schema:&lt;n&gt;</C> each app schema version that wrote to it (jot's is 2),
+          and <C>k:&lt;type&gt;</C> how each element type is stored, on its first write.
         </Li>
         <Li>
           <B>Text</B> carries its formats: <C>f:bold</C>, <C>f:italic</C>. A link is a format
-          wrapper, <C>w:link</C>, whose value holds the link's fields. A run ends at a closing
-          marker, the same key with <C>[n]</C> naming the run it closes, so the tree shows it on the
-          text that follows; that text is not formatted.
+          wrapper, <C>w:link</C>, whose value holds the link's fields, and NodeState is{' '}
+          <C>s:&lt;key&gt;</C> (a set, like the ids of a text's{' '}
+          <DocLink slug="suggestions">suggestions</DocLink>, takes one key per member). Each is a
+          paired run: it ends at a closing marker, the same key with <C>[n]</C> naming the run it
+          closes, so the tree shows it on the text that follows; that text is not formatted. Two
+          people's runs over the same text nest, and neither loses theirs.
         </Li>
         <Li>
           <B>A ¶ marker</B> ends a line: <C>t</C> is its type (left out for a paragraph) and{' '}
@@ -89,14 +94,19 @@ export function ContentInYjs() {
         <B>line</B>; an inline element with <C>mergeAdjacent</C> is a <B>format</B>; a block whose
         children are only lines, with <C>mergeAdjacent</C>, is a <B>group</B>; anything else is{' '}
         <B>nested</B>. The first three also need everything the class stores to be in its schema and
-        NodeState, since a marker or a format can only carry those. A class that doesn't qualify
-        falls back to nested, which stores the node as its own Yjs node and is always safe.{' '}
-        <C>describeStorage()</C> prints the result for your editor.
+        NodeState, since a marker or a format can only carry those, and no named slots. A class that
+        doesn't qualify falls back to nested, which stores the node as its own Yjs node and is
+        always safe. <C>describeStorage()</C> returns the result for your editor.
       </P>
       <Code source={SNIPPETS.inspect} />
       <P>
-        These names are frozen as layout 1. Changing one makes a new layout version, which older
-        clients open read only. The full wire format is in the{' '}
+        These names are the binding's private encoding: read them, never write them under the root
+        yourself. Each layout is frozen once released, and changing a name makes a new layout, which
+        older clients open read only. The pinned binding reads and writes layout 4 only, and layout
+        4 is jot's floor: a note stored in an older one is migrated by its server before anyone
+        edits it (<DocLink slug="relay">the relay</DocLink> does it on a note's first open), and one
+        from before the layouts froze, which no step can migrate, doesn't open. The full wire format
+        is in the{' '}
         <a href={LEXICAL_Y_WIRE_FORMAT}>
           <C>@lexical/y</C> README
         </a>
@@ -188,7 +198,15 @@ export function Offline() {
       <Code source={SNIPPETS.workOffline} />
       <H2>What happens on reconnect</H2>
       <Ol>
-        <Li>The socket reopens. On a lost network the provider retries with backoff.</Li>
+        <Li>
+          The socket reopens, with the handshake in its URL: the generation the page's copy belongs
+          to, and whether it holds edits of its own. On a lost network the provider retries with
+          backoff.
+        </Li>
+        <Li>
+          The server answers with its verdict first: admitted, if the note is still the generation
+          those edits were made against (below for when it isn't).
+        </Li>
         <Li>
           The server sends <B>sync step 1</B>: its state vector, a compact summary of what it has.
         </Li>
@@ -197,13 +215,16 @@ export function Offline() {
           edits included. It sends its own step 1, and the server answers the same way.
         </Li>
         <Li>
-          The server applies the client's updates and sends them to every socket, the sender's
-          included: <C>@y/websocket</C> takes its own updates coming back as confirmation.
+          The server applies the client's updates and sends them to every admitted socket, the
+          sender's included: <C>@y/websocket</C> takes its own updates coming back as confirmation,
+          and only then does the pill say Saved.
         </Li>
       </Ol>
       <P>
-        When the browser says the network is back, jot doesn't wait for the next retry, unless you
-        chose to work offline:
+        jot believes the browser's network events, unless you chose to work offline. When the
+        network goes, it closes the socket at once, so the pill says Offline at once rather than
+        when the provider's timeout notices, about 45 seconds later; when it comes back, jot
+        reconnects without waiting for the next retry:
       </P>
       <Code source={SNIPPETS.reconnect} />
       <H2>Where offline edits live</H2>

@@ -27,21 +27,23 @@ included; with no script at all, the prerendered pages follow `prefers-color-sch
 | `--ok`, `--warn`, `--bad`                 | status only, always beside a word                         |
 | `--peer-0` … `--peer-7`                   | collaborators' identity colours, with `--peer-ink` labels |
 | `--shadow`, `--shadow-soft`               | popovers and menus; the dock's lighter lift               |
+| `--scrim`                                 | the veil behind the ⌘K menu                               |
 | `--blame-faded`, `--blame-faded-opacity`  | how much of their colour people out of blame's focus keep |
 | `--ai`, `--ai-tint`                       | jot AI's violet (`--peer-2`); the tint on Ask AI's target |
 | `--scrollbar`                             | the scrollbar thumb, on a transparent track               |
 | `--syntax-*`                              | a code block's keywords, strings, numbers, names and tags |
 | `--suggest-ins`, `--suggest-del` (+`-bg`) | suggested text: inserted (green), deleted (red), on tints |
+| `--landing-bg`                            | the landing page and the body behind it                   |
 
-The landing page scopes a second set on its root (`landing` in `tokens.stylex.ts`, its light
-values in `themes.ts`, its dark values in `globals.css` on `data-scope="landing"`, so they
-apply before the first paint of the prerendered page, D31). In dark it re-points the base
-tokens to the Night treatment (a deep navy `--landing-bg`, a brighter glow), so its styles
-read the same names.
+The landing page scopes the base tokens on its root (`landingLight`, a `createTheme` in
+`themes.ts`, with their light values; their dark values in `globals.css` on
+`data-scope="landing"`, so they apply before the first paint of the prerendered page, D31).
+In dark it re-points them to the Night treatment (a deep navy `--bg` and `--landing-bg`), so
+its styles read the same names. Its own set, `landing` in `tokens.stylex.ts`, keeps its
+light values there and its dark ones (a brighter glow among them) in `globals.css`.
 
 | Token                                 | Use                                                  |
 | ------------------------------------- | ---------------------------------------------------- |
-| `--landing-bg`                        | the landing page and the body behind it              |
 | `--you`, `--ana`, `--ai`              | the example people: green, orange and violet (peers) |
 | `--card`, `--card-rule`               | the fan's notes and the mini windows                 |
 | `--card-highlight`, `--card-shadow-*` | their top highlight and layered shadows              |
@@ -64,12 +66,16 @@ Styles are StyleX (D28): `stylex.create` beside each component, compiled at buil
 so the landing page loads only its own styles and the note page's and the docs' arrive with
 their lazy chunks; every StyleX priority is a cascade layer declared up front, so the order
 stylesheets load in doesn't change the result. Motion is `stylex.keyframes` and, for opening
-a note, `stylex.viewTransitionClass`; hover, focus and sibling rules use `stylex.when.*` with
-markers; Lexical's theme (`editor/extensions.ts`) maps node types to StyleX classes.
+a note, `stylex.viewTransitionClass`; hover, focus and sibling rules use `stylex.when.*`
+with markers; Lexical's theme (`editor/extensions.ts`) maps node types to StyleX classes.
 `src/client/globals.css` holds only what StyleX can't write, each rule with a one-line
-reason: `color-scheme` and the dark token values, the element defaults (in the `reset` layer,
-under every StyleX class), `<body>`, the reduced-motion switch, `::highlight()` for Ask AI
-and a table selection's `::selection`; the inspector keeps one rule in `docs/docs.css`.
+reason: `color-scheme` and the dark token values (the app's, the landing page's and the
+docs'), the recent notes' slot hidden until `<html>` has `data-recent`, the start shortcut's
+label by `data-platform`, the element defaults (in the `reset` layer, under every StyleX
+class: box sizing, scrollbars, the selection, the focus ring, links, headings, code, the
+illustrations' moving and still frames, and suggestions' `<del>` and `<ins>` with their
+screen-reader cues), `<body>`, the reduced-motion switch, `::highlight()` for Ask AI and a
+table selection's `::selection`; the inspector keeps one rule in `docs/docs.css`.
 
 ## Type
 
@@ -100,7 +106,7 @@ playground needs: no toolbar is always there.
   ink; comments are muted italic and punctuation muted. The block holding the caret shows
   its language in its top right corner, a quiet native picker in `--muted` with a
   chevron ("TypeScript ⌄"), on the block's own background; it is gone while the note is
-  read only.
+  read only or the page suggests.
 - **Top right,** floating on the page colour: the avatars of the people here (initials on
   their `--peer-*` colour, up to four, then "+N"; hidden under 640px), the status pill, then
   Share.
@@ -118,10 +124,14 @@ playground needs: no toolbar is always there.
     line above the note that says why in its own words ("This browser isn't keeping edits
     on this device (a private window, or site storage turned off), so edits waiting to sync
     are only in this tab. Keep it open until they sync.");
-  - "Read only" for a newer layout.
+  - "Read only" whenever the note is read only, whatever the cause (the banner says
+    which);
+  - while the note moves on under offline edits (D34): "Saving offline edits…", then
+    "Offline edits not saved" in red if they couldn't be kept, or "Reload to edit" in amber
+    when this release can't open the note.
 
-  The pill is a button: a click toggles Work offline, and a dark Reconnect button sits
-  beside it while that is on.
+  The pill is a button: a click toggles Work offline (not while the note is read only), and
+  a dark Reconnect button sits beside it while that is on.
 
 - **Share** is quiet: the note already has its link, so it only copies it, and confirms
   with "Link copied".
@@ -133,9 +143,10 @@ playground needs: no toolbar is always there.
     the page suggests: a pen and "Suggesting", quiet, or pressed, a pen with a plus in
     `--accent` on `--select`; under 480px only the pen, which still differs by shape, the
     word left to screen readers. ⌘⌥S toggles it.
-  - **"3 suggestions"** on `--hover` (under 480px only "3", the word left to screen readers) opens a menu: Next and Previous suggestion with their
-    shortcuts, then Accept all and Reject all, which turn into a question with the count
-    ("Accept all 3 suggestions? This can't be undone.") and a dark confirm and quiet Cancel.
+  - **"3 suggestions"** on `--hover` (under 480px only "3", the word left to screen readers)
+    opens a menu: Next and Previous suggestion with their shortcuts, then Accept all and
+    Reject all, which turn into a question with the count ("Accept all 3 suggestions? This
+    can't be undone.") and a dark confirm and quiet Cancel.
   - **Aa** opens block types (Text, Heading 1 to 3, Bulleted, Numbered and Todo lists,
     Quote, Code, each with its markdown shortcut as a hint) and a row of inline formats
     (bold, italic, underline, strikethrough, inline code, link). Pointer presses keep the
@@ -175,29 +186,30 @@ playground needs: no toolbar is always there.
     or the load with a violet meter, "jot AI is writing… Esc to cancel", or an error in
     `--bad`). Before a WebLLM download the line gives way to the question: "Ask AI needs a
     300 MB model on this device (Qwen2.5 0.5B). Download it?", on a phone a muted
-    mobile-data note, then the dark Download button (which takes the focus), a quiet Not
-    now and "Or pick another in ⋯ → AI model". The target blocks carry `--ai-tint` (`::highlight(jot-ai-target)`)
-    while the panel is open or a request runs. Where no model can run, the panel holds
-    only why ("Ask AI runs a model on this device, and this browser can't: it has no
-    WebGPU and no built-in AI. Try a recent Chrome, Edge or Safari."). jot AI is "jot AI"
-    in violet (`--peer-2`) on its caret, in blame and in Note info.
+    mobile-data note, then the dark Download button (which takes the focus), a quiet Not now
+    and "Or pick another in ⋯ → AI model". The target blocks carry `--ai-tint`
+    (`::highlight(jot-ai-target)`) while the panel is open or a request runs. Where no model
+    can run, the panel holds only why ("Ask AI runs a model on this device, and this browser
+    can't: it has no WebGPU and no built-in AI. Try a recent Chrome, Edge or Safari."). jot
+    AI is "jot AI" in violet (`--peer-2`) on its caret, in blame and in Note info.
   - Menus open above the dock, move with the arrow keys and close on Escape or a press
     outside.
 - **Suggestions** (D39): inserted text in `--suggest-ins`, underlined, on its tint;
   deleted text in `--suggest-del`, struck through, on its tint; a replacement shows both,
   deletion first. Never colour alone: in forced colours the underline and line-through stay,
   and screen readers hear "suggested deletion by Ana" at the text and a start and end cue.
-  - **The review card**, for the suggestion at the caret (or the pointer): a 320px card
-    on `--bg` with the menus' border and soft shadow, rising in like the dock's popovers. A
+  - **The review card**, for the suggestion at the caret (or the pointer): a 320px card on
+    `--bg` with the menus' border and soft shadow, rising in like the dock's popovers. A
     line per suggestion: the author's colour dot, "**Ana** suggested a replacement · 5 min
     ago" in `--muted`, the change ("~~Q3~~ → Q4", up to three lines), then the dark Accept
-    (✓) and quiet Reject (✗) buttons, named for their suggestion ("Accept Ana's suggested
-    replacement: Q4"). Several suggestions at one place are stacked with hairlines. It never
-    hides the lines after the suggestion: it sits beside the text in the right margin when
-    there is room (narrower down to 240px), under the line only when nothing follows and the
-    dock leaves room, otherwise above the line, between the top bar and the dock; at the very
-    top of a phone's window, with text below, it goes over the text and lets presses through
-    but for its buttons. It moves with the text as anyone edits.
+    (✓) and quiet Reject (✗) buttons, each named for its suggestion
+    (`Accept Ana's suggested replacement: "Q4"`). Up to three suggestions at one place are
+    stacked with hairlines. It never hides the lines after the suggestion: it sits beside
+    the text in the right margin when there is room (narrower down to 240px), under the line
+    only when nothing follows and the dock leaves room, otherwise above the line, between
+    the top bar and the dock; at the very top of a phone's window, with text below, it goes
+    over the text and lets presses through but for its buttons. It moves with the text as
+    anyone edits.
   - **Notices** (a refused edit, a decision, one that lost to another person's): a dark pill
     above the dock in `--btn`, for four seconds, in one status region that stays mounted.
 - **Blame** (D19), drawn over the page without changing it:
@@ -249,18 +261,18 @@ styles in `section.styles.ts`, relational markers in `markers.stylex.ts`). Conte
   note's title in semibold, the start of its text in `--muted` under it (both cut with an
   ellipsis), and when it was last opened on the right ("12 min ago", "Yesterday", "Oct 2";
   "Example · 3 h ago" for the example), refreshed every minute while the page is visible.
-  Hovering a row underlines its title and swaps the time for a round remove button;
-  keyboard focus inside the row does the same, and on touch screens the button is always
-  there beside the time, with 38px of taps around its 26px circle. Six rows show; a foot
-  line says "Only in this browser", with Show all (when there are more) and Clear all,
-  which turns the line into "Clear all 8 recent notes?" with Clear in `--bad` and Cancel.
-  The focus follows each step: Clear when asked, Clear all again on Cancel or Escape, the
-  hero's "Start a new note" after Clear or when the last note is removed, the first new
-  row after Show all, and the next row (or the previous one) after a removal. The
+  Hovering a row underlines its title and swaps the time for a round remove button; keyboard
+  focus inside the row does the same, and on touch screens the button is always there beside
+  the time, with 38px of taps around its 26px circle. Six rows show; a foot line says "Only
+  in this browser", with Show all and the count ("Show all 8", when there are more) and
+  Clear all, which turns the line into "Clear all 8 recent notes?" with Clear in `--bad` and
+  Cancel. The focus follows each step: Clear when asked, Clear all again on Cancel or
+  Escape, the hero's "Start a new note" after Clear or when the last note is removed, the
+  first new row after Show all, and the next row (or the previous one) after a removal. The
   section's height is fixed by the rows it shows: `index.html` puts `data-recent` and the
-  row counts on `<html>` before the first paint, and one global rule hides the slot
-  without them, so a prerendered page and the first client paint lay out the same and an
-  empty list leaves the page as it was.
+  row counts on `<html>` before the first paint, and one global rule hides the slot without
+  them, so a prerendered page and the first client paint lay out the same and an empty list
+  leaves the page as it was.
 - **"Try it in two windows":** two mini browser windows play the flow (a note starts, its
   link pill slides across, the second window opens it, both type with each other's carets)
   over a three-step line that fills as it plays.
@@ -279,14 +291,15 @@ The copy is a playground's, never a hosted service's: no sign-up or retention re
 ## Docs
 
 `src/client/docs/`, styled with StyleX in each component's file (tokens only). The prose
-elements are small components in `ui.tsx` (`P`, `H2`, `Ul`, `Li`, `B`, `C` for inline
-code), so a page's JSX carries its look. The base tokens, light and dark, plus the `docs`
-set, whose dark values sit in `globals.css` on the docs root (`data-scope="docs"`), so they
-apply before the first paint of a prerendered page (D31): the people's tints for the home's hero and the diagram
-(`--docs-tint-*`), the inspector's highlight (`--docs-hl`), callouts (`--docs-callout-*`,
-`--docs-warn-*`) and light code blocks (`--docs-code-*`). The pages and the diagram are
-marked with the peer colours of you, Ana and jot AI (`tint.ts`). One plain rule is left in
-`docs.css`: the classless `<code>` Lexical wraps inline code in, inside the inspector.
+elements are small components in `ui.tsx` (`P`, `H2`, `Ul`, `Li`, `B`, `C` for inline code),
+so a page's JSX carries its look. The base tokens, light and dark, plus the `docs` set,
+whose dark values sit in `globals.css` on the docs root (`data-scope="docs"`), so they apply
+before the first paint of a prerendered page (D31): the people's tints for the home's hero
+and the diagram (`--docs-tint-*`), the inspector's highlight (`--docs-hl`), callouts
+(`--docs-callout-*`, `--docs-warn-*`) and light code blocks (`--docs-code-*`). The pages and
+the diagram are marked with the peer colours of you, Ana and jot AI (`tint.ts`). One plain
+rule is left in `docs.css`: the classless `<code>` Lexical wraps inline code in, inside the
+inspector.
 
 - **Header:** "jot docs", then Guides, API (`@lexical/y`'s README at the pinned Lexical
   commit) and GitHub. Under 860px the nav folds behind a Pages button.
@@ -320,11 +333,11 @@ them off and shows the final state.
   and the tabs stay put.
 - **Opening a note** from the landing page loads the editor chunk first, then runs a view
   transition: the clicked card (the New note card for "Start a new note" and the keys, the
-  example card for the example, a recent note's row) grows from where it sits into the
-  note page in 450ms with `cubic-bezier(0.2, 0, 0, 1)`, straightening and losing its
-  rounded corners on the way.
-  Both pictures fill the growing sheet, on the page colour (cover, anchored top centre),
-  and cross-fade in its first 20%, while it is still near card size, so the scaled-up card
-  never shows through the page; the rest of the landing page fades out in 300ms. Under reduced motion it is a 150ms cross-fade.
+  example card for the example, a recent note's row) grows from where it sits into the note
+  page in 450ms with `cubic-bezier(0.2, 0, 0, 1)`, straightening and losing its rounded
+  corners on the way. Both pictures fill the growing sheet, on the page colour (cover,
+  anchored top centre), and cross-fade in its first 20%, while it is still near card size,
+  so the scaled-up card never shows through the page; the rest of the landing page fades out
+  in 300ms. Under reduced motion it is a 150ms cross-fade.
 - Hover and focus states (links, the paste line, the tabs) change at once, without a
   colour transition.

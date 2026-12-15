@@ -1,13 +1,30 @@
+import { getExtensionDependencyFromEditor } from '@lexical/extension';
+import {
+  $addMarkID,
+  SuggestedDeletionExtension,
+  SuggestedInsertionExtension,
+  SuggestionExtension,
+} from '@lexical/mark';
+import type { WebsocketProvider } from '@y/websocket';
 import * as Y from '@y/y';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
+import {
+  $createParagraphNode,
+  $createRangeSelection,
+  $createTextNode,
+  $getRoot,
+  type TextNode,
+} from 'lexical';
 
 import { buildContentMap } from '../../client/editor/blame/attribution';
 import { createPeer } from './ai-peer';
 import { editApartThenMerge } from './merge';
+import { followTheNetwork } from './reconnect';
 import { clientsToPeople, register } from './registry';
 import { appendLine, seedNote, toMarkdown } from './server-edit';
+import { createSuggestingEditor } from './suggestions';
+import { workOffline } from './work-offline';
 
 // The docs show these files as they are; these tests keep what they claim true.
 
@@ -89,5 +106,117 @@ describe('the in-tab peer snippet', () => {
       '# Plan\n\nFrom the peer\n\nFrom the relay',
     );
     peer.dispose();
+  });
+});
+
+/** A whole text node as a selection. */
+function $all(node: TextNode) {
+  const selection = $createRangeSelection();
+  selection.anchor.set(node.getKey(), 0, 'text');
+  selection.focus.set(node.getKey(), node.getTextContentSize(), 'text');
+  return selection;
+}
+
+describe('the suggestions snippet', () => {
+  it('switches modes, reads the accepted view and decides a replacement', () => {
+    const { editor, setSuggesting, decide, acceptedText } = createSuggestingEditor('ana');
+    const mode = getExtensionDependencyFromEditor(editor, SuggestionExtension).output;
+    expect(mode.suggesting.value).toBe(false);
+    setSuggesting(true);
+    expect(mode.suggesting.value).toBe(true);
+    expect(mode.author.value).toBe('ana');
+
+    // Replacing "Q3" with "Q4": both texts stay, under one id, until someone decides.
+    const replace = () =>
+      editor.update(
+        () => {
+          const q3 = $createTextNode('Q3');
+          const q4 = $createTextNode('Q4');
+          $getRoot()
+            .clear()
+            .append(
+              $createParagraphNode().append(
+                $createTextNode('Ship in '),
+                q3,
+                q4,
+                $createTextNode(' 2027.'),
+              ),
+            );
+          $addMarkID(SuggestedDeletionExtension, 's1', $all(q3));
+          $addMarkID(SuggestedInsertionExtension, 's1', $all(q4));
+        },
+        { discrete: true },
+      );
+    replace();
+    expect(editor.read(() => $getRoot().getTextContent())).toBe('Ship in Q3Q4 2027.');
+    expect(acceptedText()).toBe('Ship in Q3 2027.');
+    decide('accept', ['s1']);
+    expect(editor.read(() => $getRoot().getTextContent())).toBe('Ship in Q4 2027.');
+
+    replace();
+    decide('reject', ['s1']);
+    expect(editor.read(() => $getRoot().getTextContent())).toBe('Ship in Q3 2027.');
+    editor.dispose();
+  });
+});
+
+describe('the work offline snippet', () => {
+  it('disconnects, counts local edits only, and reconnects', () => {
+    const doc = new Y.Doc();
+    const provider = { disconnect: vi.fn(), connect: vi.fn() };
+    const offline = workOffline(provider as unknown as WebsocketProvider, doc);
+    expect(provider.disconnect).toHaveBeenCalledOnce();
+    doc.get('notes').insert(0, 'Offline');
+    const server = new Y.Doc();
+    server.get('notes').insert(0, 'Hi. ');
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(server), provider); // from the server
+    expect(offline.edits()).toBe(1);
+    offline.reconnect();
+    expect(provider.connect).toHaveBeenCalledOnce();
+    doc.get('notes').insert(0, 'Back. ');
+    expect(offline.edits()).toBe(1);
+  });
+});
+
+describe('the network snippet', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const fakeProvider = (connected: boolean) => ({
+    wsconnected: connected,
+    wsconnecting: false,
+    shouldConnect: true,
+    disconnect: vi.fn(function (this: { shouldConnect: boolean }) {
+      this.shouldConnect = false;
+    }),
+    connect: vi.fn(),
+  });
+
+  it('closes the socket when the browser goes offline, and keeps retrying', () => {
+    const target = new EventTarget();
+    vi.stubGlobal('window', target);
+    const provider = fakeProvider(true);
+    const stop = followTheNetwork(provider as unknown as WebsocketProvider, () => false);
+    target.dispatchEvent(new Event('offline'));
+    expect(provider.disconnect).toHaveBeenCalledOnce();
+    expect(provider.shouldConnect).toBe(true);
+    stop();
+    target.dispatchEvent(new Event('offline'));
+    expect(provider.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('reconnects at once when the browser is back, unless working offline', () => {
+    const target = new EventTarget();
+    vi.stubGlobal('window', target);
+    let manual = true;
+    const provider = fakeProvider(false);
+    followTheNetwork(provider as unknown as WebsocketProvider, () => manual);
+    target.dispatchEvent(new Event('online'));
+    expect(provider.connect).not.toHaveBeenCalled();
+    manual = false;
+    target.dispatchEvent(new Event('online'));
+    expect(provider.disconnect).toHaveBeenCalledOnce();
+    expect(provider.connect).toHaveBeenCalledOnce();
   });
 });

@@ -1,6 +1,6 @@
 /**
  * A WebLLM model in a module worker, so the page never loads WebLLM (about
- * 2 MB compressed) and typing stays smooth while the model writes. Start it
+ * 2.2 MB gzipped) and typing stays smooth while the model writes. Start it
  * only from a click: `new Worker(new URL('./webllm-worker.ts', import.meta.url), { type: 'module' })`.
  */
 import { hasModelInCache, MLCEngine } from '@mlc-ai/web-llm';

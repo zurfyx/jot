@@ -24,6 +24,7 @@ import { landingLight } from '../theme/themes';
 import { colors, fonts, landing, motion } from '../theme/tokens.stylex';
 import { TwoWindows } from './TwoWindows';
 import { notePath } from '../../shared/ids';
+import { SCHEMA_VERSION } from '../../shared/schema';
 import { RecentNotes } from './RecentNotes';
 
 const GITHUB_URL = 'https://github.com/zurfyx/jot';
@@ -618,7 +619,7 @@ export function Landing() {
               <ol {...stylex.props(styles.devList)}>
                 <li>
                   <a {...stylex.props(styles.link, styles.devLink)} href={DOCS.quickStart}>
-                    Quick start in about 20 lines
+                    Quick start on jot's relay
                   </a>
                 </li>
                 <li>
@@ -760,16 +761,19 @@ function FooterLink(props: ComponentProps<'a'>) {
   return <a {...props} {...stylex.props(styles.link, styles.footItem, styles.footLink)} />;
 }
 
+// The schema version is jot's own, so the teaser stays true when it is raised (D29).
 const QUICK_START = `const doc = createYDoc();
 const editor = buildEditorFromExtensions(
   defineExtension({
     name: 'jot/note',
     dependencies: [
-      RichTextExtension,
-      configExtension(YCollabExtension, {
+      jotNodesExtension,
+      createYCollabConfig({
         doc,
+        schemaVersion: ${SCHEMA_VERSION},
+        layoutUpgrade: createYServerLayoutUpgrade(),
+        synced: false,
         onYStatus: showStatus,
-        schemaVersion: 1,
       }),
     ],
   }),

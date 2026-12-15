@@ -17,14 +17,16 @@ Two systems, each doing one job:
 
 ## The merge gate
 
-`ci.yml` has four jobs:
+`ci.yml` has five jobs:
 
 - `static`: lint, typecheck, format check, build;
 - `test`: Vitest, unit and workers;
-- `e2e`: Playwright Chromium against the dev server, uploading traces on failure. It runs in
-  the official `mcr.microsoft.com/playwright` image, pinned by tag and digest, whose tag
-  matches the exact `@playwright/test` version, so Chromium and its system libraries come
-  with the image. The pin, the tag and the digest move together.
+- `e2e-shard`: Playwright Chromium against the dev server, the visual suite included (D27),
+  in three shards at once (`e2e (1/3)` to `e2e (3/3)`), uploading traces on failure. It
+  runs in the official `mcr.microsoft.com/playwright` image, pinned by tag and digest, whose
+  tag matches the exact `@playwright/test` version, so Chromium and its system libraries
+  come with the image. The pin, the tag and the digest move together.
+- `e2e`: the gate, which passes only when every shard passed;
 - `zizmor`: audits `.github/` with [zizmor](https://docs.zizmor.sh) at the pedantic persona
   and fails on any finding.
 
@@ -79,10 +81,11 @@ Worker in a second Cloudflare account with its own connection and token.
 ## Why
 
 Workers Builds already holds the token, deploys with the Worker's own settings, and posts
-the Preview URL on the PR. Deploying from GitHub Actions instead meant a Cloudflare token readable by every same-repo workflow run, a separate Worker per
-pull request (Cloudflare's version preview URLs do not support Durable Objects), and a
-cleanup workflow on `pull_request_target`. Worker Previews give each branch its own Durable
-Object namespace under the same Worker, so none of that is needed.
+the Preview URL on the PR. Deploying from GitHub Actions instead meant a Cloudflare token
+readable by every same-repo workflow run, a separate Worker per pull request (Cloudflare's
+version preview URLs do not support Durable Objects), and a cleanup workflow on
+`pull_request_target`. Worker Previews give each branch its own Durable Object namespace
+under the same Worker, so none of that is needed.
 
 ## Consequences
 

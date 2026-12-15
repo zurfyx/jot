@@ -13,6 +13,7 @@ import quickStart from '../../docs/snippets/quick-start.ts?raw';
 import reconnect from '../../docs/snippets/reconnect.ts?raw';
 import registry from '../../docs/snippets/registry.ts?raw';
 import serverEdit from '../../docs/snippets/server-edit.ts?raw';
+import suggestions from '../../docs/snippets/suggestions.ts?raw';
 import underline from '../../docs/snippets/underline.ts?raw';
 import webllmWorker from '../../docs/snippets/webllm-worker.ts?raw';
 import workOffline from '../../docs/snippets/work-offline.ts?raw';
@@ -21,6 +22,7 @@ import attributionSource from '../editor/blame/attribution.ts?raw';
 import limitsSource from '../../shared/limits.ts?raw';
 import offlineSource from '../editor/offline.ts?raw';
 import roomSource from '../../worker/room.ts?raw';
+import decisionsSource from '../editor/suggestions/controller.ts?raw';
 import pkg from '../../../package.json';
 import { excerpt } from './excerpt';
 
@@ -31,7 +33,7 @@ const LEXICAL_Y_TREE = `https://github.com/meta/lexical/tree/${LEXICAL_SHA}/pack
 const LEXICAL_Y_BLOB = `https://github.com/meta/lexical/blob/${LEXICAL_SHA}/packages/lexical-y`;
 /** `@lexical/y`'s README at that commit: setup, storage and the wire format. */
 export const LEXICAL_Y_README = `${LEXICAL_Y_BLOB}/README.md`;
-export const LEXICAL_Y_WIRE_FORMAT = `${LEXICAL_Y_README}#wire-format-layout-1`;
+export const LEXICAL_Y_WIRE_FORMAT = `${LEXICAL_Y_README}#wire-format`;
 /** The binding's source at that commit: its exports are the API. */
 export const LEXICAL_Y_SOURCE = `${LEXICAL_Y_TREE}/src`;
 export const LEXICAL_Y_HEADLESS = `${LEXICAL_Y_BLOB}/src/headless.ts`;
@@ -67,12 +69,24 @@ function from(path: string, raw: string, start: string, label = path): CodeSourc
 }
 
 /**
- * What jot itself installs: every Lexical package from the same build (D04),
- * and the pinned Yjs 14 release candidate.
+ * What the quick start needs, as jot itself installs it: every Lexical package
+ * from the same build (D04), the ones jot's node set uses included, the
+ * pinned Yjs 14 release candidate and the provider, and lib0 for jot's own
+ * messages.
  */
 function installCommand(): string {
   const deps: Record<string, string> = pkg.dependencies;
-  const lexical = ['lexical', '@lexical/extension', '@lexical/rich-text', '@lexical/y'];
+  const lexical = [
+    'lexical',
+    '@lexical/extension',
+    '@lexical/y',
+    '@lexical/rich-text',
+    '@lexical/list',
+    '@lexical/link',
+    '@lexical/code-core',
+    '@lexical/table',
+    '@lexical/mark',
+  ];
   // A pkg.pr.new URL installs as it is; a version as `name@version`.
   const spec = (name: string, value: string | undefined) =>
     value === undefined ? name : value.startsWith('https://') ? value : `${name}@${value}`;
@@ -80,6 +94,7 @@ function installCommand(): string {
     ...lexical.map((name) => spec(name, deps[name])),
     `@y/y@${deps['@y/y']}`,
     `@y/websocket@${deps['@y/websocket']}`,
+    `lib0@${deps.lib0}`,
   ];
   return ['pnpm add', ...packages.map((spec) => `  ${spec}`)].join(' \\\n');
 }
@@ -97,6 +112,7 @@ export const SNIPPETS = {
   prompt: snippet('prompt.ts', prompt),
   webllmWorker: snippet('webllm-worker.ts', webllmWorker),
   serverEdit: snippet('server-edit.ts', serverEdit),
+  suggestions: snippet('suggestions.ts', suggestions),
   install: {
     file: 'Terminal',
     code: installCommand(),
@@ -124,6 +140,11 @@ export const SNIPPETS = {
     'src/client/editor/ai/markdown.ts',
     aiMarkdownSource,
     'export function $snapshotBlocks(',
+  ),
+  computeDecision: from(
+    'src/client/editor/suggestions/controller.ts',
+    decisionsSource,
+    'export function computeDecision(',
   ),
   fitsUnderCap: from('src/shared/limits.ts', limitsSource, 'export function fitsUnderCap('),
   prepareNote: from(

@@ -31,17 +31,20 @@ every tab a new client id, so a client id alone is not a person.
 - **Attributions.** `createInsertSetFromStructStore` (deleted items left out), split by
   client and grouped by person; per person, `createIdMapFromIdSet` with the attribute
   `createContentAttribute('insert', personId)`; then `createContentMap(inserts, deletes)`.
-  The `lexical-y` root is rendered with `toDelta({ deep: true, renderer: createAttributionsRenderer(map) })` and
-  walked into lines of runs `{ length, personId }`, following `@lexical/y`'s wire format
-  (`¶` ends a line, `¦` ends a container's own inline content, `b:` nodes are blocks).
-  Clients missing from the registry stay unattributed.
+  The `lexical-y` root is rendered with
+  `toDelta({ deep: true, renderer: createAttributionsRenderer(map) })` and walked into lines
+  of runs `{ length, personId }`, following `@lexical/y`'s wire format (`¶` ends a line, `¦`
+  ends a container's own inline content, `b:` nodes are blocks). Clients missing from the
+  registry stay unattributed.
 - **Deleted text is not shown.** jot garbage-collects deleted content to stay under 2 MB
   (D05); showing it would need gc off and history that grows fast.
-- **Moves and joins: never guess.** `toDelta` renders storage order, but a layout 2 move
-  record (`↷`) shows its range elsewhere, and a join shows pieces of other lines inside
-  one. When the delta holds a record, a walk of the stored items finds every line a
-  record's range covers (and the line a join shows in) and marks it unreadable; if that
-  walk disagrees with the delta at all, every line is. Those lines are left unpainted.
+- **Moves and joins: never guess.** `toDelta` renders storage order, but a move record (`↷`,
+  written by builds from before `@lexical/y` froze its layouts; the binding's layouts write
+  a move as a deletion and an insertion) shows its range elsewhere, and a join shows pieces
+  of other lines inside one. When the delta holds a record, a walk of the stored items finds
+  every line a record's range covers (and the line a join shows in) and marks it unreadable;
+  if that walk disagrees with the delta at all, every line is. Those lines are left
+  unpainted.
 - **Painting** never touches Lexical's DOM. Lexical's lines (a DFS over the editor state
   for blocks whose children are inline, then `editor.getElementByKey`) are paired with
   the readable blame lines: a text unique on both sides pairs wherever it is; a repeated
@@ -56,20 +59,22 @@ every tab a new client id, so a client id alone is not a person.
 
 ## Consequences
 
-- The registry counts towards the 2 MB cap: about 85 bytes per writing tab, and about 26
-  bytes per refresh, which stay: the old value's content is garbage-collected, but its
-  tombstone and the split it makes in the writer's run of items do not go away. At one
-  refresh per ten minutes of editing, that is about 160 bytes per person per hour.
+- The registry counts towards the 2 MB cap: about 88 bytes per writing tab, and what each
+  refresh leaves behind stays: the old value's content is garbage-collected, but its
+  tombstone and the split it makes in the writer's run of items do not go away. After ten
+  refreshes (at least 100 minutes of editing, at one per ten minutes), an entry holds about
+  249 bytes.
 - There are no accounts, so impersonation can't be prevented. Names are whatever people
   chose in their browser, and anyone can write an entry with someone else's person id and
   a fresh `seen`, renaming them in blame until their next refresh (or for as long as the
   impostor keeps refreshing). Registry values are parsed as untrusted input; a `seen`
   more than five minutes in the future counts as never seen, so a forgery can't outrank
   honest entries for good, and nobody else's text can show as "You".
-- Blame is missing, never wrong, where it can't be sure: lines a peer moved or joined
-  (and, after a move, repeated texts such as two lines that both read "same") go
-  unpainted until they are edited into unique text or the record's range is deleted.
+- Blame is missing, never wrong, where it can't be sure: lines a move record covers or a
+  join shows in (and, after such a move, repeated texts such as two lines that both read
+  "same") go unpainted until they are edited into unique text or the record's range is
+  deleted. A line moved with the binding's layouts is credited to whoever moved it.
 - Text written before a client registered (or by older clients) shows no author.
 - Colours are random per browser, so two people can pick the same one; blame gives the
   smaller share the next free colour, so its colours can differ from the avatars'.
-- PR "example" and PR "ai" write entries of kind `demo` and `ai` for their own peers.
+- The example's demo peers (D20) and jot AI (D21) write entries of kind `demo` and `ai`.

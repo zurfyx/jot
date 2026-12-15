@@ -44,7 +44,8 @@ out of the migrated note.
 - After the deploy, every note migrates on its next open. A tab of the earlier release open
   on a note at that moment is closed and, on its reload, gets this release: its edits made
   offline against the old generation are handed off and wait under Offline edits (D34);
-  replay at the note still waits for meta/lexical#9771.
+  the pinned `@lexical/y` has no replay of a record at the note (meta/lexical#9771
+  implemented one and was closed unmerged).
 - Not reversible by a rollback: the earlier release's pages are refused a note migrated to
   layout 4, so a fix goes forward.
 - Notes already at layout 1 or 2 run the whole chain in one migration.

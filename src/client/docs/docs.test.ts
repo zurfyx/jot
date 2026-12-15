@@ -85,6 +85,8 @@ describe('the code blocks', () => {
     expect(SNIPPETS.fitsUnderCap.code).toContain('UPDATE_OVERHEAD_BYTES');
     expect(SNIPPETS.contentMap.code).toContain('createContentAttribute');
     expect(SNIPPETS.computeBlame.code).toContain('createAttributionsRenderer');
+    expect(SNIPPETS.computeDecision.code).toContain('editYState(');
+    expect(SNIPPETS.prepareNote.code).toContain("writers: 'gone'");
     expect(SNIPPETS.roomUpdate.href).toMatch(/room\.ts#L\d+-L\d+$/);
     expect(SNIPPETS.quickStart.href).toBe(sourceUrl('src/docs/snippets/quick-start.ts'));
     for (const source of Object.values(SNIPPETS)) {
@@ -99,6 +101,7 @@ describe('the code blocks', () => {
       `https://github.com/meta/lexical/blob/${LEXICAL_SHA}/packages/lexical-y/README.md`,
     );
     expect(SNIPPETS.quickStart.code).toContain('provider.messageHandlers[MESSAGE_NOTE_STATUS]');
+    expect(SNIPPETS.quickStart.code).toContain('provider.messageHandlers[MESSAGE_NOTE_FENCE]');
   });
 
   it('install the same packages jot does', () => {
