@@ -618,7 +618,7 @@ export function Landing() {
               <ol {...stylex.props(styles.devList)}>
                 <li>
                   <a {...stylex.props(styles.link, styles.devLink)} href={DOCS.quickStart}>
-                    Quick start in about 20 lines
+                    Quick start on jot's relay
                   </a>
                 </li>
                 <li>
@@ -765,11 +765,13 @@ const editor = buildEditorFromExtensions(
   defineExtension({
     name: 'jot/note',
     dependencies: [
-      RichTextExtension,
-      configExtension(YCollabExtension, {
+      jotNodesExtension,
+      createYCollabConfig({
         doc,
+        schemaVersion: 2,
+        layoutUpgrade: createYServerLayoutUpgrade(),
+        synced: false,
         onYStatus: showStatus,
-        schemaVersion: 1,
       }),
     ],
   }),

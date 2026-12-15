@@ -5,7 +5,20 @@ import { Code } from '../Code';
 import { DOCS_PAGES, docsPath } from '../pages';
 import { LEXICAL_Y_README, LEXICAL_Y_SOURCE, REPO_URL, SNIPPETS } from '../sources';
 import { TINT } from '../tint';
-import { C, Callout, DocLink, followLink, H1, H2, P, PageHeader, prose, Source } from '../ui';
+import {
+  C,
+  Callout,
+  DocLink,
+  followLink,
+  H1,
+  H2,
+  Li,
+  P,
+  PageHeader,
+  prose,
+  Source,
+  Ul,
+} from '../ui';
 
 const TOPICS = ['quick-start', 'content-in-yjs', 'blame', 'offline', 'relay', 'ai'];
 const GLYPHS: Record<string, string> = {
@@ -81,24 +94,54 @@ export function QuickStart() {
       <PageHeader crumb="Start / Quick start" title="Quick start" />
       <P>
         Give the editor a Yjs document through <C>YCollabExtension</C>, connect the document to a
-        provider, and initialize the binding after the provider's first sync. That's the whole
-        integration.
+        provider, and initialize the binding after the provider's first sync. A server that fences
+        its sessions, as jot's relay does, also wants a handshake before any sync message. This
+        function opens a jot note in an editor of your own:
       </P>
       <Code source={SNIPPETS.quickStart} />
       <P>
         Any Yjs 14 provider works with the binding. This one talks to jot's relay, which speaks the
-        y-websocket protocol plus one message of its own (type 64, the note's stored size and
-        whether an update was refused). A stock <C>@y/websocket</C> provider doesn't know that type:
-        it misreads the rest of the frame and throws, so the snippet reads it. The room must be a
-        jot note id, 22 base64url characters: the relay answers anything else with a 400, and the
-        provider would retry forever.
+        y-websocket protocol plus messages of its own (<DocLink slug="relay">the relay</DocLink>{' '}
+        lists them). Every page gets two: the verdict on its session (type 65), first, and the
+        note's stored size with whether an update was refused (type 64). A stock <C>@y/websocket</C>{' '}
+        provider doesn't know those types: it misreads the rest of the frame and throws, so the
+        snippet reads both. The room must be a jot note id, 22 base64url characters: the relay
+        answers anything else with a 400, and the provider would retry forever.
       </P>
+      <H2>The choices the binding asks for</H2>
       <P>
-        The document comes from <C>createYDoc()</C>, which the binding requires.{' '}
-        <C>schemaVersion</C> is your app's version of what it stores: each client records it with
-        its first write, and a client with a lower one opens the note read only instead of editing
-        over content it can't keep. Raise it in the release that starts writing something older
-        releases can't keep.
+        The document comes from <C>createYDoc()</C>, which the binding requires, and{' '}
+        <C>createYCollabConfig</C> requires every other choice an app must make:
+      </P>
+      <Ul>
+        <Li>
+          <C>schemaVersion</C>: your app's version of what it stores. Each client records it with
+          its first write, and a client with a lower one opens the note read only instead of editing
+          over content it can't keep. Raise it in the release that starts writing something older
+          releases can't keep. jot records 2 (since suggestions), so an editor on its notes binds
+          with jot's <C>SCHEMA_VERSION</C> and registers jot's node set.
+        </Li>
+        <Li>
+          <C>layoutUpgrade</C>: what happens to a note stored in a layout older than the binding
+          reads. <C>createYServerLayoutUpgrade()</C> when the server migrates it before serving it,
+          as jot's relay does; <C>null</C> to leave such a note read only.
+        </Li>
+        <Li>
+          <C>synced</C>: <C>false</C> while the provider has yet to sync, then{' '}
+          <C>binding.initialize()</C>; <C>true</C> for a document that is already loaded.
+        </Li>
+        <Li>
+          <C>onYStatus</C>: a handler for the binding's status, below.
+        </Li>
+      </Ul>
+      <P>
+        The handshake rides in the socket's URL: the generation the copy belongs to (none until a
+        sync with the note completes), whether it holds edits of its own, and the layouts and
+        features this release of the binding reads. <C>collab.handshake(generation)</C> builds it.
+        The relay admits the session, or says it is stale (its edits were made against a note that
+        has moved on since: migrated, or created again after it expired), or that this release can't
+        read the note. The snippet then freezes its editor; jot keeps such edits on the device and
+        writes them back into the note (<DocLink slug="offline">Offline and merging</DocLink>).
       </P>
       <Callout title="Why wait for the first sync?">
         Initializing earlier would write an empty note on top of content you haven't received yet.
@@ -106,26 +149,32 @@ export function QuickStart() {
         id is derived from its content, so two people opening a new note at once write the same
         items, and the note gets one copy.
       </Callout>
+      <P>
+        <C>@lexical/y</C>'s README starts from a shorter setup, <C>yCollab</C>, which takes a
+        migrating server for granted and calls the same step <C>collab.markSynced()</C>. jot uses{' '}
+        <C>createYCollabConfig</C> and <C>binding.initialize()</C>, which keep working beside it.
+      </P>
       <H2>In jot</H2>
       <P>
         <Source path="src/client/editor/session.ts" /> does the same with jot's full set of
-        extensions (lists, checklists, links, code blocks, tables, markdown shortcuts) from{' '}
-        <Source path="src/client/editor/extensions.ts">extensions.ts</Source>. The provider runs
-        without a BroadcastChannel, so tabs sync through the server, which enforces the size cap,
-        and it adopts an <C>Awareness</C> the session owns. A new note is shared from the start: it
-        opens at its own <C>/n/&lt;id&gt;</C>, connects, and initializes after that first sync like
-        any other.
+        extensions (lists, checklists, links, code blocks, tables, markdown shortcuts, suggestions)
+        from <Source path="src/client/editor/extensions.ts">extensions.ts</Source>. The provider
+        runs without a BroadcastChannel, so tabs sync through the server, which enforces the size
+        cap, and it adopts an <C>Awareness</C> the session owns. An offline session keeps every edit
+        the server hasn't taken on this device. A new note is shared from the start: it opens at its
+        own <C>/n/&lt;id&gt;</C>, connects, and initializes after that first sync like any other.
       </P>
       <P>
-        The binding reports every status with its cause through <C>onYStatus</C>, which{' '}
-        <C>YCollabExtension</C> requires: a handler, or <C>null</C> to read the extension's{' '}
-        <C>status</C> signal instead. It is <C>'pending'</C> until the first sync, then{' '}
-        <C>'active'</C>, or <C>'readonly'</C> when the binding can't write the note safely: a newer
-        schema version or layout, content with no layout record, node types the editor doesn't
-        register, a type recorded with a storage kind this editor can't use, an older layout's root
-        that needs converting, or a change the editor made that the layout can't store. jot's
-        handler keeps the cause, and its banner says what helps: a reload for a newer jot, a copy
-        first when the editor holds a change the note can't keep.
+        The binding reports every status with its cause through <C>onYStatus</C>: a handler, or{' '}
+        <C>null</C> to read the extension's <C>yStatus</C> signal instead. It is <C>'pending'</C>{' '}
+        until the first sync, then <C>'active'</C>, or <C>'readonly'</C> when the binding can't
+        write the note safely: a newer schema version, layout or feature, a layout older than it
+        reads that waits for its server's migration, a missing or malformed record, node types the
+        editor doesn't register, a type stored in another way than its class declares, a document
+        not made by <C>createYDoc</C>, content a class throws on, a change the editor made that the
+        layout can't store, or <C>collab.freeze()</C>. jot's handler keeps the cause, and its banner
+        says what helps: a reload for a newer jot or an upgraded note, a copy first when the editor
+        holds a change the note can't keep.
       </P>
       <H2>Install</H2>
       <Code source={SNIPPETS.install} />
@@ -133,7 +182,7 @@ export function QuickStart() {
         jot installs every Lexical package from one build, currently the pkg.pr.new build of a{' '}
         <C>main</C> commit ahead of the latest <C>@lexical/y</C> npm release (a release, a nightly
         or a pull request's build works too); <C>pnpm bump-lexical</C> moves the pin. <C>@y/y</C> is
-        a peer dependency pinned to the release candidate the binding is tested with. Its type
+        a peer dependency pinned to the release candidate the binding supports. Its type
         declarations don't type-check on their own, so set <C>skipLibCheck: true</C>.
       </P>
       <P>

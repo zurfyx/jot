@@ -27,21 +27,23 @@ included; with no script at all, the prerendered pages follow `prefers-color-sch
 | `--ok`, `--warn`, `--bad`                 | status only, always beside a word                         |
 | `--peer-0` … `--peer-7`                   | collaborators' identity colours, with `--peer-ink` labels |
 | `--shadow`, `--shadow-soft`               | popovers and menus; the dock's lighter lift               |
+| `--scrim`                                 | the veil behind the ⌘K menu                               |
 | `--blame-faded`, `--blame-faded-opacity`  | how much of their colour people out of blame's focus keep |
 | `--ai`, `--ai-tint`                       | jot AI's violet (`--peer-2`); the tint on Ask AI's target |
 | `--scrollbar`                             | the scrollbar thumb, on a transparent track               |
 | `--syntax-*`                              | a code block's keywords, strings, numbers, names and tags |
 | `--suggest-ins`, `--suggest-del` (+`-bg`) | suggested text: inserted (green), deleted (red), on tints |
+| `--landing-bg`                            | the landing page and the body behind it                   |
 
-The landing page scopes a second set on its root (`landing` in `tokens.stylex.ts`, its light
-values in `themes.ts`, its dark values in `globals.css` on `data-scope="landing"`, so they
-apply before the first paint of the prerendered page, D31). In dark it re-points the base
-tokens to the Night treatment (a deep navy `--landing-bg`, a brighter glow), so its styles
-read the same names.
+The landing page scopes the base tokens on its root (`landingLight`, a `createTheme` in
+`themes.ts`, with their light values; their dark values in `globals.css` on
+`data-scope="landing"`, so they apply before the first paint of the prerendered page, D31).
+In dark it re-points them to the Night treatment (a deep navy `--bg` and `--landing-bg`), so
+its styles read the same names. Its own set, `landing` in `tokens.stylex.ts`, keeps its
+light values there and its dark ones (a brighter glow among them) in `globals.css`.
 
 | Token                                 | Use                                                  |
 | ------------------------------------- | ---------------------------------------------------- |
-| `--landing-bg`                        | the landing page and the body behind it              |
 | `--you`, `--ana`, `--ai`              | the example people: green, orange and violet (peers) |
 | `--card`, `--card-rule`               | the fan's notes and the mini windows                 |
 | `--card-highlight`, `--card-shadow-*` | their top highlight and layered shadows              |
@@ -67,8 +69,12 @@ stylesheets load in doesn't change the result. Motion is `stylex.keyframes` and,
 a note, `stylex.viewTransitionClass`; hover, focus and sibling rules use `stylex.when.*` with
 markers; Lexical's theme (`editor/extensions.ts`) maps node types to StyleX classes.
 `src/client/globals.css` holds only what StyleX can't write, each rule with a one-line
-reason: `color-scheme` and the dark token values, the element defaults (in the `reset` layer,
-under every StyleX class), `<body>`, the reduced-motion switch, `::highlight()` for Ask AI
+reason: `color-scheme` and the dark token values (the app's, the landing page's and the
+docs'), the recent notes' slot hidden until `<html>` has `data-recent`, the start shortcut's
+label by `data-platform`, the element defaults (in the `reset` layer, under every StyleX
+class: box sizing, scrollbars, the selection, the focus ring, links, headings, code, the
+illustrations' moving and still frames, and suggestions' `<del>` and `<ins>` with their
+screen-reader cues), `<body>`, the reduced-motion switch, `::highlight()` for Ask AI
 and a table selection's `::selection`; the inspector keeps one rule in `docs/docs.css`.
 
 ## Type
@@ -100,7 +106,7 @@ playground needs: no toolbar is always there.
   ink; comments are muted italic and punctuation muted. The block holding the caret shows
   its language in its top right corner, a quiet native picker in `--muted` with a
   chevron ("TypeScript ⌄"), on the block's own background; it is gone while the note is
-  read only.
+  read only or the page suggests.
 - **Top right,** floating on the page colour: the avatars of the people here (initials on
   their `--peer-*` colour, up to four, then "+N"; hidden under 640px), the status pill, then
   Share.
@@ -118,10 +124,14 @@ playground needs: no toolbar is always there.
     line above the note that says why in its own words ("This browser isn't keeping edits
     on this device (a private window, or site storage turned off), so edits waiting to sync
     are only in this tab. Keep it open until they sync.");
-  - "Read only" for a newer layout.
+  - "Read only" whenever the note is read only, whatever the cause (the banner says
+    which);
+  - while the note moves on under offline edits (D34): "Saving offline edits…", then
+    "Offline edits not saved" in red if they couldn't be kept, or "Reload to edit" in amber
+    when this release can't open the note.
 
-  The pill is a button: a click toggles Work offline, and a dark Reconnect button sits
-  beside it while that is on.
+  The pill is a button: a click toggles Work offline (not while the note is read only), and
+  a dark Reconnect button sits beside it while that is on.
 
 - **Share** is quiet: the note already has its link, so it only copies it, and confirms
   with "Link copied".
@@ -191,8 +201,9 @@ playground needs: no toolbar is always there.
     on `--bg` with the menus' border and soft shadow, rising in like the dock's popovers. A
     line per suggestion: the author's colour dot, "**Ana** suggested a replacement · 5 min
     ago" in `--muted`, the change ("~~Q3~~ → Q4", up to three lines), then the dark Accept
-    (✓) and quiet Reject (✗) buttons, named for their suggestion ("Accept Ana's suggested
-    replacement: Q4"). Several suggestions at one place are stacked with hairlines. It never
+    (✓) and quiet Reject (✗) buttons, each named for its suggestion
+    (`Accept Ana's suggested replacement: "Q4"`). Up to three suggestions at one place are
+    stacked with hairlines. It never
     hides the lines after the suggestion: it sits beside the text in the right margin when
     there is room (narrower down to 240px), under the line only when nothing follows and the
     dock leaves room, otherwise above the line, between the top bar and the dock; at the very
@@ -252,7 +263,8 @@ styles in `section.styles.ts`, relational markers in `markers.stylex.ts`). Conte
   Hovering a row underlines its title and swaps the time for a round remove button;
   keyboard focus inside the row does the same, and on touch screens the button is always
   there beside the time, with 38px of taps around its 26px circle. Six rows show; a foot
-  line says "Only in this browser", with Show all (when there are more) and Clear all,
+  line says "Only in this browser", with Show all and the count ("Show all 8", when there
+  are more) and Clear all,
   which turns the line into "Clear all 8 recent notes?" with Clear in `--bad` and Cancel.
   The focus follows each step: Clear when asked, Clear all again on Cancel or Escape, the
   hero's "Start a new note" after Clear or when the last note is removed, the first new

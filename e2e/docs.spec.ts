@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test } from './helpers';
+import { editor, expect, freshNoteId, openNote, test } from './helpers';
 
 const PAGES: [string, string][] = [
   ['/docs', 'Learn collaborative Lexical'],
@@ -9,6 +9,7 @@ const PAGES: [string, string][] = [
   ['/docs/presence', 'Presence and cursors'],
   ['/docs/offline', 'Offline and merging'],
   ['/docs/blame', 'Blame and history'],
+  ['/docs/suggestions', 'Suggestions'],
   ['/docs/ai', 'AI as a collaborator'],
   ['/docs/size', 'Size and limits'],
   ['/docs/relay', 'The relay on Cloudflare'],
@@ -20,6 +21,8 @@ function heading(page: Page) {
 }
 
 test('every docs page renders, with code that has a file name and Copy', async ({ page }) => {
+  // One visit per page: the budget grows with the docs.
+  test.setTimeout(PAGES.length * 5_000);
   for (const [path, title] of PAGES) {
     await page.goto(path);
     await expect(heading(page)).toHaveText(title);
@@ -43,7 +46,43 @@ test('Copy puts the snippet on the clipboard', async ({ context, page }) => {
   await page.getByRole('button', { name: 'Copy quick-start.ts' }).click();
   await expect(page.getByRole('button', { name: 'Copy quick-start.ts' })).toHaveText('Copied');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toContain("import { createYDoc, YCollabExtension } from '@lexical/y';");
+  expect(copied).toContain('  createYServerLayoutUpgrade,\n');
+  expect(copied).toContain("} from '@lexical/y';");
+});
+
+test("the quick start's openNote reads and writes a note through the relay", async ({
+  context,
+}) => {
+  const id = freshNoteId();
+  const jot = await context.newPage();
+  await openNote(jot, id);
+  await editor(jot).click();
+  await jot.keyboard.type('Written in jot');
+  await expect(jot.getByTestId('status-pill')).toHaveText(/^Saved · /);
+
+  // The snippet as a page of your own would run it, on this relay: the dev
+  // server serves its module as it is in the repo.
+  const mine = await context.newPage();
+  await mine.goto('/docs/quick-start');
+  await mine.evaluate(async (noteId) => {
+    const element = document.createElement('div');
+    element.dataset.testid = 'snippet-editor';
+    document.body.prepend(element);
+    const path = '/src/docs/snippets/quick-start.ts';
+    const snippet = (await import(/* @vite-ignore */ path)) as {
+      openNote: (element: HTMLElement, id: string, server: string) => unknown;
+    };
+    snippet.openNote(element, noteId, `ws://${location.host}`);
+  }, id);
+  const theirs = mine.getByTestId('snippet-editor');
+  // Admitted by the fence (D34), and editable: jot's schema version and node set.
+  await expect(theirs).toContainText('Written in jot');
+  await expect(theirs).toHaveAttribute('contenteditable', 'true');
+  await theirs.click();
+  await mine.keyboard.press('ControlOrMeta+End');
+  await mine.keyboard.type(' and in my editor');
+  await expect(editor(jot)).toContainText('Written in jot and in my editor');
+  await expect(theirs).not.toHaveAttribute('title', /Read only/);
 });
 
 test('the nav, Previous and Next move between pages without a reload', async ({ page }) => {

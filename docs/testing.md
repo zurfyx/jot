@@ -1,13 +1,22 @@
 # Testing
 
-Four layers. Unit, Durable Object and end-to-end tests each run in CI as their own job
-(D10); the visual suite runs with the end-to-end tests, in the same Playwright image (D27),
-split across three shards that the `e2e` check waits for. A fifth CI job, `zizmor`, audits
-the workflows themselves.
+Four layers: unit and Durable Object tests in Vitest, end-to-end tests in Playwright (the
+dev server and the production build), and the visual suite. CI (`.github/workflows/ci.yml`,
+D10) runs them in these jobs:
+
+- `static`: lint, typecheck, format check and `pnpm build`;
+- `test`: `pnpm test`, both Vitest projects;
+- `e2e-shard`: `pnpm e2e` in the Playwright image (D27), in three shards at once
+  (`e2e (1/3)` to `e2e (3/3)`), with every Playwright project, the visual ones included;
+- `e2e`: waits for the shards and passes only when every one of them did;
+- `zizmor`: audits the workflows themselves.
+
+`static`, `test` and `e2e` are the required checks.
 
 ## Unit (`pnpm test`, project `unit`)
 
-Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.ts`):
+Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.test.ts`,
+`src/docs/**/*.test.ts`, `scripts/**/*.test.ts`):
 
 - note ids: 22 base64url characters, 128 bits, no repeats, strict validation (the last
   character must be one of A, Q, g, w; no fixed words such as `public`);
@@ -38,7 +47,9 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   up after its attempts; a record's source view renders with jot's nodes
   (`recovery/render.test.ts`), one recording a higher schema version too, and bytes that
   are no state say so;
-- confirmation: the server's state vector confirms inserts it covers, never deletes;
+- confirmation: the server's state vector confirms inserts it covers, never deletes; what a
+  document restored from this device holds beyond its base, deletions included, is
+  unconfirmed, and without a base the whole document is (D38);
 - the save state (D37): "Saving…" shows the moment an update is unacknowledged and ends 600
   ms after everything is acknowledged, however long that took; a run of keystrokes keeps it
   on without a flicker, and a pending end never ends a newer "Saving…"; the pill's words for
@@ -87,13 +98,14 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   a list, typing inside someone else's line), matching Lexical's lines; shares in
   characters; unregistered clients stay unattributed; two people with one colour are
   kept apart; nested blocks and inline nodes in hand-built deltas; malformed deltas never
-  throw; line matching skips unknown lines, never pairs repeated text out of order, and
-  finds unique moved ones;
-- blame and moves: a move is written again by its mover (layout 1, no `↷` records), so
-  when Bea moves her line "same" above Ana's "same" the two are painted Bea then Ana, never
-  swapped; a line joined from a moved one ("onefour") gets its main author, and the
-  others keep theirs; a walk of layout 2 move records that disagrees with the delta marks
-  every line;
+  throw; line matching skips unknown lines, never pairs an unreadable one (a line with an
+  embed it can't measure), and finds a block a peer moved out of storage order;
+- blame and moves: the binding writes no move records (`↷`), so a moved line is written
+  again by its mover; when Bea moves her line "same" above Ana's "same" the two are painted
+  Bea then Ana, never swapped; a line joined from a moved one ("onefour") gets its main
+  author, and the others keep theirs; when the walk of the note's lines (`moves.ts`, which
+  still reads the move records of layout 2) disagrees with the delta, every line is marked
+  unreadable;
 - painting: runs map onto text nodes and line breaks in one sweep, linear on long lines;
   the recompute debounce still runs at least once a second while updates keep coming;
 - the people registry: entries parsed defensively, the newest entry names a person, a
@@ -163,7 +175,11 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   worker and clears its files, and a retry started at once waits for that cleanup (so it
   never deletes the retry's download); cancelling a cached load keeps them; a reply
   interrupted on abort keeps the model; a cut-off reply is refused; the worker stops five idle minutes
-  after its last use (fake timers) and at once after a failed load. The controller, with a
+  after its last use (fake timers) and at once after a failed load; the worker's script is
+  served with `Referrer-Policy: no-referrer` (`public/_headers`), which Hugging Face needs
+  from a workers.dev Preview; a reply's budget is about twice the passage, within what the
+  prompt leaves of the context window; and a Qwen3 reply loses an empty thinking block at
+  its start and nothing else. The controller, with a
   downloadable backend: it asks before downloading and Not now downloads nothing,
   downloads after a yes with progress and then writes, asks again (and downloads nothing)
   when the model changed after the question, runs nothing on a yes for a download the
@@ -210,21 +226,26 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
 - the landing page's keys: ⌘↵ and Ctrl+Enter, which keys count as printable, fields, and
   space always left to scrolling, and the shortcut label per platform;
 - the landing page's destinations (`/new` and the example's route), the two-windows
-  phases and steps, and the feature tabs.
-- the docs: routes, the page order and Previous and Next, and that every landing page link
-  names a docs page; the highlighter keeps every character; excerpts cut whole
-  declarations and fail on a missing one; the inspector's rows for headings, lists, bold,
+  phases and steps, and the feature tabs (four, advancing every 3 s);
+- the docs: routes, the groups (Start, Concepts, Features, Server) and the page order with
+  Previous and Next, and that every landing page link names a docs page; the highlighter
+  keeps every character; excerpts cut whole declarations and fail on a missing one; jot's
+  own code is shown linked to its exact lines, and the install snippet names the packages
+  jot pins; the inspector's rows for headings, lists, bold,
   links, line breaks and tables, paired with Lexical's line elements; the binding's links
   name the pinned Lexical commit; and the chunk boundaries, from the source's static
   imports: the landing page reaches no docs or editor code, and the docs reach no Lexical
   or Yjs outside the lazy inspector;
 - the docs' snippets do what the pages say: the merge converges, the headless seed is
   deterministic and reads back as Markdown, the registry maps clients to people whose runs
-  jot's content map attributes, and the in-tab peer writes as its own client and follows the
-  note without echoes.
+  jot's content map attributes, the in-tab peer writes as its own client and follows the
+  note without echoes, the suggesting editor switches modes, reads the accepted view and
+  accepts or rejects a replacement, Work offline counts only local edits, and the network
+  snippet closes the socket on `offline` and reconnects on `online` unless working offline
+  (the quick start runs end to end, below);
 - the link-preview cards (D31, `scripts/og.test.ts`): every public page has its own
   1200×630 PNG under `public/og/`, carrying the hash of the card drawn from its head as it
-  is now (a stale or missing card fails; `pnpm og-images` redraws them).
+  is now (a stale or missing card fails; `pnpm og-images` redraws them);
 - the discovery files (D32): the converter behind `/docs/<slug>.md` (`scripts/markdown.test.ts`)
   writes headings, paragraphs, bold, italic and inline code, absolute links, a code block
   whole with its language and without its Copy button, lists (nested blocks too, and
@@ -238,8 +259,8 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   docs page's Markdown address sits next to its own; `robots.txt` keeps `/n/`, `/api/` and
   `/new` out and names the sitemap at its production address; the sitemap lists every public page by its canonical URL, escaped; `llms.txt` opens
   with jot's name and summary, names the site, and lists every docs page under its group
-  in reading order with its Markdown link and its line, then the full text; and
-  `llms-full.txt` holds every page in order under its address.
+  in reading order with its Markdown link and its line, then a link to the full text; and
+  `llms-full.txt` holds every page in order under its address;
 - code blocks (D35, `editor/code/*.test.ts`): the highlighter is fetched only once a code
   block appears (typed, in the note as it opens, beside other blocks, or in a whole new
   state), once, and fetched and registered only while the editor is editable (a read-only
@@ -276,6 +297,34 @@ Vitest in Node, next to the code (`src/shared/*.test.ts`, `src/client/**/*.test.
   top bar and the dock and inside the window; the title reads the accepted view and a copy
   the preview, never both texts; jot AI refuses a block that holds a suggestion; and a
   release at schema version 1 can't open a note this release wrote as editable (D40);
+- the build's `_headers` rules (D33, `scripts/headers.test.ts`): a content-hashed name is
+  told from any other; each text file gets its type and each hashed asset a year's
+  `immutable` caching, file by file, with no pattern, nothing for HTML and nothing for a
+  name without a hash; rules are counted one per path, against Cloudflare's 100;
+- the merge gate (`scripts/ci-workflow.test.ts`, read from `ci.yml`): the `e2e` job needs
+  the shards and runs whatever happened to them (`always()`), and its step passes for a
+  shard result of `success` only, never for `failure`, `cancelled`, `skipped` or none.
+
+## Durable Object (`pnpm test`, project `workers`)
+
+`@cloudflare/vitest-plugin` (the successor of `@cloudflare/vitest-pool-workers`) runs the
+real Worker and `NoteRoom` inside workerd with SQLite storage (D11). A small Yjs 14 client
+(`src/worker/test-client.ts`) speaks the same protocol as `@y/websocket`.
+
+- two WebSocket clients converge, and a late joiner gets the merged document;
+- awareness is relayed and a departure is announced; the relay's encoding round-trips and
+  refuses malformed updates, keeps each client's newest state, forgets a client that
+  removes itself and announces a departure with a newer clock (`awareness.test.ts`);
+- an update that would pass 2 MB is rejected, its sender told, and others never see it;
+- state survives eviction with hibernated sockets, and a reload from storage;
+- stored bytes load whole: text a client integrated past an update it never received stays
+  in the note the room loads, where a plain apply would hold it back;
+- the last client leaving saves at once;
+- the expiry alarm is 90 days out and deletes storage when it fires;
+- malformed frames close only their socket;
+- an abnormal close (1006) or a socket error saves and closes without throwing, a dead
+  peer during a departure's awareness removal throws nothing, and a failed save is
+  logged with its handler and close code, still closes the socket and is retried;
 - deleted content is compacted out of the stored row;
 - format items the clients keep (a bold around text another client deleted) are stored
   and relayed as they are: the room's document has Yjs's format cleanup off and sends no
@@ -316,7 +365,9 @@ ends name their own starts, ends in both forms (`[d]`, and `[client, clock]` nam
 client's opener, at clock 0 too) in a note without suggestions are rewritten to `[d]`, a
 name the binding doesn't pair is copied as it is, an end whose opener was deleted names
 nothing, and an end naming an id the note lacks refuses the copy; a note whose migrated
-state passes a lowered cap becomes a fresh document under a new incarnation.
+state passes a lowered cap becomes a fresh document under a new incarnation. Shadow
+receipts (`shadow.test.ts`): a copy of a layout 1 note migrates to the last bundled layout
+(4) and the receipt reports it, and a note over the size cap is skipped.
 
 Layout 3 notes, as every live note is before layout 4 (`src/shared/testing/layout3.ts`:
 states the layout 3 release seeded and edited with jot's node set, every node type and
@@ -347,13 +398,15 @@ The generation fence (D34, `src/worker/fence.test.ts`):
 - an admitted socket whose generation is no longer the note's has its updates kept, not
   applied;
 - uploads: the hash checked, the acknowledgement after the write, the same upload once,
-  records surviving eviction, their source view served whole, 2.6 MB stored in two parts and given back whole, malformed (400) and
+  records surviving eviction, their source view served whole, 2.6 MB stored in two parts
+  and given back whole, a copy behind the note taken and judged as holding nothing new
+  (one with a deletion the note lacks as holding something), malformed (400) and
   oversized (413) uploads refused.
 
 ## End to end (`pnpm e2e`)
 
-Playwright (Chromium) against its own dev server on port 5174: the real client, Worker and
-Durable Objects, over real WebSockets.
+Playwright (project `chromium`) against its own dev server on port 5174: the real client,
+Worker and Durable Objects, over real WebSockets.
 
 - the landing page: its title, headline, buttons, links and sections, with no em dashes;
   "Start a new note" (with its `aria-keyshortcuts`), ⌘↵ (Ctrl+Enter) and a printable key
@@ -369,7 +422,8 @@ Durable Objects, over real WebSockets.
   ends at the page's, with both pictures filling it (cover, never pinned top-left) and the
   cross-fade over by a quarter (card picture at 0, page at 1), and
   under reduced motion only a 150ms cross-fade with no card named; and the switch to the note page, inside the transition, takes under 750 ms (it waits for the note page's root, marked from its first render, with a 1.5 s limit); under reduced motion
-  nothing animates and the final states show; and it loads without the editor chunk;
+  nothing animates and the final states show; it loads without the editor chunk, or the note
+  page's and the docs' styles; and the quick start's code is in Geist Mono;
 - recent notes (D30): with none the section takes no space and `<html>` has no mark; a note
   opened from "Start a new note" is listed as "Untitled note" at once, and back on the
   landing page it shows its first line, the start of its text and "Just now", linking to
@@ -400,8 +454,8 @@ Durable Objects, over real WebSockets.
   other page shows a remote caret;
 - a reload keeps the note;
 - Share copies the link, and so does ⌘⇧C;
-- replacing a 450 KB passage five times leaves the note "Synced" at about one passage's
-  size, not "Full";
+- replacing a 450 KB passage five times leaves the note "Saved" at about one passage's
+  size (under 700 KB), still editable, not "Full";
 - the page's height: an empty note doesn't scroll at 1440 and 390px, in light and dark,
   nor does an emptied example note with its banner; a note taller than the window does,
   and scrolled to the bottom its last line clears the dock; typing forty lines keeps the
@@ -415,17 +469,19 @@ Durable Objects, over real WebSockets.
 - markdown shortcuts, and Aa's Bold and Link (no toolbar appears over a selection);
 - the quote shortcut: `> ` starts a quote, Enter after it starts a paragraph, and a lone
   `>`, or one just before bold text, stays text through Enter, with nothing added;
-- the dock: Aa's block types (Heading 2, Todo list, Code), the ⋯ items (Show blame first),
-  Escape, the Dark theme switch, and arrow keys in ⋯;
-- Note info shows a size matching the pill, both people with "(you)" and "editing", and
-  the 90-day line;
-- Work offline in two windows (from ⋯ and from the pill): edits wait on both sides, both
-  stay editable, Reconnect merges both and shows "Back online · merged", then "Saved";
-  the browser's `online` event doesn't end Work offline;
+- the dock: its buttons (Aa, the Suggesting switch, Ask AI, ⋯), Aa's block types (Heading 2,
+  Todo list, Code), the ⋯ items (Show blame first), Escape, the Dark theme switch, and
+  arrow keys in ⋯;
+- Note info shows a size matching the pill, the 2 MB meter, both people (the first with
+  "(you)" and "editing"), and the 90-day line;
+- Work offline in two windows (from ⋯ and from the pill): each side's edits stay on that
+  side, "Offline · saved on this device", both stay editable, Reconnect merges both and
+  shows "Back online · merged", then "Saved"; the browser's `online` event doesn't end
+  Work offline;
 - a dropped socket shows "Offline · saved on this device" and syncs on reconnect;
 - edits typed into a link that died silently (the page still connected, its content
-  swallowed) keep the pill on "Saving…", count as waiting once the drop is noticed, and
-  merge when the link is back;
+  swallowed) keep the pill on "Saving…", read "Offline · saved on this device" once the
+  drop is noticed, and merge when the link is back;
 - with the page's content held back (`page.routeWebSocket`), reconnecting stays "Saving N
   edits…" until the server has the edits, then shows "Back online · merged";
 - the save state (`save-state.spec.ts`, D37, D38): typing goes "Synced" → "Saving…" →
@@ -461,11 +517,11 @@ Durable Objects, over real WebSockets.
 - new notes (D23): "Start a new note" opens a synced `/n/<id>` that a second browser joins
   and that survives a reload; `/new` replaces itself with a fresh note each time; ⋯ → New
   note and ⌘K → New note open another empty one; a `jot:draft` left by the earlier version
-  shows up in the next new note exactly once (its two lines, no extra empty one), reaches
-  a second browser, and is cleared; with the editor chunk held back, a start claims
-  nothing and the draft survives the page closing; with `localStorage` throwing, `/new` and
-  "Start a new note" still open fresh notes; a leftover draft goes into the new note as
-  labelled leftovers (D38), once, and another browser has them; a `jot:pending:<id>` copy
+  goes into the next new note once, as labelled leftovers (D38): its two lines and nothing
+  else, under the label, reach a second browser, and the draft is cleared; with the editor
+  chunk held back, a start claims nothing and the draft survives the page closing; with
+  `localStorage` throwing, `/new` and "Start a new note" still open fresh notes; a
+  `jot:pending:<id>` copy
   goes into its own note (not the new one) as leftovers when a page opens it, another
   browser has them, and it is cleared; a copy the server already holds, with a deletion, is
   cleared and asks nobody to look at it; a copy is taken onto this device once and never
@@ -530,7 +586,7 @@ Durable Objects, over real WebSockets.
   leftovers, which the other page and the server then have, and nothing left under
   Offline edits; with no store in that browser, it hands them off instead: they are under
   its banner and ⋯ → Offline edits (another visitor's in another browser), read only, and
-  never in the note; Dismiss is remembered; local edits across a moved generation
+  never in the note; local edits across a moved generation
   (`e2e/offline-device.spec.ts`): a reload syncs what Work offline kept, a tab closed
   before the note moved on has its edit written in as leftovers once, a line both sides
   changed keeps the note's version with the person's beside it under the label, and a
@@ -545,7 +601,13 @@ Durable Objects, over real WebSockets.
   offline with an edit, the floor raised, the next open migrates it (layout 4 and an epoch
   recorded), the offline tab reconnects and hands off, is refused the newer layout and
   loads this build: its edit stays out of the note, under Offline edits (the banner and the
-  record's view, the bold kept), and both tabs keep editing the migrated note.
+  record's view, the bold kept), and both tabs keep editing the migrated note;
+- an older jot against this Worker (`e2e/old-tab.spec.ts`; its pages are a pre-fence build's
+  `dist/client` in `JOT_E2E_OLD_DIST`, else the spec skips, as it does in CI): an older tab
+  with offline edits on a layout 1 note that migrates meanwhile reconnects to "This note was
+  written by a newer version of jot", read only, its own text still on its screen; the edit
+  is never in the note and shows under ⋯ → Offline edits in a current tab; an older tab on a
+  new note seeds nothing and opens read only;
 - suggestions (`suggestions.spec.ts`, D39), two people in separate browsers: a replacement
   typed in Suggesting mode shows as `<del>` and `<ins>` in both windows with "suggested
   deletion by Ana" (and "by You" in her own), `aria-details` naming the card and spellcheck
@@ -573,8 +635,8 @@ Durable Objects, over real WebSockets.
   note; Esc after ⋯ opened from the keyboard gives the focus to the note, while Esc after
   a pointer-opened Aa closes it and leaves the note, as Esc does anywhere in it; a second
   click closes a dock menu and opening one closes the other; Tab runs pill, Share, the
-  note (where Tab indents, so Esc leaves it), then Aa, Ask AI, Blame (when on), ⋯, and
-  Shift+Tab back; Note info and the AI model setting open from the keyboard,
+  note (where Tab indents, so Esc leaves it), then Aa, the Suggesting switch, Ask AI,
+  Blame (when on), ⋯, and Shift+Tab back; Note info and the AI model setting open from the keyboard,
   take the focus, and close with Esc (arrow keys move the model choice, which holds); Ask
   AI's field takes the focus, Tab reaches its suggestions, Esc returns to the note; ⌘K
   filters, moves with the arrows, closes with Esc, a click on the scrim or ⌘K again (the
@@ -591,12 +653,14 @@ Durable Objects, over real WebSockets.
   leaves the block; a note that opens with a code block fetches the highlighter, shows the
   block as stored, and highlights it once it is edited;
 - the docs: every page renders with no em dashes; code blocks have their file name, a
-  GitHub link and a working Copy; the nav, Previous and Next and in-page links move without
-  a reload; an unknown docs page is the 404 page, whose link goes home; the landing page
-  links open them; on a phone,
-  Pages opens the nav; the inspector shows the tree, follows typing and markdown
+  GitHub link and a working Copy; the quick start's `openNote`, loaded from the dev server
+  into a page of its own, is admitted by the fence, shows what jot's own page wrote, and
+  what is typed in it reaches jot's page; the nav, Previous and Next and in-page links move
+  without a reload; an unknown docs page is the 404 page, whose link goes home; the landing
+  page links open them; on a phone, Pages opens the nav; the inspector shows the tree, follows typing and markdown
   shortcuts, pairs lines and rows on hover and with the caret (whichever moved last, so a
-  pointer move after typing takes the lead back), and Tab leaves it.
+  pointer move after typing takes the lead back), and Tab leaves it; code in the docs is in
+  Geist Mono.
 
 ## Production build (`pnpm e2e`, project `production`)
 
@@ -658,7 +722,7 @@ The prerendered pages and the Worker's answers (D31, `prerender.spec.ts`):
   edit notes, and the link home opens the landing page; with scripts on, a note shows no
   notice;
 - every path gets its real status: 200 for the pages, 404 for an unknown path or docs page
-  and for `/404` itself (the 404 page, `noindex`), 307 from a trailing slash to the page, 400 for a malformed note
+  and for `/404` and `/404.html` themselves (the 404 page, `noindex`), 307 from a trailing slash to the page, 400 for a malformed note
   link (`/n/public` and the shell's own path included), 200 and the empty shell for a note,
   `/new` and `/new?example`, which open a fresh note in the browser, and
   `noindex, nofollow` on `/n/*` and `/api/*`;
@@ -712,8 +776,9 @@ the light ones, the landing page's and the docs' included.
 ## Visual (`pnpm e2e:docker`)
 
 Screenshots of every screen and state, compared with `toHaveScreenshot` against the
-baselines in `e2e/visual/baselines/<project>/` (D27). Four projects run every test: light
-and dark, at 1440x900 and 390x844.
+baselines in `e2e/visual/baselines/<project>/` (D27). Four projects run the suite: light
+and dark, at 1440x900 and 390x844. A phone-only screen (the docs' page list) runs in the two
+390 projects, and the motion spec in light 1440 alone.
 
 - the landing page, under reduced motion so its loops rest on their final states: the hero,
   the fan hovered and with each card lifted (three different pictures), the two windows at the end of their story,
@@ -722,13 +787,19 @@ and dark, at 1440x900 and 390x844.
   hovered, Show all and Clear all's question;
 - a note: empty; with every block and format (headings, the three lists with a checked
   to-do, a quote, a code block, a table, a link, bold, italic, underline, strikethrough and
-  inline code); a highlighted code block with its language picker; the dock, Aa, Aa's link field, ⋯, Note info, the AI model setting, ⌘K,
+  inline code); a highlighted code block with its language picker; the dock, Aa, Aa's link
+  field, ⋯, Note info, Local copies (one note with unsynced edits), the AI model setting, ⌘K,
   Share after a copy (the page's timers held, so "Link copied" is still up at the capture),
   and focus rings from the keyboard;
 - the status pill in each state, with the top bar: Synced, Connecting, Saving, Saved,
-  Offline with edits waiting, Saving after an offline spell, Back online (the page's timers
-  held once it shows: it lasts four seconds), near the cap (amber, with its notice) and Full
-  (red, with the full-note banner);
+  Offline with edits saved on this device, Saving after an offline spell, Back online (the
+  page's timers held once it shows: it lasts four seconds), near the cap (amber, with its
+  notice) and Full (red, with the full-note banner);
+- offline edits (D34, D38, `recovery.spec.ts`): edits that didn't merge, written into the
+  note under their label; edits saved apart where a browser has no store: the banner, the
+  record viewed, ⋯ → Offline edits in another browser, and "Saving offline edits…" while
+  the upload waits; edits not saved on this device (a full store, "Offline · 3 edits
+  waiting" with its notice); and a note this release cannot read ("Reload to edit");
 - two people: each one's view of the other's caret and selection; blame on, its legend, a
   focused author and the hover card; the example with its banner and both demo carets;
 - Ask AI: the panel, the download question on a phone, the download's progress, the
@@ -747,7 +818,8 @@ baseline, and screenshots frames with every animation paused at the same moment.
 reduced motion the note page's triggers start nothing.
 
 What would vary is fixed rather than masked (`e2e/visual/setup.ts`): the clock, each
-person's name and colour, and the magnitude and order of Yjs client ids; shots load both
+person's name and colour, the magnitude and order of Yjs client ids, block ids, and the
+length of capture and writer ids; shots load both
 web fonts outright and wait for the status pill's size to settle (failing if it never
 does), and a state a timer ends is captured with the page's timers held. A still shot
 fails past a colour threshold of 0.1 or 40 differing pixels; a mid-motion frame past 0.3%
@@ -778,7 +850,8 @@ projects out (CI, or `JOT_E2E_VISUAL=1`, turns them on).
 Traces are kept on failure and uploaded by CI. In sandboxed macOS shells that can't run
 Chromium's multi-process mode, set `JOT_E2E_SINGLE_PROCESS=1`. `JOT_E2E_PORT` moves the
 dev server off 5174 (and the production build's server off 5175, the port after it), so two
-checkouts on one machine don't share a server.
+checkouts on one machine don't share a server. `JOT_E2E_WORKERS` sets Playwright's worker
+count (`pnpm e2e:docker` passes it, and `JOT_E2E_PORT`, into the image).
 
 The landing page, the docs and the 404 page arrive prerendered and show before they
 hydrate. `goto` and `reload` from `e2e/helpers.ts` wait for the app too (`data-hydrated` on

@@ -32,7 +32,7 @@ export const DOCS_PAGES: readonly DocsPageInfo[] = [
     title: 'Quick start',
     group: 'Start',
     tint: 'you',
-    blurb: 'A collaborative Lexical editor in about 20 lines.',
+    blurb: 'Your own Lexical editor on a jot note, in one function.',
   },
   {
     slug: 'content-in-yjs',
@@ -61,6 +61,13 @@ export const DOCS_PAGES: readonly DocsPageInfo[] = [
     group: 'Features',
     tint: 'ai',
     blurb: 'Who wrote what, from Yjs 14 attributions.',
+  },
+  {
+    slug: 'suggestions',
+    title: 'Suggestions',
+    group: 'Features',
+    tint: 'ana',
+    blurb: 'Suggesting mode on @lexical/mark, with decisions the relay puts in order.',
   },
   {
     slug: 'ai',

@@ -65,7 +65,7 @@ test('the sections below the hero', async ({ page }) => {
   ]) {
     await expect(page.getByText(question)).toBeVisible();
   }
-  await expect(page.getByRole('link', { name: 'Quick start in about 20 lines' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: "Quick start on jot's relay" })).toHaveAttribute(
     'href',
     /^\/docs\//,
   );

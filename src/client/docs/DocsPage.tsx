@@ -7,7 +7,7 @@ import { useHydratedMark } from '../hydrated';
 import { claimHead } from '../syncHead';
 import NotFound from '../NotFound';
 import { colors } from '../theme/tokens.stylex';
-import { Ai, Blame, Size } from './content/features';
+import { Ai, Blame, Size, Suggestions } from './content/features';
 import { ContentInYjs, Offline, Presence } from './content/concepts';
 import { Relay, ServerSideEditing } from './content/server';
 import { QuickStart, Welcome } from './content/start';
@@ -23,6 +23,7 @@ const CONTENT: Record<string, ComponentType> = {
   presence: Presence,
   offline: Offline,
   blame: Blame,
+  suggestions: Suggestions,
   ai: Ai,
   size: Size,
   relay: Relay,

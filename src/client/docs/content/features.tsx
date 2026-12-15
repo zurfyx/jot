@@ -92,13 +92,13 @@ export function Blame() {
       <H2>Never guess</H2>
       <Ul>
         <Li>
-          <B>Moves and joins.</B> Layout 1 writes a moved line as a deletion and an insertion, so
+          <B>Moves and joins.</B> The binding writes a moved line as a deletion and an insertion, so
           whoever moved it wrote it again, and blame names them. <C>toDelta</C> renders storage
-          order, which then is Lexical's order. A note from an earlier build in layout 2 can hold
-          move records (<C>↷</C>), which show a range of lines somewhere else; such a note opens
-          read only, and blame walks its stored items to find every line a record covers, and the
-          line a join shows in, and leaves those unpainted. If that walk and the delta disagree at
-          all, nothing is painted.
+          order, which then is Lexical's order. Builds from before its layouts froze wrote move
+          records (<C>↷</C>), which show a range of lines somewhere else; jot can't open such notes,
+          but blame still walks the stored items for any line a record covers, and the line a join
+          shows in, and leaves those unpainted. If that walk and the delta disagree at all, nothing
+          is painted.
         </Li>
         <Li>
           <B>Pairing lines.</B> Blame's lines pair with Lexical's line elements (a walk of the
@@ -129,9 +129,112 @@ export function Blame() {
         .
       </P>
       <Callout title="Missing, never wrong">
-        Where blame can't be sure (a moved or joined line, a repeated line after a move, text
-        written before its author registered) it shows nothing, rather than the wrong person.
+        Where blame can't be sure (a line an old move record covers or a join shows in, a line it
+        can't pair with Lexical's, text written before its author registered) it shows nothing,
+        rather than the wrong person.
       </Callout>
+    </>
+  );
+}
+
+export function Suggestions() {
+  return (
+    <>
+      <PageHeader crumb="Features / Suggestions" title="Suggestions" />
+      <P>
+        Suggesting mode records edits as suggestions that someone accepts or rejects later, the way
+        track changes does. It is part of <C>@lexical/mark</C>, experimental, and jot runs it live.
+        A suggestion is an id on ordinary text, in two mark flavors: <C>suggestedInsertionIds</C>{' '}
+        for text proposed, <C>suggestedDeletionIds</C> for text proposed for removal. Replacing "Q3"
+        with "Q4" keeps both texts side by side, under one id. There is no new node type.
+      </P>
+      <Code source={SNIPPETS.suggestions} />
+      <P>
+        In a note, the dock's Suggesting switch (or ⌘⌥S, Ctrl+Alt+S off Mac) turns it on for that
+        page: what you type is underlined, and what you delete stays, struck through. Moving the
+        caret into a suggestion, or pointing at it, opens a card with who suggested what and when,
+        and Accept and Reject (⌘⌥A, ⌘⌥R; ⌘⌥N and ⌘⌥P move between suggestions). The dock's "3
+        suggestions" chip has Accept all and Reject all, which ask first.
+      </P>
+      <H2>Stored as paired runs</H2>
+      <P>
+        The ids are set-valued NodeState, so <C>@lexical/y</C> stores one key per id on the text,{' '}
+        <C>s:suggestedInsertionIds␟&lt;id&gt;</C>, as a paired run around its characters (
+        <DocLink slug="content-in-yjs">how content lives in Yjs</DocLink>). Two people suggesting on
+        the same text both keep their marks. A pending deletion is a pair of marks around its
+        characters, so text a collaborator types inside it in Editing mode, before they have seen
+        it, ends up under the deletion too: review a deletion as it shows when you accept it.
+      </P>
+      <H2>What can be suggested</H2>
+      <P>
+        Text within a line: typing, Backspace and Delete, replacing a selection, and pasting plain
+        text. The library refuses what it can't record yet (new lines, line breaks, tabs,
+        formatting, indenting, drag and drop) with <C>SUGGESTION_REFUSED_COMMAND</C>, which says
+        why. It doesn't intercept other packages' commands or markdown shortcuts, so jot turns those
+        off while you suggest: Aa, the markdown shortcuts, a code block's language picker, ⌘K →
+        Insert table, a to-do's box and Ask AI. A refusal is a short notice above the dock.
+        Highlighted code can't be edited while suggesting, since a code token can't be split into a
+        suggestion of its own.
+      </P>
+      <H2>Authors live in the note</H2>
+      <P>
+        The document holds only ids. jot keeps who made each one in a third root,{' '}
+        <C>jot-suggestions</C>: suggestion id to a person id of the{' '}
+        <DocLink slug="blame">people registry</DocLink> and a time, written once the id reaches the
+        note. Names and colours come from the registry. As there, "You" is decided by this browser:
+        a record is yours only when it names your person id and one of this browser's own Yjs client
+        ids wrote it, since anyone with the link can copy a person id.
+      </P>
+      <H2>Decisions, one at a time</H2>
+      <P>
+        The library decides on one copy of the note and leaves the order to the app: merged, one
+        person's accept and another's reject of the same replacement would delete both texts. So
+        jot's room commits decisions one at a time. The page computes a decision's Yjs update on its
+        own copy, a headless edit with the batch functions, and sends it with the number of the last
+        decision its copy holds:
+      </P>
+      <Code source={SNIPPETS.computeDecision} />
+      <Ul>
+        <Li>
+          <B>Committed</B> when no id was decided the other way and the number is the room's: the
+          room applies the update to a copy, checks that it changes something and fits the 2 MB cap,
+          stores it with the verdicts and the next number in one SQLite transaction, and only then
+          sends it, with its number, to every page.
+        </Li>
+        <Li>
+          <B>Stale</B> when another decision went first, or the update builds on edits the room
+          doesn't hold yet: the page catches up to the number it is given, computes again and
+          resends, waiting a little longer each time.
+        </Li>
+        <Li>
+          <B>Denied</B> names the ids someone already decided the other way; the page decides the
+          rest.
+        </Li>
+        <Li>
+          <B>Refused</B> for a fenced socket, a stuck or full note, more than 60 decisions a minute
+          from one page, or a note past 20,000 decided ids.
+        </Li>
+      </Ul>
+      <P>
+        Deciding needs a connection: offline, the page says so and applies nothing. A decision is
+        final: when one lands, every page clears its undo history, so nobody's undo reaches back
+        past it. Two messages of jot's own carry it (<DocLink slug="relay">the protocol</DocLink>),
+        and the room runs no Lexical: it reads only which suggestion ids the note's text carries.
+      </P>
+      <H2>Readers and older tabs</H2>
+      <P>
+        Whatever turns the note into text outside the editor reads one view, never both texts
+        ("Q3Q4"): the page title and the recent notes' title and excerpt read the accepted view (
+        <C>$getAcceptedTextContent</C>), and Copy your version reads the preview, as if every
+        suggestion were accepted. Blame paints both texts, as the editor shows them. A tab opened
+        before suggestions doesn't know the flavors and would edit both texts as plain text, so this
+        release records schema version 2 with its first write, and such a tab turns read only with
+        the reload banner. The code is in{' '}
+        <SourceLink href={`${REPO_URL}/tree/main/src/client/editor/suggestions`}>
+          src/client/editor/suggestions/
+        </SourceLink>{' '}
+        and <Source path="src/worker/decisions.ts">src/worker/decisions.ts</Source>.
+      </P>
     </>
   );
 }
@@ -218,9 +321,12 @@ export function Ai() {
       <P>
         Whole top-level blocks: every block the selection touches, or the block with the caret. A
         caret anywhere in a list takes the whole list, and the field says so ("Rewrites the whole
-        list") before anything is sent. Tables are refused, since Markdown can't carry them here.
-        The target is kept as a Yjs cursor, so it survives other people's edits and resolves in jot
-        AI's own editor too.
+        list") before anything is sent. Tables are refused, since Markdown can't carry them here,
+        and so are blocks that hold a pending <DocLink slug="suggestions">suggestion</DocLink>: a
+        rewrite would read both of its texts as one and replace them with plain text, deciding it
+        silently. Ask AI is off while you suggest, too, since jot AI writes as a collaborator, not
+        as a suggestion. The target is kept as a Yjs cursor, so it survives other people's edits and
+        resolves in jot AI's own editor too.
       </P>
       <H2>Markdown in, Markdown out</H2>
       <P>
@@ -283,9 +389,10 @@ export function Size() {
     <>
       <PageHeader crumb="Features / Size and limits" title="Size and limits" />
       <P>
-        A note holds up to 2 MB of Yjs state, because a note is one SQLite row and Cloudflare caps a
-        row at 2 MB. At 1.6 MB the page says the note is almost full; when an edit no longer fits,
-        the note goes read only.
+        A note holds up to 2 MB of Yjs state, because the state is one SQLite row and Cloudflare
+        caps a row at 2 MB. At 1.6 MB the page says the note is almost full; when an edit no longer
+        fits, the note goes read only, and the page says the edits that didn't fit are kept on this
+        device (only in the tab, where the browser keeps nothing), with Copy your version.
       </P>
       <H2>Measuring</H2>
       <P>
@@ -310,7 +417,9 @@ export function Size() {
       <Code source={SNIPPETS.fitsUnderCap} />
       <P>
         Only when the bound fails does it measure exactly, by merging the update into the state. An
-        update that would pass 2 MB isn't applied, and its sender is told.
+        update that would pass 2 MB isn't applied, and its sender is told. The relay never
+        acknowledges it, so the page keeps it on this device, as it keeps any edit the server hasn't
+        taken (<DocLink slug="offline">Offline and merging</DocLink>).
       </P>
       <Code source={SNIPPETS.roomUpdate} />
       <H2>Compaction</H2>
@@ -323,7 +432,9 @@ export function Size() {
       <H2>Expiry</H2>
       <P>
         Every visit sets the note's alarm to 90 days out. If it fires while someone is connected, it
-        reschedules; otherwise the note's storage is deleted.
+        reschedules; otherwise the note's storage is deleted, with everything kept beside it (its
+        generation, its offline edits, its decisions). A visit after that starts the note afresh,
+        under a new generation, so no copy of its earlier life merges into it.
       </P>
     </>
   );

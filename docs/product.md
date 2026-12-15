@@ -2,8 +2,8 @@
 
 jot is a full-page note that anyone with the link can edit at the same time. It lives at
 **jot.rovira.sh** and exists to put Lexical's Yjs 14 collaboration binding, `@lexical/y`, in
-front of people before its npm release: a public playground for the near-production
-version of the engine.
+front of people as Lexical's `main` has it, ahead of its npm releases: a public playground
+for the near-production version of the engine.
 
 ## What a person can do
 
@@ -40,8 +40,9 @@ version of the engine.
   inline code, links, bulleted, numbered and todo lists, quotes, code blocks (highlighted,
   with a language picker) and tables.
   Markdown shortcuts while typing; **Aa** in the bottom dock for block types and formats;
-  a ⌘K menu (New note, Copy link, Toggle theme, Insert table, Go home). Collaborators'
-  carets show their name and colour, and their avatars sit top right.
+  a ⌘K menu (New note, Copy link, Toggle theme, Switch Editing / Suggesting, Insert table,
+  Go home). Collaborators' carets show their name and colour, and their avatars sit top
+  right.
 - **Suggest instead of editing.** The dock's Suggesting toggle (or ⌘⌥S, Ctrl+Alt+S off Mac)
   turns Suggesting on: what you type is underlined in green, what you delete stays, struck
   through in red, and replacing a word keeps both until someone decides. Everyone on the
@@ -52,7 +53,7 @@ version of the engine.
   a time: if two people decide at once, the second is decided again on top of the first (or
   told the first already settled the same suggestion). Deciding needs a connection.
   Suggesting covers text within a line: new lines, formatting, block types, to-do boxes,
-  tables and Ask AI wait for Editing, and the page says
+  tables, code (its text and its language) and Ask AI wait for Editing, and the page says
   so when something can't be suggested (D39).
 - **See who wrote what.** ⋯ → Show blame underlines each person's text in their colour and
   puts a bar with their name beside each run of lines they wrote most of. A "Blame" chip
@@ -70,7 +71,8 @@ version of the engine.
   Download it?", with a mobile-data note on phones), with its progress in the field;
   where no model can run, the field says why. The answer is written by **jot AI**, a
   collaborator of its own in violet with a named caret, so everyone on the note sees the
-  edit arrive and blame credits jot AI with what it changed, asked by the person. One
+  edit arrive and blame credits jot AI with what it changed, asked by the person. It
+  doesn't rewrite tables, or blocks that hold suggestions until they are decided. One
   request at a time; Esc or Stop cancels it (D21, D26).
 - **See the note's state.** The status pill says "Synced · 238 KB" (the note's Yjs size),
   "Saving…" the moment you type, "Saved · 238 KB" once the server has acknowledged every
@@ -91,10 +93,11 @@ version of the engine.
 - **Clear what this device keeps.** On a shared computer, ⋯ → Local copies says how many
   notes hold unsynced edits here and clears them all, warning that unsynced edits are lost.
   Local copies also expire on their own 90 days after they were written (D38).
-- **Read how it works.** `/docs` is a short guide for Lexical developers: a quick start,
-  how a note is stored in Yjs (with a live inspector: type, and watch the Yjs tree change),
-  presence, offline merging, blame, the AI peer, size limits, the relay and server-side
-  editing. Every code block is a real, compiling file from the repo.
+- **Read how it works.** `/docs` is a short guide for Lexical developers: a quick start
+  that opens a jot note in an editor of your own, how a note is stored in Yjs (with a live
+  inspector: type, and watch the Yjs tree change), presence, offline merging, blame,
+  suggestions, the AI peer, size limits, the relay and server-side editing. Every code
+  block is a real, compiling file from the repo, or a declaration cut from one.
 
 ## Promises
 
@@ -115,9 +118,10 @@ nofollow` and, with the links that create a note, disallowed in `robots.txt`; on
   expiring, or upgraded to a newer layout), they go in as leftovers, at the top under
   "Offline edits that didn't merge · <time>", for the person to merge; a copy that can't be
   put back waits under ⋯ → Offline edits, read only, to copy back in (D34, D38).
-- **Newer notes open read only.** A note written in a document layout this version of the
-  binding can't write opens read only rather than being misread, and so does a note with
-  suggestions in a tab from before them (D40).
+- **A newer note is never misread.** A tab running an older jot never writes over what it
+  can't read. A note in a document layout its binding can't read refuses it, and the page
+  reloads into the release that can (D34); a note with suggestions opens read only in a
+  tab from before them (D29, D40).
 
 ## Not in scope
 

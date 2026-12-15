@@ -70,7 +70,6 @@ How expensive is this to get wrong?
 | [D33](D33-first-paint-priority-and-caching.md)          | The app's script at low priority; hashed assets cached for a year                   | LOW    | `DECIDED`  |
 | [D34](D34-generation-fence-and-offline-edits.md)        | A generation fence per note; offline edits it cannot take wait under Offline edits  | MED    | `PROPOSED` |
 | [D35](D35-code-highlighting-with-prism-on-demand.md)    | Code highlighting with Prism, in a chunk fetched with a note's first code block     | LOW    | `PROPOSED` |
-| [D36](D36-layout-4-migrated-on-first-open.md)           | Notes move to `@lexical/y` layout 4, migrated on their first open                   | HIGH   | `PROPOSED` |
 | [D37](D37-saved-means-acknowledged.md)                  | "Saved" means the relay acknowledged it; leaving asks only where nothing is kept    | LOW    | `PROPOSED` |
 | [D38](D38-local-edits-on-this-device.md)                | Local edits: every edit the server hasn't taken is kept on this device; 90 days     | MED    | `DECIDED`  |
 | [D39](D39-suggestions-ordered-by-the-room.md)           | Suggestions on `@lexical/mark`; authors in the note; decisions in room order        | MED    | `PROPOSED` |
