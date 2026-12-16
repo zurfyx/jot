@@ -36,7 +36,7 @@ const blocks = (selector: string) =>
   [...globals.matchAll(new RegExp(`^${selector} \\{([\\s\\S]*?)\\n\\}`, 'gm'))].map((match) =>
     tokens(match[1]),
   );
-const dark = blocks(":root\\[data-theme='dark'\\]")[0]!;
+const [dark, commentsDark] = blocks(":root\\[data-theme='dark'\\]");
 const [landingDark, landingCardsDark] = blocks(
   ":root\\[data-theme='dark'\\] \\[data-scope='landing'\\]",
 );
@@ -69,14 +69,15 @@ const NIGHT = [
 
 describe('the colour tokens', () => {
   it('have a dark value for every light one, and no other', () => {
+    expect(dark).toBeDefined();
     expect(Object.keys(light).length).toBeGreaterThan(20);
-    expect(Object.keys(dark).sort()).toEqual(Object.keys(light).sort());
+    expect(Object.keys(dark!).sort()).toEqual(Object.keys(light).sort());
     // Every dark value is a value, and the sets differ where a theme must.
-    for (const [name, value] of Object.entries(dark)) {
+    for (const [name, value] of Object.entries(dark!)) {
       expect(value, name).not.toBe('');
     }
-    expect(dark['--bg']).not.toBe(light['--bg']);
-    expect(dark['--ink']).not.toBe(light['--ink']);
+    expect(dark!['--bg']).not.toBe(light['--bg']);
+    expect(dark!['--ink']).not.toBe(light['--ink']);
   });
 
   it("repeat exactly in the landing page's light scope", () => {
@@ -85,22 +86,25 @@ describe('the colour tokens', () => {
 
   it("repeat in the landing page's dark scope, but for the Night treatment's own", () => {
     expect(landingDark).toBeDefined();
-    expect(Object.keys(landingDark!).sort()).toEqual(Object.keys(dark).sort());
-    for (const name of Object.keys(dark)) {
+    expect(Object.keys(landingDark!).sort()).toEqual(Object.keys(dark!).sort());
+    for (const name of Object.keys(dark!)) {
       if (NIGHT.includes(name)) {
-        expect(landingDark![name], name).not.toBe(dark[name]);
+        expect(landingDark![name], name).not.toBe(dark![name]);
       } else {
-        expect(landingDark![name], name).toBe(dark[name]);
+        expect(landingDark![name], name).toBe(dark![name]);
       }
     }
   });
 
-  it("give the landing page's cards and the docs dark values only for their own tokens", () => {
+  it("give the landing page's cards, the docs and comments dark values only for their own tokens", () => {
     const landing = group('landing');
     const docs = group('docs');
+    const comments = group('commentColors');
     expect(Object.keys(landingCardsDark!).length).toBeGreaterThan(10);
     expect(Object.keys(landingCardsDark!).sort()).toEqual(Object.keys(landing).sort());
     expect(Object.keys(docsDark!).length).toBeGreaterThan(10);
     expect(Object.keys(docsDark!).sort()).toEqual(Object.keys(docs).sort());
+    expect(commentsDark).toBeDefined();
+    expect(Object.keys(commentsDark!).sort()).toEqual(Object.keys(comments).sort());
   });
 });

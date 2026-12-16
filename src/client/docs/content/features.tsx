@@ -242,6 +242,143 @@ export function Suggestions() {
   );
 }
 
+const STORAGE_BOUNDARY: [string, string, string][] = [
+  [
+    'Who can write',
+    'Anyone with the link edits the whole note (D02)',
+    'Accounts, roles (comment-only viewers), per-user permissions',
+  ],
+  [
+    'Authorship & moderation',
+    'Defensive parsing + unforgeable "You" via local client ids; no edit/delete ACLs',
+    'Server-verified author id, edit/delete own comment, moderation',
+  ],
+  [
+    'Workflows & queries',
+    'Single-note live panel, offline merge, 90-day expiry',
+    'Mentions, notifications, unread counts, cross-note search and inboxes',
+  ],
+  [
+    'Where data lives',
+    'Anchors in lexical-y (`markIds`), threads in a sibling `jot-comments` Yjs root',
+    'Anchors still in lexical-y (`markIds`), threads in server records keyed by comment id',
+  ],
+];
+
+export function Comments() {
+  return (
+    <>
+      <PageHeader crumb="Features / Comments" title="Comments" />
+      <P>
+        Comments attach a discussion thread to a range of text. On <C>@lexical/y</C>, the anchor
+        does not wrap text in a <C>MarkNode</C>. Instead, <C>@lexical/mark</C>'s{' '}
+        <C>MarkStateExtension</C> stores comment ids as set-valued NodeState (<C>markIds</C>)
+        directly on the leaves they cover: text nodes, line breaks and inline decorators.
+      </P>
+      <P>
+        In a note, select any words and click Comment (or press ⌘⌥M, Ctrl+Alt+M off Mac, or ⌘K → Add
+        comment). Threads open in the side panel's Comments tab in document order, with inline
+        replies, idempotent +1 reactions, Resolve and Reopen, and two-way jump between highlighted
+        text and threads.
+      </P>
+      <H2>Overlapping anchors without reparenting</H2>
+      <P>
+        Because <C>markIds</C> is a set-valued NodeState (<C>arraySetValue</C>), <C>@lexical/y</C>{' '}
+        layout 4 writes one paired run per comment id on the characters it covers:{' '}
+        <C>s:markIds␟&lt;id&gt;</C> (
+        <DocLink slug="content-in-yjs">how content lives in Yjs</DocLink>
+        ). When two people comment on overlapping ranges at the same time, both ids merge onto the
+        same <C>TextNode</C> without splitting wrappers, moving text or duplicating characters.
+        Plain-text and Markdown exports never see the marks.
+      </P>
+      <Code source={SNIPPETS.comments} />
+      <Ul>
+        <Li>
+          <B>Hiding resolved threads.</B> Resolving a thread leaves its id on the leaves and updates{' '}
+          <C>isMarkIDShown</C> on <C>MarkStateExtension</C>. The highlight disappears from the DOM
+          without changing the document, and reopening brings it back on the exact text.
+        </Li>
+        <Li>
+          <B>Orphaned anchors.</B> If someone deletes all text carrying a comment id (or offline
+          edits land as leftovers), <C>registerMarkIDsListener</C> reports the id removed. The
+          thread stays visible with its saved quote and an "Original text removed" label, and
+          remains replyable and resolvable; undoing the deletion re-attaches the anchor.
+        </Li>
+        <Li>
+          <B>Undo isolation.</B> Wrapping both <C>$addMarkID</C> and the thread write in one{' '}
+          <C>doc.transact</C> with a dedicated origin (<C>jot-comments</C>) syncs anchor and thread
+          atomically while keeping text <C>UndoManager</C> clean: undoing typing never strips a
+          comment.
+        </Li>
+      </Ul>
+      <H2>Where comment threads belong: the two-tier boundary</H2>
+      <P>
+        The document only needs the anchor ids. Where the thread data itself (bodies, replies,
+        reactions, resolution state) should live depends on your access model.
+      </P>
+      <Callout title="Why jot uses a Yjs root, and when you should not" tone="warn">
+        Storing threads in a Yjs root (<C>jot-comments</C>) is valid only when anyone with the link
+        can edit the whole document (jot's model). The moment an app adds roles, comment-only
+        viewers, moderation, notifications or cross-note queries, keep <C>@lexical/mark</C> ids as
+        the anchors in the document and move the threads to server-side records keyed by the same
+        comment id.
+      </Callout>
+      <div {...stylex.props(styles.tableWrap)}>
+        <table {...stylex.props(styles.table)}>
+          <thead>
+            <tr>
+              <th {...stylex.props(styles.cell, styles.th)}>Concern</th>
+              <th {...stylex.props(styles.cell, styles.th)}>Yjs root (open, link-keyed docs)</th>
+              <th {...stylex.props(styles.cell, styles.th)}>Server records (apps with roles)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {STORAGE_BOUNDARY.map(([concern, yjsMode, serverMode]) => (
+              <tr key={concern}>
+                <td {...stylex.props(styles.cell)}>
+                  <B>{concern}</B>
+                </td>
+                <td {...stylex.props(styles.cell)}>{yjsMode}</td>
+                <td {...stylex.props(styles.cell)}>{serverMode}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <H2>How jot stores threads in Yjs</H2>
+      <P>
+        Under jot's link-is-the-key promise, every visitor already has write access to the note's{' '}
+        <C>Y.Doc</C> and the <DocLink slug="relay">relay</DocLink> runs zero comment endpoints. Each
+        thread lives at <C>jot-comments</C> under its <C>c</C>-prefixed 128-bit id: metadata (
+        <C>p</C>, <C>t</C>, <C>q</C>, optional <C>r</C> and <C>rb</C>), a <C>replies</C> list for
+        causal reply order, and a <C>reactions</C> map (<C>{'{ [personId]: 1 }'}</C>) so retrying or
+        double-tapping +1 is strictly idempotent.
+      </P>
+      <Code source={SNIPPETS.writeThread} />
+      <Ul>
+        <Li>
+          <B>Untrusted input.</B> Every field is validated defensively on read: malformed threads or
+          replies are skipped, bodies are capped at 2,000 characters and quotes at 200, and future
+          timestamps read as unknown. Like <DocLink slug="blame">blame</DocLink> and{' '}
+          <DocLink slug="suggestions">suggestions</DocLink>, an entry reads as "You" only when its
+          person id matches this browser and its Yjs item was written by one of this browser's own
+          client ids.
+        </Li>
+        <Li>
+          <B>Size and schema.</B> Comments count towards the note's{' '}
+          <DocLink slug="size">2 MB cap</DocLink> and expire after 90 days. Because <C>markIds</C>{' '}
+          uses set-valued NodeState on existing text leaves with no new node type, layout 4 tabs on
+          schema version 2 preserve the marks without raising the app schema version. The code is in{' '}
+          <SourceLink href={`${REPO_URL}/tree/main/src/client/editor/comments`}>
+            src/client/editor/comments/
+          </SourceLink>
+          .
+        </Li>
+      </Ul>
+    </>
+  );
+}
+
 export function Ai() {
   return (
     <>
@@ -470,5 +607,33 @@ const styles = stylex.create({
     display: 'block',
     marginBottom: 3,
     fontSize: 14,
+  },
+  tableWrap: {
+    overflowX: 'auto',
+    marginTop: 14,
+    marginInline: 0,
+    marginBottom: 18,
+  },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: 14.5,
+  },
+  cell: {
+    paddingTop: 9,
+    paddingRight: 14,
+    paddingBottom: 9,
+    paddingLeft: 0,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: colors['--rule'],
+    color: colors['--body'],
+    textAlign: 'left',
+    verticalAlign: 'top',
+  },
+  th: {
+    color: colors['--muted'],
+    fontSize: 13,
+    fontWeight: 600,
   },
 });

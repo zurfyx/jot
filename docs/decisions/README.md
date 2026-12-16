@@ -77,6 +77,7 @@ How expensive is this to get wrong?
 | [D42](D42-fresh-copy-rewrites-run-ends.md)              | The fresh copy rewrites paired-run ends to its own ids; refuses a missing opener       | LOW    | `PROPOSED` |
 | [D43](D43-layout-4-is-the-floor.md)                     | Layout 4 is the floor, as in Artifacts; a note that can't be migrated to it is refused | MED    | `DECIDED`  |
 | [D44](D44-calmer-dock-and-side-panel.md)                | Calmer dock, top bar with faces inside Share, inline morph Ask AI, and real side panel | LOW    | `DECIDED`  |
+| [D45](D45-comments-in-a-yjs-root.md)                    | Comment anchors on `@lexical/mark`, threads in `jot-comments`, and storage boundary    | MED    | `DECIDED`  |
 
 ## Superseded
 

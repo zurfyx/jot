@@ -140,6 +140,7 @@ const UNLAYERED = [
   'body',
   '@media (prefers-reduced-motion:reduce)',
   '::highlight(jot-ai-target)',
+  '::highlight(jot-comment-active)',
   '.jot-table-selection ::selection',
   '.insp-editor :not(pre)>code:not([class])', // docs/docs.css
   ':root:not([data-recent]) [data-recent-slot]', // the recent notes' slot, before the first paint

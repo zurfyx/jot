@@ -60,6 +60,18 @@ export const colors = stylex.defineVars({
   '--landing-bg': '#fff',
 });
 
+/*
+ * Comments (D45): warm amber highlight tokens, in their own var group so the
+ * landing page chunk never imports them (+0.00 kB landing JS). Dark values sit
+ * in globals.css under `:root[data-theme='dark']`.
+ */
+export const commentColors = stylex.defineVars({
+  '--comment-bg': 'color-mix(in srgb, var(--peer-5) 16%, transparent)',
+  '--comment-bg-overlap': 'color-mix(in srgb, var(--peer-5) 28%, transparent)',
+  '--comment-bg-active': 'color-mix(in srgb, var(--peer-5) 36%, transparent)',
+  '--comment-rule': 'color-mix(in srgb, var(--peer-5) 45%, transparent)',
+});
+
 export const fonts = stylex.defineVars({
   '--sans': "'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif",
   '--mono': "'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace",

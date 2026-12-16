@@ -30,7 +30,7 @@ import {
 } from 'lexical';
 
 import { jotNodesExtension } from '../../shared/nodes';
-import { colors, fonts } from '../theme/tokens.stylex';
+import { colors, commentColors, fonts } from '../theme/tokens.stylex';
 import { CodeHighlightExtension } from './code/extension';
 import { cellScope, editorScope } from './editor.stylex';
 
@@ -314,6 +314,19 @@ const styles = stylex.create({
   headerCell: {
     fontWeight: 600,
   },
+  // Comment anchors (`@lexical/mark` MarkStateExtension, D45): subtle amber tint + bottom accent,
+  // deeper when two open threads overlap.
+  commentMark: {
+    backgroundColor: commentColors['--comment-bg'],
+    borderRadius: '2px',
+    borderBottomWidth: '1.5px',
+    borderBottomStyle: 'solid',
+    borderBottomColor: commentColors['--comment-rule'],
+    cursor: 'pointer',
+  },
+  commentMarkOverlap: {
+    backgroundColor: commentColors['--comment-bg-overlap'],
+  },
 });
 
 /** The class string for Lexical: a plain `jot-*` name, then the StyleX classes. */
@@ -431,6 +444,8 @@ export const editorTheme: EditorThemeClasses = {
   // Global: hides the native selection inside a table selection (globals.css).
   tableSelection: 'jot-table-selection',
   tableScrollableWrapper: cls('jot-table-wrap', stylex.props(styles.tableWrap)),
+  mark: cls('jot-comment', stylex.props(styles.commentMark)),
+  markOverlap: cls('jot-comment-overlap', stylex.props(styles.commentMarkOverlap)),
 };
 
 /**

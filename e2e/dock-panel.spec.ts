@@ -153,6 +153,7 @@ test('calmer dock: icon-only pen + tooltip + badge, icon-only sparkle (no AI tex
   await page.keyboard.type(' Now');
   await expect(dock.getByTestId('suggest-badge')).toHaveText('1');
   await expect(dock.getByTestId('panel-indicator')).toHaveAttribute('data-kind', 'suggestions');
+  await expect(dock.getByTestId('panel-indicator')).toHaveText('1');
   await pen.click();
   await expect(spark).toBeEnabled();
 
@@ -223,7 +224,7 @@ test('desktop side panel: Suggestions in document order, click-to-jump, real Acc
   await ana.keyboard.type('Second target beta.');
   await expect(editor(bea)).toContainText('Second target beta.');
 
-  // Empty state on Bea's side panel offers "Switch to Suggesting" and omits Decided.
+  // Comments is the first tab by default; switching to Suggestions shows empty state with "Switch to Suggesting".
   const toggle = bea.getByTestId('panel-toggle');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
@@ -231,6 +232,8 @@ test('desktop side panel: Suggestions in document order, click-to-jump, real Acc
   const panel = bea.getByTestId('side-panel');
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('data-side-panel', 'rail');
+  await expect(panel.getByTestId('panel-comments-empty')).toContainText('Select text to comment');
+  await panel.getByTestId('panel-tab-suggestions').click();
   await expect(panel.getByTestId('panel-suggestions-empty')).toBeVisible();
   await expect(panel.getByTestId('panel-decided-section')).toHaveCount(0);
   // No fake Twinstate placeholders anywhere in the panel.
@@ -314,8 +317,13 @@ test('desktop side panel: Suggestions in document order, click-to-jump, real Acc
   await expect(decisions.nth(0)).toContainText('Rejected');
   await expect(decisions.nth(1).getByTestId('decision-seq')).toHaveText('#1');
 
-  // Keyboard tab navigation (ArrowRight -> AI tab) and Esc closes & returns focus to toggle.
+  // Keyboard tab navigation (ArrowLeft -> Comments, ArrowRight -> Suggestions -> AI) and Esc closes & returns focus.
   await panel.getByTestId('panel-tab-suggestions').focus();
+  await bea.keyboard.press('ArrowLeft');
+  await expect(panel.getByTestId('panel-tab-comments')).toBeFocused();
+  await expect(panel.getByTestId('panel-tab-comments')).toHaveAttribute('aria-selected', 'true');
+  await bea.keyboard.press('ArrowRight');
+  await expect(panel.getByTestId('panel-tab-suggestions')).toBeFocused();
   await bea.keyboard.press('ArrowRight');
   await expect(panel.getByTestId('panel-tab-ai')).toBeFocused();
   await expect(panel.getByTestId('panel-tab-ai')).toHaveAttribute('aria-selected', 'true');
@@ -337,27 +345,31 @@ test('phone (390px) bottom sheet: focus trap, inert background, blocks shortcuts
   await expect(sheet).toHaveAttribute('data-side-panel', 'sheet');
   await expect(sheet).toHaveAttribute('role', 'dialog');
   await expect(sheet).toHaveAttribute('aria-modal', 'true');
-  await expect(sheet.getByTestId('panel-tab-suggestions')).toBeFocused();
+  await expect(sheet.getByTestId('panel-tab-comments')).toBeFocused();
 
   // Shift+Tab from the first tab wraps inside the sheet (never reaches the obscured dock).
   await page.keyboard.press('Shift+Tab');
-  await expect(sheet.getByTestId('panel-start-suggesting')).toBeFocused();
+  await expect(sheet.getByTestId('comments-filter-resolved')).toBeFocused();
 
   // Tab from the last focusable button wraps back to the first tab (never reaches the note).
   await page.keyboard.press('Tab');
-  await expect(sheet.getByTestId('panel-tab-suggestions')).toBeFocused();
+  await expect(sheet.getByTestId('panel-tab-comments')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(sheet.getByTestId('panel-close')).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(sheet.getByTestId('panel-start-suggesting')).toBeFocused();
+  await expect(sheet.getByTestId('comments-filter-open')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(sheet.getByTestId('comments-filter-resolved')).toBeFocused();
 
-  // Dock/note shortcuts (⌘J / Ctrl+J and ⌘⌥S / Ctrl+Alt+S) are blocked while the modal sheet is open.
+  // Dock/note shortcuts (⌘J / Ctrl+J, ⌘⌥S / Ctrl+Alt+S, ⌘⌥M / Ctrl+Alt+M) are blocked while modal sheet is open.
   await primaryShortcut(page, 'KeyJ');
   await expect(page.getByTestId('ask-panel')).toHaveCount(0);
   await expect(sheet).toBeVisible();
   const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
   await page.keyboard.press(`${apple ? 'Meta' : 'Control'}+Alt+KeyS`);
   await expect(page.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press(`${apple ? 'Meta' : 'Control'}+Alt+KeyM`);
+  await expect(sheet.getByTestId('comment-composer')).toHaveCount(0);
 
   // Esc closes sheet, clears inert on the dock, and restores focus to toggle.
   await page.keyboard.press('Escape');

@@ -61,6 +61,7 @@ import {
 } from './offline';
 import { createSaveIndicator } from './saveState';
 import { compactedSize } from './size';
+import { createComments, type Comments } from './comments/controller';
 import { createSuggestions, type Suggestions } from './suggestions/controller';
 import { SUGGESTIONS_ORIGIN } from './suggestions/records';
 
@@ -179,6 +180,8 @@ export interface NoteSession {
   offline: NoteOffline;
   /** Suggesting mode, the suggestions' authors and decisions (D39). */
   suggestions: Suggestions;
+  /** Comment threads on `@lexical/mark` anchors in `jot-comments` (D45). */
+  comments: Comments;
   /** The note's link. */
   link(): string;
   dispose(): void;
@@ -848,6 +851,7 @@ export function createNoteSession(
   const stopCleared = onLocalCopiesCleared(clearedLocally);
 
   const suggestions = createSuggestions({ noteId: id, editor, doc, provider });
+  const comments = createComments({ editor, doc, bytes, cap });
 
   return {
     noteId: id,
@@ -902,6 +906,7 @@ export function createNoteSession(
       cleared: clearedLocally,
     },
     suggestions,
+    comments,
     generation: () => generation,
     onBeforeHandoff(listener) {
       beforeHandoffListeners.add(listener);
@@ -940,6 +945,7 @@ export function createNoteSession(
       stopConfirmed();
       stopCleared();
       suggestions.dispose();
+      comments.dispose();
       window.removeEventListener('pagehide', onPageHide);
       doc.off('afterTransaction', onAfterTransaction);
       // What is stored stays; the session lets go of its slot, and the note

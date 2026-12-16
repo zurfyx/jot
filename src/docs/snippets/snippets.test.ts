@@ -1,10 +1,13 @@
 import { getExtensionDependencyFromEditor } from '@lexical/extension';
 import {
   $addMarkID,
+  $getNodeMarkIDs,
+  MarkStateExtension,
   SuggestedDeletionExtension,
   SuggestedInsertionExtension,
   SuggestionExtension,
 } from '@lexical/mark';
+import { createYDoc } from '@lexical/y';
 import type { WebsocketProvider } from '@y/websocket';
 import * as Y from '@y/y';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,11 +17,13 @@ import {
   $createRangeSelection,
   $createTextNode,
   $getRoot,
+  $setSelection,
   type TextNode,
 } from 'lexical';
 
 import { buildContentMap } from '../../client/editor/blame/attribution';
 import { createPeer } from './ai-peer';
+import { createCommentEditor, type ThreadSummary } from './comments';
 import { editApartThenMerge } from './merge';
 import { followTheNetwork } from './reconnect';
 import { clientsToPeople, register } from './registry';
@@ -157,6 +162,81 @@ describe('the suggestions snippet', () => {
     decide('reject', ['s1']);
     expect(editor.read(() => $getRoot().getTextContent())).toBe('Ship in Q3 2027.');
     editor.dispose();
+  });
+});
+
+describe('the comments snippet', () => {
+  it('attaches overlapping markIds without reparenting, hides resolved threads and flags orphans', () => {
+    const doc = createYDoc();
+    const threads = new Map<string, ThreadSummary>();
+    const { editor, attachAnchor, setResolved, dispose } = createCommentEditor(doc, threads);
+    const marks = getExtensionDependencyFromEditor(editor, MarkStateExtension).output;
+
+    editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Ship in Q3 2027')));
+      },
+      { discrete: true },
+    );
+
+    const select = (needle: string) =>
+      editor.update(
+        () => {
+          const nodes = $getRoot().getAllTextNodes();
+          const full = nodes.map((n) => n.getTextContent()).join('');
+          const start = full.indexOf(needle);
+          const end = start + needle.length;
+          let pos = 0;
+          let anchor: { key: string; offset: number } | null = null;
+          let focus: { key: string; offset: number } | null = null;
+          for (const node of nodes) {
+            const len = node.getTextContentSize();
+            if (anchor === null && start >= pos && start <= pos + len) {
+              anchor = { key: node.getKey(), offset: start - pos };
+            }
+            if (focus === null && end >= pos && end <= pos + len) {
+              focus = { key: node.getKey(), offset: end - pos };
+            }
+            pos += len;
+          }
+          const sel = $createRangeSelection();
+          sel.anchor.set(anchor!.key, anchor!.offset, 'text');
+          sel.focus.set(focus!.key, focus!.offset, 'text');
+          $setSelection(sel);
+        },
+        { discrete: true },
+      );
+
+    select('Ship in Q3');
+    expect(attachAnchor('c1')).toBe(true);
+    select('Q3 2027');
+    expect(attachAnchor('c2')).toBe(true);
+
+    const overlap = editor.read(() => {
+      const q3 = $getRoot()
+        .getAllTextNodes()
+        .find((n) => n.getTextContent() === 'Q3')!;
+      return $getNodeMarkIDs(q3);
+    });
+    expect(overlap).toEqual(['c1', 'c2']);
+
+    setResolved('c1', true);
+    expect(marks.isMarkIDShown.peek()('c1')).toBe(false);
+    expect(marks.isMarkIDShown.peek()('c2')).toBe(true);
+
+    editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Replaced')));
+      },
+      { discrete: true },
+    );
+    expect(threads.get('c1')?.orphaned).toBe(true);
+    expect(threads.get('c2')?.orphaned).toBe(true);
+    dispose();
   });
 });
 

@@ -39,9 +39,21 @@ for the near-production version of the engine.
 - **Write together.** Rich text with headings, bold, italic, underline, strikethrough,
   inline code, links, bulleted, numbered and todo lists, quotes, code blocks (highlighted,
   with a language picker) and tables. Markdown shortcuts while typing; **Aa** in the bottom
-  dock for block types and formats; a ⌘K menu (New note, Copy link, Toggle theme, Switch
-  Editing / Suggesting, Insert table, Go home). Collaborators' carets show their name and
+  dock for block types and formats; a ⌘K menu (New note, Copy link, Toggle theme, Add comment,
+  Switch Editing / Suggesting, Insert table, Go home). Collaborators' carets show their name and
   colour, and their faces sit inside Share top right (D44).
+- **Comment on text.** Selecting non-empty text in the note offers a quiet floating Comment
+  button near the selection (also ⌘⌥M, Ctrl+Alt+M off Mac, or ⌘K → Add comment). Submitting
+  anchors the thread to the selected range through `@lexical/mark` (`markIds`) and stores the
+  thread in the note's `jot-comments` Yjs root, synced live across everyone on the note and
+  offline-ready. Open comment anchors show a warm highlight in the text; clicking a highlight
+  opens the side panel's `Comments` tab at that thread, and clicking a thread jumps back to its
+  anchor. Threads support inline replies, idempotent `+1` reactions, `Resolve` / `Reopen`
+  (hiding active highlights on resolved threads while keeping their anchors so reopening
+  restores them), and an `Open` / `Resolved` filter. If commented text is deleted, the thread
+  stays visible with its saved quote and a quiet "Original text removed" label, and remains
+  replyable and resolvable (D45). The dock's side panel toggle badge counts open comments plus
+  pending suggestions.
 - **Suggest instead of editing.** The dock's icon-only Suggesting pen (or ⌘⌥S, Ctrl+Alt+S off
   Mac) turns Suggesting on: what you type is underlined in green, what you delete stays,
   struck through in red, and replacing a word keeps both until someone decides. A compact
@@ -101,8 +113,9 @@ for the near-production version of the engine.
 - **Read how it works.** `/docs` is a short guide for Lexical developers: a quick start
   that opens a jot note in an editor of your own, how a note is stored in Yjs (with a live
   inspector: type, and watch the Yjs tree change), presence, offline merging, blame,
-  suggestions, the AI peer, size limits, the relay and server-side editing. Every code
-  block is a real, compiling file from the repo, or a declaration cut from one.
+  suggestions, comments (and the Yjs-root vs server-records storage boundary), the AI peer, size
+  limits, the relay and server-side editing. Every code block is a real, compiling file from the
+  repo, or a declaration cut from one.
 
 ## Promises
 
@@ -133,6 +146,6 @@ nofollow` and, with the links that create a note, disallowed in `robots.txt`; on
 
 ## Not in scope
 
-Accounts, permissions, version history, comments, search, export, private drafts, and
-keeping notes on the device: this device keeps only edits the server hasn't taken yet, and
-opening a note still needs the server. jot is a playground, not a place to keep things.
+Accounts, permissions, version history, search, export, private drafts, and keeping notes on
+the device: this device keeps only edits the server hasn't taken yet, and opening a note still
+needs the server. jot is a playground, not a place to keep things.

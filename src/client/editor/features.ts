@@ -4,6 +4,7 @@ import { AskAIDockItem, AskAISurface } from './ai/AskAI';
 import { ModelMenuItem, ModelPanel } from './ai/ModelPanel';
 import { BlameChip, BlameMenuToggle, BlameSurface } from './blame/Blame';
 import { CodeLanguagePicker } from './code/CodeLanguage';
+import { CommentsSurface } from './comments/Comments';
 import { ExampleBanner, ExampleSurface, ReplayDemoItem } from './example/Example';
 import { LocalCopiesMenuItem, LocalCopiesPanel } from './localCopies';
 import { RecoveryBanner, RecoveryMenuItem, RecoveryPanel } from './recovery/Recovery';
@@ -47,6 +48,8 @@ export interface NoteFeature {
 
 /** The features mounted on every note page, in order. */
 export const NOTE_FEATURES: readonly NoteFeature[] = [
+  // Comments (D45): selection Comment chip, mark click navigation, active highlight.
+  { id: 'comments', surface: CommentsSurface },
   // Suggesting mode (D39, D44): icon-only pen toggle + badge in dockStart, inline card in surface.
   {
     id: 'suggestions',

@@ -275,6 +275,16 @@ const PATHS = {
       <path d="M10 2.5v11" stroke="currentColor" strokeWidth="1.4" />
     </>
   ),
+  /** Comment (D45): a quiet speech bubble. */
+  comment: (
+    <path
+      d="M3 4.6A1.6 1.6 0 014.6 3h6.8A1.6 1.6 0 0113 4.6v4.8A1.6 1.6 0 0111.4 11H7.2L4.4 13.2V11h0A1.4 1.4 0 013 9.6z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+  ),
   spark: (
     <path d="M8 1.5l1.6 4.9 4.9 1.6-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z" fill="currentColor" />
   ),
