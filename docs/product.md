@@ -41,45 +41,50 @@ for the near-production version of the engine.
   with a language picker) and tables. Markdown shortcuts while typing; **Aa** in the bottom
   dock for block types and formats; a ⌘K menu (New note, Copy link, Toggle theme, Switch
   Editing / Suggesting, Insert table, Go home). Collaborators' carets show their name and
-  colour, and their avatars sit top right.
-- **Suggest instead of editing.** The dock's Suggesting toggle (or ⌘⌥S, Ctrl+Alt+S off Mac)
-  turns Suggesting on: what you type is underlined in green, what you delete stays, struck
-  through in red, and replacing a word keeps both until someone decides. Everyone on the
-  note sees the suggestion arrive with your name. Moving the caret into one (or pointing at
-  it, or ⌘⌥N / ⌘⌥P) opens a card: who suggested what, when, Accept and Reject (⌘⌥A, ⌘⌥R);
-  the dock's "3 suggestions" chip has Accept all and Reject all, which ask first. Decisions
-  are final: once one lands, nobody's undo reaches back past it. The note takes them one at
-  a time: if two people decide at once, the second is decided again on top of the first (or
-  told the first already settled the same suggestion). Deciding needs a connection.
-  Suggesting covers text within a line: new lines, formatting, block types, to-do boxes,
-  tables, code (its text and its language) and Ask AI wait for Editing, and the page says
-  so when something can't be suggested (D39).
+  colour, and their faces sit inside Share top right (D44).
+- **Suggest instead of editing.** The dock's icon-only Suggesting pen (or ⌘⌥S, Ctrl+Alt+S off
+  Mac) turns Suggesting on: what you type is underlined in green, what you delete stays,
+  struck through in red, and replacing a word keeps both until someone decides. A compact
+  numeric badge on the pen shows how many suggestions wait. Everyone on the note sees the
+  suggestion arrive with your name. Moving the caret into one (or pointing at it, or ⌘⌥N /
+  ⌘⌥P) opens an inline card: who suggested what, when, Accept and Reject (⌘⌥A, ⌘⌥R). Opening
+  the **side panel** (`Suggestions` tab) lists every pending suggestion in document order with
+  click-to-jump, per-item Accept and Reject, confirmed Accept all and Reject all when several
+  wait, and real decisions committed during this session with their room `#N` sequence number
+  (D39, D44). Decisions are final: once one lands, nobody's undo reaches back past it. The
+  note takes them one at a time: if two people decide at once, the second is decided again on
+  top of the first (or told the first already settled the same suggestion). Deciding needs a
+  connection. Suggesting covers text within a line: new lines, formatting, block types, to-do
+  boxes, tables, code (its text and its language) and Ask AI wait for Editing, and the page
+  says so when something can't be suggested (D39).
 - **See who wrote what.** ⋯ → Show blame underlines each person's text in their colour and
   puts a bar with their name beside each run of lines they wrote most of. A "Blame" chip
   in the dock opens the legend: each person's share in characters; a click on a name
   fades everyone else; Hide blame. Hovering text says who wrote it and when they were
   last active (for jot AI, who asked). Deleted text is not shown (D19).
-- **Ask AI.** "✦ Ask AI…" in the dock opens a field for an instruction ("Make it a list",
-  "Shorter", or anything). It applies to the selected blocks, or the block with the caret,
-  tinted while the field is open; nothing is sent until the person presses Ask. A model on
-  the device does the work, never a server: Chrome's built-in Gemini Nano on desktop Chrome
-  and Edge, or, wherever WebGPU runs (phones included), a small (300 MB) or larger (990 MB)
-  open model through WebLLM. jot picks the one that fits the device, and ⋯ → AI model
-  lets the person choose, see what each downloads and delete a download. A WebLLM model
-  downloads only after the person agrees ("Ask AI needs a 300 MB model on this device…
-  Download it?", with a mobile-data note on phones), with its progress in the field;
-  where no model can run, the field says why. The answer is written by **jot AI**, a
-  collaborator of its own in violet with a named caret, so everyone on the note sees the
-  edit arrive and blame credits jot AI with what it changed, asked by the person. It
-  doesn't rewrite tables, or blocks that hold suggestions until they are decided. One
-  request at a time; Esc or Stop cancels it (D21, D26).
-- **See the note's state.** The status pill says "Synced · 238 KB" (the note's Yjs size),
-  "Saving…" the moment you type, "Saved · 238 KB" once the server has acknowledged every
-  edit you made, "Connecting…", "Offline · saved on this device" (as soon as the browser
-  reports the network gone), "Saving 3 edits…" while reconnecting, or "Back online ·
-  merged". It never says Saved or Synced while an edit of yours is still on its way. ⋯ →
-  Note info shows the size against the 2 MB cap, who is here, and until when the note is
-  kept.
+- **Ask AI.** Clicking the dock's violet sparkle `✦` (or pressing ⌘J / Ctrl+J) morphs the
+  dock inline into a single-line prompt for an instruction ("Make it a list", "Shorter", or
+  anything; D44). It applies to the selected blocks, or the block with the caret, tinted
+  while open or running; nothing is sent until the person presses Ask. A model on the device
+  does the work, never a server: Chrome's built-in Gemini Nano on desktop Chrome and Edge,
+  or, wherever WebGPU runs (phones included), a small (300 MB) or larger (990 MB) open model
+  through WebLLM. jot picks the one that fits the device, and ⋯ → AI model (or the side
+  panel's `AI` tab) lets the person choose, see what each downloads and delete a download. A
+  WebLLM model downloads only after the person agrees in a card rising above the morphed dock
+  ("Ask AI needs a 300 MB model on this device… Download it?", with a mobile-data note on
+  phones), with live progress and Stop; where no model can run, the card says why. The answer
+  is written by **jot AI**, a collaborator of its own in violet with a named caret, so
+  everyone on the note sees the edit arrive and blame credits jot AI with what it changed,
+  asked by the person. It doesn't rewrite tables, or blocks that hold suggestions until they
+  are decided. One request at a time; Esc or Stop cancels it (D21, D26, D44).
+- **See the note's state.** The status pill shows the concise state alone: "Synced", "Saving…"
+  the moment you type, "Saved" once the server has acknowledged every edit you made,
+  "Connecting…", "Offline" (as soon as the browser reports the network gone, or "Offline · N
+  waiting" when this browser can't keep edits on this device), "Saving 3 edits…" while
+  reconnecting, "Back online · merged", "Note full", or "Read only" (D44). It never says Saved
+  or Synced while an edit of yours is still on its way. The note's Yjs size lives in the
+  pill's tooltip and in ⋯ → Note info, alongside the 2 MB cap meter, who is here, and until
+  when the note is kept.
 - **Work offline on purpose.** ⋯ → Work offline, or a click on the pill, disconnects the
   note and keeps it editable, so a merge can be tried: edit in two windows, then
   Reconnect; blame then shows for four seconds, so the merge is visible. Losing the network

@@ -54,10 +54,14 @@ test('edits typed offline survive a reload and then sync', async ({ context, bas
   await openNote(page, id);
   await editor(page).click();
   await page.keyboard.type('Before');
-  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
   await workOffline(page);
   await appendLine(page, 'Typed offline, then reloaded');
-  await expect(page.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(page.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(page.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · saved on this device/,
+  );
   // The server never saw it.
   expect(noteText(await readRawNote(baseURL!, id))).not.toContain('Typed offline');
 
@@ -65,7 +69,7 @@ test('edits typed offline survive a reload and then sync', async ({ context, bas
   // A reload (Work offline does not survive it): the page starts from what this
   // device kept, at the note's generation, and syncs it.
   await page.reload();
-  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, {
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/, {
     timeout: 15_000,
   });
   await expect(editor(page)).toContainText('Typed offline, then reloaded');
@@ -89,10 +93,14 @@ test('a tab closed with edits waiting, on a note that moved on, has them reappli
   await openNote(page, id);
   await editor(page).click();
   await page.keyboard.type('Shared start');
-  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
   await workOffline(page);
   await appendLine(page, 'Kept on this device');
-  await expect(page.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(page.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(page.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · saved on this device/,
+  );
   await settleWrites(page);
   await page.close();
 
@@ -104,7 +112,7 @@ test('a tab closed with edits waiting, on a note that moved on, has them reappli
   const back = await context.newPage();
   await openNote(back, id);
   await expect(editor(back)).toContainText('Kept on this device', { timeout: 15_000 });
-  await expect(back.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(back.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
   await expect
     .poll(async () => noteText(await readRawNote(baseURL!, id)))
     .toContain('Kept on this device');
@@ -114,7 +122,7 @@ test('a tab closed with edits waiting, on a note that moved on, has them reappli
   await expect(editor(elsewhere)).toContainText('Kept on this device');
   // Once: a reload reapplies nothing more.
   await back.reload();
-  await expect(back.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, {
+  await expect(back.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/, {
     timeout: 15_000,
   });
   await expect(editor(back).getByText('Kept on this device')).toHaveCount(1);
@@ -144,13 +152,13 @@ test('a line both sides changed goes in beside the note’s version, labelled, f
   theirs.on('websocket', (socket) => sockets.push(socket.url()));
   await replaceIncarnation(baseURL!, id);
   await expect.poll(() => sockets.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
-  await expect(theirs.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, {
+  await expect(theirs.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/, {
     timeout: 15_000,
   });
   await editor(theirs).click();
   await theirs.keyboard.press('ControlOrMeta+End');
   await theirs.keyboard.type(' (theirs)');
-  await expect(theirs.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(theirs.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
 
   await mine.getByRole('button', { name: 'Reconnect' }).click();
   // The note keeps its line; mine goes in at the top, in a quote under the label.
@@ -182,14 +190,14 @@ test('when the device refuses to store edits, the page says so and keeps them', 
   await openNote(page, id);
   await editor(page).click();
   await page.keyboard.type('Before');
-  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
   await workOffline(page);
   await appendLine(page, 'Only in this page');
   await expect(page.getByTestId('local-problem')).toContainText('storage for jot is full');
-  await expect(page.getByTestId('status-pill')).toHaveText(/^Offline · [1-9]\d* edits? waiting$/);
+  await expect(page.getByTestId('status-pill')).toHaveText(/^Offline · [1-9]\d* waiting$/);
   // Still editable, and the edits sync once the page reconnects.
   await page.getByRole('button', { name: 'Reconnect' }).click();
-  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, {
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/, {
     timeout: 15_000,
   });
   await expect(page.getByTestId('local-problem')).toHaveCount(0);

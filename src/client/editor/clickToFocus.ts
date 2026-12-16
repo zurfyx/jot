@@ -34,7 +34,7 @@ const OWN_PRESSES = [
 ].join(', ');
 
 /** Open overlays: a press outside one only closes it. */
-const OVERLAYS = '[data-popover], [data-command-scrim]';
+const OVERLAYS = '[data-popover], [data-command-scrim], [data-side-panel="sheet"]';
 
 /** How far a press may travel and still count as a click, not a drag. */
 const CLICK_SLOP_PX = 5;

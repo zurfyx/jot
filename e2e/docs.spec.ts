@@ -88,7 +88,7 @@ test("the quick start's openNote reads and writes a note through the relay", asy
   await openNote(jot, id);
   await editor(jot).click();
   await jot.keyboard.type('Written in jot');
-  await expect(jot.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await expect(jot.getByTestId('status-pill')).toHaveText('Saved');
 
   // The snippet as a page of your own would run it, on this relay: the dev
   // server serves its module as it is in the repo.
@@ -113,7 +113,7 @@ test("the quick start's copy of an expired note never brings its text back", asy
   await openNote(jot, id);
   await editor(jot).click();
   await jot.keyboard.type('From the first life');
-  await expect(jot.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await expect(jot.getByTestId('status-pill')).toHaveText('Saved');
   await jot.close();
 
   // Read the note without typing, go offline, and let the note expire.

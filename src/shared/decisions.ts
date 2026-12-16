@@ -84,7 +84,10 @@ export interface DecidedAnswer {
   status: DecidedStatus;
   /** The note's last decision number (after the commit, for DECIDED_ALLOWED). */
   seq: number;
-  /** For DECIDED_DENIED: the ids decided the other way, with their verdicts. */
+  /**
+   * For DECIDED_DENIED: the ids decided the other way, with their verdicts.
+   * For DECIDED_COMMIT: the ids committed by this decision, with their verdict.
+   */
   held: readonly HeldVerdict[];
   /** For DECIDED_COMMIT: the decision's update. */
   update?: Uint8Array;

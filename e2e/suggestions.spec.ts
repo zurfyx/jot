@@ -100,7 +100,7 @@ test('a suggestion reaches the other window with its author, and the other side 
   for (const page of [ana, bea]) {
     await expect(text(page).locator('del')).toHaveText('Q3');
     await expect(text(page).locator('ins')).toHaveText('Q4');
-    await expect(page.getByTestId('suggestions-chip')).toHaveText('1 suggestion');
+    await expect(page.getByTestId('suggest-badge')).toHaveText('1');
   }
   // Screen readers: the author and the card, at the text.
   await expect(text(bea).locator('del')).toHaveAttribute(
@@ -133,10 +133,10 @@ test('a suggestion reaches the other window with its author, and the other side 
   for (const page of [ana, bea]) {
     await expect(text(page)).toContainText('Ship in Q3 2027.');
     await expect(text(page).locator('del, ins')).toHaveCount(0);
-    await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
+    await expect(page.getByTestId('suggest-badge')).toHaveCount(0);
   }
   // The decider's page has nothing waiting: the room stored the decision.
-  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
 });
 
 test('accepting from the keyboard, refusals, and Accept all and Reject all', async ({
@@ -188,7 +188,7 @@ test('accepting from the keyboard, refusals, and Accept all and Reject all', asy
     await expect(text(page)).toContainText('Ship in Q4 2027.');
     await expect(text(page).locator('del, ins')).toHaveCount(0);
   }
-  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
 
   // Two more: a deletion of " 2027" and an insertion of "Plan" → "Plan B".
   await caretAtEnd(ana);
@@ -199,33 +199,32 @@ test('accepting from the keyboard, refusals, and Accept all and Reject all', asy
   await to(ana, 'start');
   await ana.keyboard.press('End');
   await ana.keyboard.type(' B');
-  await expect(bea.getByTestId('suggestions-chip')).toHaveText('2 suggestions');
+  await expect(bea.getByTestId('suggest-badge')).toHaveText('2');
 
-  // Accept all from Bea's chip: both at once.
-  await bea.getByTestId('suggestions-chip').click();
-  await bea.getByTestId('accept-all').click();
+  // Accept all from Bea's side panel: both at once.
+  await bea.getByTestId('panel-toggle').click();
+  await bea.getByTestId('panel-accept-all').click();
   await expect(bea.getByRole('group', { name: /Accept all 2 suggestions\?/ })).toBeVisible();
-  await bea.getByTestId('confirm-all').click();
+  await bea.getByTestId('panel-confirm-all').click();
   for (const page of [ana, bea]) {
     await expect(text(page)).toContainText('Plan B');
     await expect(text(page)).toContainText('Ship in Q4.');
     await expect(text(page).locator('del, ins')).toHaveCount(0);
   }
 
-  // And Reject all: Ana suggests two deletions, Bea rejects them both.
+  // And Reject all: Ana suggests two deletions, Bea rejects them both from the side panel.
   await caretAtEnd(ana);
   await ana.keyboard.press('Backspace');
   await to(ana, 'start');
   await ana.keyboard.press('End');
   await ana.keyboard.press('Backspace');
-  await expect(bea.getByTestId('suggestions-chip')).toHaveText('2 suggestions');
-  await bea.getByTestId('suggestions-chip').click();
-  await bea.getByTestId('reject-all').click();
-  await bea.getByTestId('confirm-all').click();
+  await expect(bea.getByTestId('suggest-badge')).toHaveText('2');
+  await bea.getByTestId('panel-reject-all').click();
+  await bea.getByTestId('panel-confirm-all').click();
   for (const page of [ana, bea]) {
     await expect(text(page)).toContainText('Plan B');
     await expect(text(page)).toContainText('Ship in Q4.');
-    await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
+    await expect(page.getByTestId('suggest-badge')).toHaveCount(0);
   }
 });
 
@@ -346,7 +345,7 @@ test("a decision clears every page's undo history: nothing before it comes back"
     await expect(text(page)).toContainText('Plan Bea');
     await expect(text(page)).toContainText('Ship in Q4 2027.');
     await expect(text(page).locator('del, ins')).toHaveCount(0);
-    await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
+    await expect(page.getByTestId('suggest-badge')).toHaveCount(0);
   }
   // What she types after it undoes as usual.
   await to(bea, 'start');
@@ -570,7 +569,7 @@ test('editing inside a code block is refused while suggesting, and the code stay
   );
   await expect(code).toHaveText('const total = 1;');
   await expect(editor(page).locator('del, ins')).toHaveCount(0);
-  await expect(page.getByTestId('suggestions-chip')).toHaveCount(0);
+  await expect(page.getByTestId('suggest-badge')).toHaveCount(0);
 });
 
 test('suggestions, their authors and the mode survive a reload', async ({
@@ -580,12 +579,12 @@ test('suggestions, their authors and the mode survive a reload', async ({
   const { ana, bea } = await setUp(context, otherContext);
   await suggestReplacement(ana);
   await expect(text(bea).locator('ins')).toHaveText('Q4');
-  await expect(ana.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await expect(ana.getByTestId('status-pill')).toHaveText('Saved');
 
   await ana.reload();
   await bea.reload();
-  await expect(ana.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
-  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(ana.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
+  await expect(bea.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
   await expect(ana.getByTestId('suggest-toggle')).toHaveAttribute('data-mode', 'suggesting');
   await expect(bea.getByTestId('suggest-toggle')).toHaveAttribute('data-mode', 'editing');
   for (const page of [ana, bea]) {
@@ -604,7 +603,7 @@ test('suggestions, their authors and the mode survive a reload', async ({
   }
   await ana.keyboard.type('b');
   await expect(text(bea).locator('ins')).toHaveText('Q4b');
-  await expect(bea.getByTestId('suggestions-chip')).toHaveText('1 suggestion');
+  await expect(bea.getByTestId('suggest-badge')).toHaveText('1');
 });
 
 test('Aa and Ask AI wait for Editing, and the mode switches from the keyboard', async ({

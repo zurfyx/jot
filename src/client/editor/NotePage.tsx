@@ -1,22 +1,30 @@
 import * as stylex from '@stylexjs/stylex';
 import { $getRoot, $isElementNode } from 'lexical';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { copyNoteLink, copyText, startNewNote } from './actions';
+import { aiState } from './ai/controller';
+import { isBusy } from './ai/AskAI';
 import { registerClickToFocus } from './clickToFocus';
 import { CommandMenu } from './CommandMenu';
 import { Dock, isMac } from './Dock';
 import { titleStyle } from './extensions';
 import { NOTE_FEATURES } from './features';
-import { Avatars } from './people';
 import { RemoteCarets } from './RemoteCarets';
 import { pushLegacyCopies } from './legacy';
 import { readOnlyMessage } from './readOnly';
 import { localProblemText, prepareNote, setAsideLoaded } from './offline';
 import { createNoteSession, type NoteSession } from './session';
+import {
+  DESKTOP_PANEL_QUERY,
+  DesktopPanelContext,
+  SidePanel,
+  type SidePanelTab,
+} from './SidePanel';
 import { $acceptedTextOf, copyableText } from './suggestions/readers';
 import { ShareButton } from './ShareButton';
 import { StatusPill } from './StatusPill';
+import { useMediaQuery } from './useMediaQuery';
 import { useRecentVisit } from './useRecentVisit';
 import { useEditable, useSignal } from './useSignal';
 import { colors, motion } from '../theme/tokens.stylex';
@@ -63,6 +71,9 @@ const styles = stylex.create({
     flexDirection: 'column',
     minHeight: stylex.firstThatWorks('100svh', '100vh'),
   },
+  pagePanel: {
+    paddingRight: '360px',
+  },
   chrome: {
     position: 'fixed',
     top: { default: '12px', [PHONE]: '10px' },
@@ -75,6 +86,9 @@ const styles = stylex.create({
     padding: '2px',
     borderRadius: '10px',
     backgroundColor: colors['--bg'],
+  },
+  chromePanel: {
+    right: '374px',
   },
   // The bottom padding lets the last line scroll up clear of the dock.
   column: {
@@ -158,7 +172,15 @@ export default function NotePage({ id }: { id: string }) {
   const [session, setSession] = useState<NoteSession | null>(null);
   // Bumped when a handoff is acknowledged (D34): the note opens afresh.
   const [generationKey, setGenerationKey] = useState(0);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<SidePanelTab>('suggestions');
+  const [panelViaKeyboard, setPanelViaKeyboard] = useState(false);
+  const desktop = useMediaQuery(DESKTOP_PANEL_QUERY);
   const pageRef = useRef<HTMLDivElement>(null);
+  const panelToggleRef = useRef<HTMLButtonElement>(null);
+  const returnPanelFocusRef = useRef(false);
+  const desktopPanel = session !== null && panelOpen && desktop;
+  const modalSheet = session !== null && panelOpen && !desktop;
 
   useEffect(() => {
     // The session is an external system (socket, document, editor) whose
@@ -210,6 +232,9 @@ export default function NotePage({ id }: { id: string }) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[data-side-panel="sheet"]') !== null) {
+        return;
+      }
       if (
         (isMac ? event.metaKey : event.ctrlKey) &&
         event.shiftKey &&
@@ -234,23 +259,87 @@ export default function NotePage({ id }: { id: string }) {
     return registerClickToFocus(page, session.editor);
   }, [session]);
 
+  const handleTogglePanel = useCallback(
+    (detail: number) => {
+      setPanelOpen((wasOpen) => {
+        if (wasOpen) {
+          return false;
+        }
+        setPanelViaKeyboard(detail === 0);
+        if (session !== null) {
+          const aiBusy = isBusy(aiState(session).phase.peek());
+          const hasPending = session.suggestions.pending.peek().length > 0;
+          if (aiBusy && !hasPending) {
+            setPanelTab('ai');
+          }
+        }
+        return true;
+      });
+    },
+    [session],
+  );
+
+  const handleClosePanel = useCallback((returnFocus = false) => {
+    returnPanelFocusRef.current = returnFocus;
+    setPanelOpen(false);
+  }, []);
+
+  // Restore focus to the panel toggle AFTER React commits panelOpen=false and
+  // removes `inert` from the dock (calling .focus() on an inert button is a no-op).
+  useEffect(() => {
+    if (!panelOpen && returnPanelFocusRef.current) {
+      returnPanelFocusRef.current = false;
+      panelToggleRef.current?.focus();
+    }
+  }, [panelOpen]);
+
   return (
     // data-note-page-root: present from the first render, before a session
     // exists; opening a note from the landing page waits for it (landing/open.ts).
-    <div {...stylex.props(styles.page)} ref={pageRef} data-note-page-root="">
-      <header {...stylex.props(styles.chrome)} data-own-press="">
+    <DesktopPanelContext.Provider value={desktopPanel}>
+      <div
+        {...stylex.props(styles.page, desktopPanel && styles.pagePanel)}
+        ref={pageRef}
+        data-note-page-root=""
+      >
+        <header
+          {...stylex.props(styles.chrome, desktopPanel && styles.chromePanel)}
+          data-own-press=""
+          inert={modalSheet}
+        >
+          {session && (
+            <>
+              <StatusPill session={session} />
+              <ShareButton session={session} />
+            </>
+          )}
+        </header>
+        <main {...stylex.props(styles.column)} inert={modalSheet}>
+          {session && <NoteBody session={session} />}
+        </main>
         {session && (
-          <>
-            <Avatars session={session} />
-            <StatusPill session={session} />
-            <ShareButton session={session} />
-          </>
+          <Dock
+            session={session}
+            panelOpen={panelOpen}
+            onTogglePanel={handleTogglePanel}
+            panelToggleRef={panelToggleRef}
+            inert={modalSheet}
+          />
         )}
-      </header>
-      <main {...stylex.props(styles.column)}>{session && <NoteBody session={session} />}</main>
-      {session && <Dock session={session} />}
-      {session && <CommandMenu session={session} />}
-    </div>
+        {session && (
+          <SidePanel
+            session={session}
+            open={panelOpen}
+            desktop={desktop}
+            tab={panelTab}
+            viaKeyboard={panelViaKeyboard}
+            onSelectTab={setPanelTab}
+            onClose={handleClosePanel}
+          />
+        )}
+        {session && <CommandMenu session={session} />}
+      </div>
+    </DesktopPanelContext.Provider>
   );
 }
 

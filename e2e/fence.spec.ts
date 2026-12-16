@@ -65,7 +65,11 @@ test('a page offline while its note moved on keeps its edits on this device and 
 
   await workOffline(b);
   await appendLine(b, 'Written offline by B');
-  await expect(b.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(b.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(b.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · saved on this device/,
+  );
 
   // A was online: it reconnects (stale: its document belongs to the earlier
   // generation), has nothing of its own to keep, and opens the note afresh.
@@ -73,14 +77,14 @@ test('a page offline while its note moved on keeps its edits on this device and 
   a.on('websocket', (socket) => sockets.push(socket.url()));
   await replaceIncarnation(baseURL!, id);
   await expect.poll(() => sockets.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
-  await expect(a.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, { timeout: 15_000 });
+  await expect(a.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/, { timeout: 15_000 });
   await expect(editor(a)).toHaveAttribute('contenteditable', 'true');
   await appendLine(a, 'Written online by A');
 
   await b.getByRole('button', { name: 'Reconnect' }).click();
   // B's edits were made against the earlier generation: never synced, but kept
   // on this device and written into the note as leftovers (D38), as one edit of B's.
-  await expect(b.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, { timeout: 15_000 });
+  await expect(b.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/, { timeout: 15_000 });
   await expect(editor(b)).toContainText('Written online by A');
   await expect(editor(b)).toContainText('Written offline by B');
   await expect(editor(a)).toContainText('Written offline by B');
@@ -111,7 +115,7 @@ test('with no store on this device, the edits go to the note and wait there for 
   await openNote(b, id);
   await editor(b).click();
   await b.keyboard.type('Shared start');
-  await expect(b.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(b.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
   await workOffline(b);
   await appendLine(b, 'Written offline by B');
   await replaceIncarnation(baseURL!, id);
@@ -204,7 +208,7 @@ test('a client from before the fence is captured on a new note: read only, its t
 
   // The page sees it under ⋯ → Offline edits, as another visitor's.
   await page.reload();
-  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, {
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/, {
     timeout: 15_000,
   });
   await page.getByTestId('dock').getByRole('button', { name: 'More' }).click();

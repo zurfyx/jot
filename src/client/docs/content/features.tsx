@@ -151,11 +151,13 @@ export function Suggestions() {
       </P>
       <Code source={SNIPPETS.suggestions} />
       <P>
-        In a note, the dock's Suggesting switch (or ⌘⌥S, Ctrl+Alt+S off Mac) turns it on for that
-        page: what you type is underlined, and what you delete stays, struck through. Moving the
-        caret into a suggestion, or pointing at it, opens a card with who suggested what and when,
-        and Accept and Reject (⌘⌥A, ⌘⌥R; ⌘⌥N and ⌘⌥P move between suggestions). The dock's "3
-        suggestions" chip has Accept all and Reject all, which ask first.
+        In a note, the dock's Suggesting pen (or ⌘⌥S, Ctrl+Alt+S off Mac) turns it on for that page:
+        what you type is underlined, what you delete stays, struck through, and a badge on the pen
+        counts pending suggestions. Moving the caret into a suggestion, or pointing at it, opens a
+        card with who suggested what and when, and Accept and Reject (⌘⌥A, ⌘⌥R; ⌘⌥N and ⌘⌥P move
+        between suggestions). The side panel lists pending suggestions in document order with Accept
+        all and Reject all behind a confirmation, and logs each room-committed decision with its
+        number.
       </P>
       <H2>Stored as paired runs</H2>
       <P>
@@ -406,7 +408,7 @@ export function Size() {
         by the larger of the two (<Source path="src/client/editor/session.ts">session.ts</Source>).
       </P>
       <P>
-        The status pill shows it ("Synced · 238 KB"), and ⋯ → Note info shows it against the cap
+        The status pill shows the size in its tooltip, and ⋯ → Note info shows it against the cap
         with a meter. Both turn amber at 1.6 MB and red when the note is full.
       </P>
       <H2>Checking every update cheaply</H2>

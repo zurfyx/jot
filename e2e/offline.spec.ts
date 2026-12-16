@@ -27,17 +27,29 @@ test('Work offline in two windows, then reconnecting merges both sides', async (
   await expect(editor(b)).toContainText('Plan');
 
   await workOffline(a);
-  await expect(a.getByTestId('status-pill')).toHaveText('Offline · no edits waiting');
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(a.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · no edits waiting/,
+  );
   await expect(a.getByTestId('status-pill')).toHaveAttribute('aria-pressed', 'true');
   await expect(a.getByRole('button', { name: 'Reconnect' })).toBeVisible();
   // The pill toggles it too.
   await b.getByTestId('status-pill').click();
-  await expect(b.getByTestId('status-pill')).toHaveText('Offline · no edits waiting');
+  await expect(b.getByTestId('status-pill')).toHaveText('Offline');
 
   await appendLine(a, 'From A, offline');
   await appendLine(b, 'From B, offline');
-  await expect(a.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
-  await expect(b.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(a.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · saved on this device/,
+  );
+  await expect(b.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(b.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · saved on this device/,
+  );
   await expect(editor(a)).not.toContainText('From B');
   await expect(editor(b)).not.toContainText('From A');
   // Both stay editable while offline.
@@ -54,7 +66,7 @@ test('Work offline in two windows, then reconnecting merges both sides', async (
     .poll(async () => (await editor(a).innerText()) === (await editor(b).innerText()))
     .toBe(true);
   // The flash ends after about four seconds; A's edits are on the server.
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Saved · /, { timeout: 8000 });
+  await expect(a.getByTestId('status-pill')).toHaveText('Saved', { timeout: 8000 });
 });
 
 test('the browser coming back online does not end Work offline', async ({ page }) => {
@@ -62,7 +74,7 @@ test('the browser coming back online does not end Work offline', async ({ page }
   await workOffline(page);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForTimeout(500);
-  await expect(page.getByTestId('status-pill')).toHaveText('Offline · no edits waiting');
+  await expect(page.getByTestId('status-pill')).toHaveText('Offline');
 });
 
 test('reconnecting is not "merged" until the server confirms the edits', async ({ context }) => {
@@ -75,7 +87,11 @@ test('reconnecting is not "merged" until the server confirms the edits', async (
 
   await workOffline(a);
   await appendLine(a, 'Held back');
-  await expect(a.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(a.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · saved on this device/,
+  );
 
   // The server syncs A, but A's edits don't reach it yet.
   socket.hold = true;
@@ -109,7 +125,11 @@ test('edits a dead link swallowed count as waiting once the drop is noticed', as
   await expect(a.getByTestId('status-pill')).toHaveText('Saving…');
   // Then the drop is noticed.
   link.drop();
-  await expect(a.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(a.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · saved on this device/,
+  );
   await expect(editor(b)).not.toContainText('Typed into a dead link');
 
   link.restore();

@@ -135,6 +135,58 @@ export function ModelMenuItem({ open }: { session: NoteSession; open: () => void
 }
 
 /**
+ * The interactive model list, shared by ⋯ → AI model and the side panel's AI
+ * tab (D26, D44): probes the device, shows live cache/download states, lets the
+ * person choose a model or delete a cached WebLLM download.
+ */
+export function ModelPicker({
+  session,
+  radioName = 'jot-ai-model',
+}: {
+  session: NoteSession;
+  radioName?: string;
+}) {
+  const models = aiModels();
+  const device = useSignal(models.device);
+  const chosen = useSignal(models.chosen);
+  useSignal(models.cache);
+  const phase = useSignal(aiState(session).phase);
+  const [deleting, setDeleting] = useState<ModelId | null>(null);
+  useEffect(() => {
+    void models.probe().then(() => models.refreshCache());
+  }, [models]);
+  // A download that ends while the picker is open changes what is cached.
+  const downloading = phase.kind === 'downloading';
+  useEffect(() => {
+    if (!downloading) {
+      void models.refreshCache();
+    }
+  }, [models, downloading]);
+  const busy = phase.kind === 'downloading' || phase.kind === 'thinking';
+
+  if (device === null) {
+    return <p {...stylex.props(infoStyles.muted)}>Looking at this device…</p>;
+  }
+  return (
+    <ModelList
+      device={device}
+      chosen={chosen}
+      downloading={phase.kind === 'downloading' ? phase : null}
+      busy={busy}
+      deleting={deleting}
+      radioName={radioName}
+      onDelete={(id) => {
+        setDeleting(id);
+        models
+          .remove(id)
+          .catch((error: unknown) => console.warn('jot: could not delete the model', error))
+          .finally(() => setDeleting(null));
+      }}
+    />
+  );
+}
+
+/**
  * The AI model setting (D26): the three models, where each runs, its
  * download and its state here. Choosing one is remembered in this browser;
  * a downloaded WebLLM model can be deleted from it.
@@ -146,29 +198,12 @@ export function ModelPanel({
   session: NoteSession;
   viaKeyboard: boolean;
 }) {
-  const models = aiModels();
-  const device = useSignal(models.device);
-  const chosen = useSignal(models.chosen);
-  useSignal(models.cache);
-  const phase = useSignal(aiState(session).phase);
-  const [deleting, setDeleting] = useState<ModelId | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    void models.probe().then(() => models.refreshCache());
-  }, [models]);
-  // A download that ends while the panel is open changes what is cached.
-  const downloading = phase.kind === 'downloading';
-  useEffect(() => {
-    if (!downloading) {
-      void models.refreshCache();
-    }
-  }, [models, downloading]);
   useEffect(() => {
     if (viaKeyboard) {
       ref.current?.focus();
     }
   }, [viaKeyboard]);
-  const busy = phase.kind === 'downloading' || phase.kind === 'thinking';
 
   return (
     <div
@@ -183,24 +218,7 @@ export function ModelPanel({
       <p {...stylex.props(styles.lede)}>
         Ask AI's model runs on this device, so your text never leaves it.
       </p>
-      {device === null ? (
-        <p {...stylex.props(infoStyles.muted)}>Looking at this device…</p>
-      ) : (
-        <ModelList
-          device={device}
-          chosen={chosen}
-          downloading={phase.kind === 'downloading' ? phase : null}
-          busy={busy}
-          deleting={deleting}
-          onDelete={(id) => {
-            setDeleting(id);
-            models
-              .remove(id)
-              .catch((error: unknown) => console.warn('jot: could not delete the model', error))
-              .finally(() => setDeleting(null));
-          }}
-        />
-      )}
+      <ModelPicker session={session} />
     </div>
   );
 }
@@ -211,6 +229,7 @@ function ModelList({
   downloading,
   busy,
   deleting,
+  radioName,
   onDelete,
 }: {
   device: Device;
@@ -218,6 +237,7 @@ function ModelList({
   downloading: { model: string; loading: boolean; progress: number | null } | null;
   busy: boolean;
   deleting: ModelId | null;
+  radioName: string;
   onDelete: (id: ModelId) => void;
 }) {
   const models = aiModels();
@@ -245,7 +265,7 @@ function ModelList({
               <input
                 type="radio"
                 {...stylex.props(styles.radio)}
-                name="jot-ai-model"
+                name={radioName}
                 value={id}
                 checked={active === id}
                 disabled={unsupported}

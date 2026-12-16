@@ -100,14 +100,15 @@ async function steadyPill(page: Page): Promise<void> {
   if ((await pill.count()) === 0) {
     return;
   }
-  let last = await pill.innerText();
+  const read = async () => `${await pill.innerText()}|${(await pill.getAttribute('title')) ?? ''}`;
+  let last = await read();
   let steadyFor = 0;
   for (let waited = 0; steadyFor < 3000; waited += 500) {
     if (waited >= 20_000) {
       throw new Error(`The status pill never settled in 20 s; it last read "${last}".`);
     }
     await page.waitForTimeout(500);
-    const now = await pill.innerText();
+    const now = await read();
     steadyFor = now === last ? steadyFor + 500 : 0;
     last = now;
   }

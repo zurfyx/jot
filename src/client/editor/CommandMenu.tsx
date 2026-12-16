@@ -134,6 +134,9 @@ export function CommandMenu({ session }: { session: NoteSession }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[data-side-panel="sheet"]') !== null) {
+        return;
+      }
       if ((isMac ? event.metaKey : event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setOpen((value) => !value);

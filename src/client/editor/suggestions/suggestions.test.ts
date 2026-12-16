@@ -68,7 +68,10 @@ import {
  */
 function relay() {
   const server = createYDoc();
-  type Event = { update: Uint8Array } | { seq: number } | { commit: Uint8Array; seq: number };
+  type Event =
+    | { update: Uint8Array }
+    | { seq: number }
+    | { commit: Uint8Array; seq: number; held: readonly { id: string; verdict: Verdict }[] };
   const delivered: ((doc: Y.Doc, event: Event) => void)[] = [];
   const pages: {
     doc: Y.Doc;
@@ -117,7 +120,11 @@ function relay() {
     }
     seq++;
     committed.push({ seq, verdict: request.verdict, ids: request.ids });
-    const commit = { commit: request.update, seq };
+    const commit = {
+      commit: request.update,
+      seq,
+      held: request.ids.map((id) => ({ id, verdict: request.verdict })),
+    };
     queueMicrotask(() => send(commit));
     return { request: request.request, status: DECIDED_ALLOWED, seq, held: [] };
   };
@@ -163,7 +170,7 @@ function relay() {
                   request: 0,
                   status: DECIDED_COMMIT,
                   seq: event.seq,
-                  held: [],
+                  held: event.held,
                   update: event.commit,
                 }),
               );
@@ -673,6 +680,186 @@ describe('the controller (D39)', () => {
     expect(suggestions.pending.peek()).toEqual(['raw/id']);
     expect(suggestions.notice.peek()?.text).toBe('2 suggestions accepted.');
     suggestions.dispose();
+  });
+
+  it('orders pending suggestions in document order, focuses a suggestion, and logs real room-committed decisions on both pages (D44)', async () => {
+    const room = relay();
+    const ana = page(room, 'ana');
+    const bea = page(room, 'bea');
+    writeEntry(ana.doc, ana.doc.clientID, {
+      personId: 'ana',
+      name: 'Ana',
+      color: 1,
+      kind: 'person',
+      seen: 1,
+    });
+    // Two paragraphs: mark the SECOND paragraph first, then the FIRST paragraph.
+    ana.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('First Q1Q2')))
+          .append($createParagraphNode().append($createTextNode('Second Q3Q4')));
+      },
+      { discrete: true },
+    );
+    ana.editor.update(
+      () => {
+        const second = $textNodeStarting('Second Q3Q4');
+        const at = second.getTextContent().indexOf('Q3Q4');
+        $addMarkID(SuggestedDeletionExtension, 'sSecond', $range(second, at, at + 2));
+        $addMarkID(SuggestedInsertionExtension, 'sSecond', $range($textNodeStarting('Q4'), 0, 2));
+      },
+      { discrete: true },
+    );
+    ana.editor.update(
+      () => {
+        const first = $textNodeStarting('First Q1Q2');
+        const at = first.getTextContent().indexOf('Q1Q2');
+        $addMarkID(SuggestedDeletionExtension, 'sFirst', $range(first, at, at + 2));
+        $addMarkID(SuggestedInsertionExtension, 'sFirst', $range($textNodeStarting('Q2'), 0, 2));
+      },
+      { discrete: true },
+    );
+    writeRecords(ana.doc, ['sSecond', 'sFirst'], 'ana');
+    await settle();
+
+    // Document order puts sFirst before sSecond, regardless of creation order.
+    expect(bea.suggestions.orderedPending().map((d) => d.id)).toEqual(['sFirst', 'sSecond']);
+    expect(bea.suggestions.decided.peek()).toEqual([]);
+    expect(ana.suggestions.decided.peek()).toEqual([]);
+
+    // focus(id) moves the selection into the chosen suggestion.
+    expect(bea.suggestions.focus('sSecond')).toBe(true);
+    expect(bea.suggestions.focus('sMissing')).toBe(false);
+
+    // Bea accepts sFirst (#1), then Ana rejects sSecond (#2).
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['sFirst']);
+    await settle();
+    expect(bea.suggestions.decided.peek()).toHaveLength(1);
+    expect(bea.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 1,
+      verdict: 'accepted',
+      by: 'You',
+    });
+    expect(bea.suggestions.decided.peek()[0]!.items[0]).toMatchObject({
+      id: 'sFirst',
+      author: 'Ana',
+      deletedText: 'Q1',
+      insertedText: 'Q2',
+    });
+    // Ana received the room commit (#1) and inferred the real verdict without duplicates.
+    expect(ana.suggestions.decided.peek()).toHaveLength(1);
+    expect(ana.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 1,
+      verdict: 'accepted',
+      by: null,
+    });
+
+    await ana.suggestions.decide(VERDICT_REJECT, ['sSecond']);
+    await settle();
+    expect(ana.suggestions.decided.peek().map((d) => [d.seq, d.verdict, d.by])).toEqual([
+      [2, 'rejected', 'You'],
+      [1, 'accepted', null],
+    ]);
+    expect(bea.suggestions.decided.peek().map((d) => [d.seq, d.verdict, d.by])).toEqual([
+      [2, 'rejected', null],
+      [1, 'accepted', 'You'],
+    ]);
+    ana.suggestions.dispose();
+    bea.suggestions.dispose();
+  });
+
+  it('reports exact remote verdicts for overlapping insert+delete and repeated substrings (D44)', async () => {
+    const net = relay();
+    const ana = page(net, 'ana');
+    const bea = page(net, 'bea');
+
+    // Repro 1: Ana suggests inserting "draft", Bea deletes that insertion under
+    // sDel, then Bea accepts sDel. Both pages must record "accepted" at #1.
+    ana.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Keep draft here.')));
+        const text = $textNodeStarting('Keep draft here.');
+        const at = text.getTextContent().indexOf('draft');
+        $addMarkID(SuggestedInsertionExtension, 'sIns', $range(text, at, at + 5));
+        $addMarkID(SuggestedDeletionExtension, 'sDel', $range($textNodeStarting('draft'), 0, 5));
+      },
+      { discrete: true },
+    );
+    writeRecords(ana.doc, ['sIns', 'sDel'], 'ana');
+    await settle();
+
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['sDel']);
+    await settle();
+    expect(bea.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 1,
+      verdict: 'accepted',
+      by: 'You',
+    });
+    expect(ana.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 1,
+      verdict: 'accepted',
+      by: null,
+    });
+    expect(ana.suggestions.decided.peek()[0]!.items.map((item) => item.id)).toEqual(['sDel']);
+
+    // Repro 2: repeated substring "Say onnononno now." with "on" -> "no"
+    // replacements: both accepting (#2) and rejecting (#3) must report the
+    // exact room verdict to the remote peer.
+    ana.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Say onnononno now.')));
+        // Mark the second "onno" (indices 9..11 = "on", 11..13 = "no") as sRep1
+        // and the first "onno" (indices 4..6 = "on", 6..8 = "no") as sRep2.
+        const text = $textNodeStarting('Say onnononno now.');
+        $addMarkID(SuggestedDeletionExtension, 'sRep1', $range(text, 9, 11));
+        $addMarkID(
+          SuggestedInsertionExtension,
+          'sRep1',
+          $range($textNodeStarting('no now.'), 0, 2),
+        );
+        const head = $textNodeStarting('Say onnon');
+        $addMarkID(SuggestedDeletionExtension, 'sRep2', $range(head, 4, 6));
+        $addMarkID(SuggestedInsertionExtension, 'sRep2', $range($textNodeStarting('non'), 0, 2));
+      },
+      { discrete: true },
+    );
+    writeRecords(ana.doc, ['sRep1', 'sRep2'], 'ana');
+    await settle();
+
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['sRep1']);
+    await settle();
+    expect(bea.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 2,
+      verdict: 'accepted',
+      by: 'You',
+    });
+    expect(ana.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 2,
+      verdict: 'accepted',
+      by: null,
+    });
+
+    await bea.suggestions.decide(VERDICT_REJECT, ['sRep2']);
+    await settle();
+    expect(bea.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 3,
+      verdict: 'rejected',
+      by: 'You',
+    });
+    expect(ana.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 3,
+      verdict: 'rejected',
+      by: null,
+    });
+
+    ana.suggestions.dispose();
+    bea.suggestions.dispose();
   });
 });
 

@@ -38,6 +38,8 @@ import type { WebsocketProvider } from '@y/websocket';
 import * as Y from '@y/y';
 import {
   $getNodeByKey,
+  $isElementNode,
+  $isTextNode,
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
   KEY_SPACE_COMMAND,
@@ -46,7 +48,12 @@ import {
   mergeRegister,
 } from 'lexical';
 
-import { isSuggestionId, MAX_DECISION_IDS, type Verdict } from '../../../shared/decisions';
+import {
+  type HeldVerdict,
+  isSuggestionId,
+  MAX_DECISION_IDS,
+  type Verdict,
+} from '../../../shared/decisions';
 import {
   DECIDED_ALLOWED,
   DECIDED_DENIED,
@@ -77,7 +84,7 @@ import {
 /** What a suggestion does: a replacement is a deletion and an insertion under one id. */
 export type SuggestionKindLabel = 'insertion' | 'deletion' | 'replacement';
 
-/** One suggestion, as the card and the live region tell it. */
+/** One suggestion, as the card, the side panel and the live region tell it. */
 export interface SuggestionDetails {
   id: string;
   kind: SuggestionKindLabel;
@@ -89,8 +96,30 @@ export interface SuggestionDetails {
   color: number | null;
   /** Unix seconds; 0 when unknown. */
   at: number;
-  /** The first leaf's node key, to place the card. */
+  /** The first leaf's node key, to place the card and jump to it. */
   firstKey: string | null;
+}
+
+/** Snapshot of one suggestion settled by a room-committed decision during this session. */
+export interface DecidedItem {
+  id: string;
+  kind: SuggestionKindLabel;
+  author: string;
+  color: number | null;
+  deletedText: string;
+  insertedText: string;
+}
+
+/** One real room-committed decision observed during this session (D39, D44). */
+export interface DecidedEntry {
+  /** The room's real `decision_seq` number (#N). */
+  seq: number;
+  verdict: 'accepted' | 'rejected' | 'decided';
+  /** 'You' for decisions this page committed; null when committed by another client. */
+  by: string | null;
+  /** Unix seconds when the commit arrived in this session. */
+  at: number;
+  items: readonly DecidedItem[];
 }
 
 /** A short message shown near the dock and read by screen readers. */
@@ -107,14 +136,20 @@ export interface Suggestions {
   setSuggesting(on: boolean): void;
   /** Every pending suggestion id in the note. */
   pending: ReadonlySignal<readonly string[]>;
+  /** Real decisions committed by the room during this session, newest first. */
+  decided: ReadonlySignal<readonly DecidedEntry[]>;
   /** The suggestions at the caret (`@lexical/mark`'s), or null. */
   atSelection: ReadonlySignal<SuggestionAtSelection | null>;
-  /** Changes when records or names change: the card reads details again. */
+  /** Changes when records or names change: the card and panel read details again. */
   revision: ReadonlySignal<number>;
   notice: ReadonlySignal<SuggestionNotice | null>;
   /** A decision is on its way to the room. */
   deciding: ReadonlySignal<boolean>;
   details(id: string): SuggestionDetails | null;
+  /** Every pending suggestion's details, sorted in document order. */
+  orderedPending(): SuggestionDetails[];
+  /** Places the caret at suggestion `id` and scrolls it into view. */
+  focus(id: string): boolean;
   /** Asks the room, then applies what it allows. Never throws. */
   decide(verdict: Verdict, ids: readonly string[]): Promise<void>;
   /** Accept all or Reject all: every pending suggestion, together. */
@@ -140,6 +175,9 @@ const STORAGE_PREFIX = 'jot:suggesting:';
 /** How long a decision may wait for the room before the page says so. */
 export const DECISION_TIMEOUT_MS = 8000;
 
+/** Maximum session decisions kept in memory for the side panel. */
+const MAX_SESSION_DECIDED = 50;
+
 function storedMode(noteId: string): boolean {
   try {
     return sessionStorage.getItem(STORAGE_PREFIX + noteId) === '1';
@@ -163,6 +201,29 @@ function storeMode(noteId: string, on: boolean): void {
 /** Leaves in document order. */
 function $sorted(nodes: LexicalNode[]): LexicalNode[] {
   return nodes.sort((a, b) => (a === b ? 0 : a.isBefore(b) ? -1 : 1));
+}
+
+function toDecidedItem(d: SuggestionDetails): DecidedItem {
+  return {
+    id: d.id,
+    kind: d.kind,
+    author: d.author,
+    color: d.color,
+    deletedText: d.deletedText,
+    insertedText: d.insertedText,
+  };
+}
+
+/** Exact verdict reported by the room in DECIDED_COMMIT's `held` list. */
+function commitVerdict(held: readonly HeldVerdict[]): 'accepted' | 'rejected' | 'decided' {
+  if (held.length === 0) {
+    return 'decided';
+  }
+  const first = held[0]!.verdict;
+  if (held.every((entry) => entry.verdict === first)) {
+    return first === VERDICT_ACCEPT ? 'accepted' : 'rejected';
+  }
+  return 'decided';
 }
 
 /**
@@ -247,10 +308,6 @@ export function createSuggestions({
   // A decision that lands (another page's, or this one's) is final: this
   // page's undo and redo forget everything before it (D39).
   const forgetHistory = () => binding?.undoManager?.clear();
-  const channel: DecisionChannel = createDecisionChannel(provider, {
-    apply: (update) => Y.applyUpdate(doc, update, provider),
-    landed: forgetHistory,
-  });
   const writer = createYWriter('jot decisions');
 
   let records: Map<string, SuggestionRecord> = readRecords(doc);
@@ -260,9 +317,26 @@ export function createSuggestions({
   const notice = signal<SuggestionNotice | null>(null);
   const atSelection = signal<SuggestionAtSelection | null>(null);
   const deciding = signal(false);
+  const decided = signal<readonly DecidedEntry[]>([]);
   let noticeSeq = 0;
   const say = (text: string) => {
     notice.value = { seq: ++noticeSeq, text };
+  };
+
+  const recordDecided = (entry: DecidedEntry) => {
+    const current = decided.peek();
+    const existing = current.findIndex((item) => item.seq === entry.seq);
+    if (existing >= 0) {
+      // A local commit carries exact verdict and "You"; upgrade an earlier
+      // apply-time inference for the same room sequence number.
+      if (current[existing]!.by === null && entry.by !== null) {
+        const next = current.slice();
+        next[existing] = entry;
+        decided.value = next;
+      }
+      return;
+    }
+    decided.value = [entry, ...current].slice(0, MAX_SESSION_DECIDED);
   };
 
   // A record is this browser's only when it names this person and one of
@@ -286,6 +360,178 @@ export function createSuggestions({
     const person = record.personId === personId ? undefined : registry.people.get(record.personId);
     return { name: person?.name ?? 'Someone', color: person?.color ?? null, at: record.at };
   };
+
+  const inNote = (id: string) =>
+    insertions.markIDNodeKeys.peek().has(id) || deletions.markIDNodeKeys.peek().has(id);
+
+  const pending = computed(() => {
+    const ids = new Set<string>([
+      ...insertions.markIDNodeKeys.value.keys(),
+      ...deletions.markIDNodeKeys.value.keys(),
+    ]);
+    return [...ids];
+  });
+
+  const details = (id: string): SuggestionDetails | null => {
+    const deletionKeys = deletions.markIDNodeKeys.peek().get(id) ?? [];
+    const insertionKeys = insertions.markIDNodeKeys.peek().get(id) ?? [];
+    if (deletionKeys.length === 0 && insertionKeys.length === 0) {
+      return null;
+    }
+    const texts = editor.getEditorState().read(() => {
+      const read = (keys: readonly string[]) =>
+        $sorted(keys.map((key) => $getNodeByKey(key)).filter((n): n is LexicalNode => n !== null));
+      const deleted = read(deletionKeys);
+      const inserted = read(insertionKeys);
+      const all = $sorted([...deleted, ...inserted]);
+      return {
+        deletedText: deleted.map((n) => n.getTextContent()).join(''),
+        insertedText: inserted.map((n) => n.getTextContent()).join(''),
+        firstKey: all[0]?.getKey() ?? null,
+      };
+    });
+    const author = authorOf(id);
+    return {
+      id,
+      kind:
+        deletionKeys.length > 0 && insertionKeys.length > 0
+          ? 'replacement'
+          : deletionKeys.length > 0
+            ? 'deletion'
+            : 'insertion',
+      ...texts,
+      author: author.name,
+      color: author.color,
+      at: author.at,
+    };
+  };
+
+  const orderedPending = (): SuggestionDetails[] => {
+    const ids = pending.peek();
+    if (ids.length === 0) {
+      return [];
+    }
+    const delMap = deletions.markIDNodeKeys.peek();
+    const insMap = insertions.markIDNodeKeys.peek();
+    return editor.getEditorState().read(() => {
+      const items: { details: SuggestionDetails; first: LexicalNode | null }[] = [];
+      for (const id of ids) {
+        const deletionKeys = delMap.get(id) ?? [];
+        const insertionKeys = insMap.get(id) ?? [];
+        if (deletionKeys.length === 0 && insertionKeys.length === 0) {
+          continue;
+        }
+        const read = (keys: readonly string[]) =>
+          $sorted(
+            keys.map((key) => $getNodeByKey(key)).filter((n): n is LexicalNode => n !== null),
+          );
+        const deleted = read(deletionKeys);
+        const inserted = read(insertionKeys);
+        const all = $sorted([...deleted, ...inserted]);
+        const first = all[0] ?? null;
+        const author = authorOf(id);
+        items.push({
+          first,
+          details: {
+            id,
+            kind:
+              deletionKeys.length > 0 && insertionKeys.length > 0
+                ? 'replacement'
+                : deletionKeys.length > 0
+                  ? 'deletion'
+                  : 'insertion',
+            deletedText: deleted.map((n) => n.getTextContent()).join(''),
+            insertedText: inserted.map((n) => n.getTextContent()).join(''),
+            firstKey: first?.getKey() ?? null,
+            author: author.name,
+            color: author.color,
+            at: author.at,
+          },
+        });
+      }
+      items.sort((a, b) => {
+        if (a.first === b.first) {
+          return 0;
+        }
+        if (a.first === null) {
+          return 1;
+        }
+        if (b.first === null) {
+          return -1;
+        }
+        return a.first.isBefore(b.first) ? -1 : 1;
+      });
+      return items.map((entry) => entry.details);
+    });
+  };
+
+  const focus = (id: string): boolean => {
+    const deletionKeys = deletions.markIDNodeKeys.peek().get(id) ?? [];
+    const insertionKeys = insertions.markIDNodeKeys.peek().get(id) ?? [];
+    const keys = [...deletionKeys, ...insertionKeys];
+    if (keys.length === 0) {
+      return false;
+    }
+    let firstKey: string | null = null;
+    editor.update(
+      () => {
+        const nodes = $sorted(
+          keys.map((key) => $getNodeByKey(key)).filter((n): n is LexicalNode => n !== null),
+        );
+        const first = nodes[0];
+        if (first === undefined) {
+          return;
+        }
+        firstKey = first.getKey();
+        if ($isTextNode(first)) {
+          first.select(0, 0);
+        } else if ($isElementNode(first)) {
+          first.selectStart();
+        } else {
+          first.selectPrevious();
+        }
+      },
+      { discrete: true },
+    );
+    if (firstKey === null) {
+      return false;
+    }
+    editor.focus();
+    const element = editor.getElementByKey(firstKey);
+    if (element !== null && typeof element.scrollIntoView === 'function') {
+      const reduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      element.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
+    }
+    return true;
+  };
+
+  const channel: DecisionChannel = createDecisionChannel(provider, {
+    apply: (update, seq, held) => {
+      const alreadyRecorded = decided.peek().some((entry) => entry.seq === seq);
+      const before = alreadyRecorded ? [] : orderedPending();
+      Y.applyUpdate(doc, update, provider);
+      if (alreadyRecorded) {
+        return;
+      }
+      const byId = new Map(before.map((details) => [details.id, details]));
+      const fromHeld = held
+        .map((entry) => byId.get(entry.id))
+        .filter((details): details is SuggestionDetails => details !== undefined);
+      const settled =
+        fromHeld.length > 0 ? fromHeld : before.filter((details) => !inNote(details.id));
+      recordDecided({
+        seq,
+        verdict: commitVerdict(held),
+        by: null,
+        at: Math.floor(Date.now() / 1000),
+        items: settled.map(toDecidedItem),
+      });
+    },
+    landed: forgetHistory,
+  });
 
   // Who is editing, the ids they mint and whose a suggestion is: from the
   // note's records, so a reload still knows its own suggestions.
@@ -371,51 +617,6 @@ export function createSuggestions({
     }
   };
 
-  const inNote = (id: string) =>
-    insertions.markIDNodeKeys.peek().has(id) || deletions.markIDNodeKeys.peek().has(id);
-
-  const pending = computed(() => {
-    const ids = new Set<string>([
-      ...insertions.markIDNodeKeys.value.keys(),
-      ...deletions.markIDNodeKeys.value.keys(),
-    ]);
-    return [...ids];
-  });
-
-  const details = (id: string): SuggestionDetails | null => {
-    const deletionKeys = deletions.markIDNodeKeys.peek().get(id) ?? [];
-    const insertionKeys = insertions.markIDNodeKeys.peek().get(id) ?? [];
-    if (deletionKeys.length === 0 && insertionKeys.length === 0) {
-      return null;
-    }
-    const texts = editor.getEditorState().read(() => {
-      const read = (keys: readonly string[]) =>
-        $sorted(keys.map((key) => $getNodeByKey(key)).filter((n): n is LexicalNode => n !== null));
-      const deleted = read(deletionKeys);
-      const inserted = read(insertionKeys);
-      const all = $sorted([...deleted, ...inserted]);
-      return {
-        deletedText: deleted.map((n) => n.getTextContent()).join(''),
-        insertedText: inserted.map((n) => n.getTextContent()).join(''),
-        firstKey: all[0]?.getKey() ?? null,
-      };
-    });
-    const author = authorOf(id);
-    return {
-      id,
-      kind:
-        deletionKeys.length > 0 && insertionKeys.length > 0
-          ? 'replacement'
-          : deletionKeys.length > 0
-            ? 'deletion'
-            : 'insertion',
-      ...texts,
-      author: author.name,
-      color: author.color,
-      at: author.at,
-    };
-  };
-
   const verdictWord = (verdict: Verdict) => (verdict === VERDICT_ACCEPT ? 'accepted' : 'rejected');
 
   /**
@@ -455,6 +656,10 @@ export function createSuggestions({
         continue;
       }
       ids = ids.filter(inNote);
+      const snapshots = ids
+        .map((id) => details(id))
+        .filter((d): d is SuggestionDetails => d !== null)
+        .map(toDecidedItem);
       const update = ids.length === 0 ? null : computeDecision(doc, verdict, ids, writer);
       if (update === null) {
         return { status: 'gone', ids: [], held: [] };
@@ -467,6 +672,13 @@ export function createSuggestions({
         // Committed and stored by the room before it answered: applied here as
         // the room's update (the provider's origin), so it is not sent again,
         // and nothing waits for an echo the room never sends.
+        recordDecided({
+          seq: answer.seq,
+          verdict: verdict === VERDICT_ACCEPT ? 'accepted' : 'rejected',
+          by: 'You',
+          at: Math.floor(Date.now() / 1000),
+          items: snapshots,
+        });
         Y.applyUpdate(doc, update, provider);
         channel.committed(answer.seq);
         forgetHistory();
@@ -615,14 +827,24 @@ export function createSuggestions({
   };
 
   const focusIsOurs = (): boolean => {
+    if (document.querySelector('[data-side-panel="sheet"]') !== null) {
+      return false;
+    }
     const active = document.activeElement;
     if (active === null || active === document.body) {
       return true;
     }
+    if (
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      active instanceof HTMLSelectElement
+    ) {
+      return false;
+    }
     const root = editor.getRootElement();
     return (
       (root !== null && root.contains(active)) ||
-      active.closest(`#${SUGGESTION_CARD_ID}, [data-dock]`) !== null
+      active.closest(`#${SUGGESTION_CARD_ID}, [data-dock], [data-side-panel="rail"]`) !== null
     );
   };
 
@@ -633,7 +855,7 @@ export function createSuggestions({
     const primary = IS_APPLE ? event.metaKey : event.ctrlKey;
     // AltGr reaches a page as Ctrl+Alt on Windows: its characters (ą, ś, @)
     // are typing, never a shortcut. And only where the note has the focus:
-    // the text, the card, the dock.
+    // the text, the card, the dock, the side panel.
     if (
       !primary ||
       !event.altKey ||
@@ -740,11 +962,14 @@ export function createSuggestions({
     suggesting,
     setSuggesting,
     pending,
+    decided,
     atSelection,
     revision,
     notice,
     deciding,
     details,
+    orderedPending,
+    focus,
     decide,
     decideAll,
     next,

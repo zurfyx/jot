@@ -54,7 +54,7 @@ test('Offline, with edits saved on this device', async ({ context }) => {
   await editor(page).click();
   // One insertion, one edit: the count in the pill is the same every run.
   await page.keyboard.insertText('Written offline');
-  await expect(pill(page)).toHaveText('Offline · saved on this device');
+  await expect(pill(page)).toHaveText('Offline');
   await rest(page);
   await shootElement(chrome(page), 'pill-offline');
 });
@@ -77,7 +77,7 @@ test('Saved', async ({ context }) => {
   await openNote(page, freshNoteId());
   await editor(page).click();
   await page.keyboard.insertText('Acknowledged');
-  await expect(pill(page)).toHaveText(/^Saved · /);
+  await expect(pill(page)).toHaveText('Saved');
   await rest(page);
   await shootElement(chrome(page), 'pill-saved');
 });
@@ -105,7 +105,7 @@ test('Back online', async ({ context }) => {
   link.drop();
   await editor(page).click();
   await page.keyboard.type('Written while the link was down');
-  await expect(pill(page)).toHaveText(/^Offline · /);
+  await expect(pill(page)).toHaveText('Offline');
   await rest(page);
   // Fonts and layout first, and the page's timers held once the label shows:
   // "Back online · merged" lasts four seconds, too short for shootElement's
@@ -118,7 +118,7 @@ test('Back online', async ({ context }) => {
   await expect(pill(page)).toHaveText('Back online · merged');
   // The held timer is the label's own: once it runs, the pill says Saved.
   await page.clock.runFor(5000);
-  await expect(pill(page)).toHaveText(/^Saved · /);
+  await expect(pill(page)).toHaveText('Saved');
 });
 
 test('near the cap: amber, with its notice', async ({ context, baseURL }) => {
@@ -172,7 +172,7 @@ test('full: red, with the full-note banner', async ({ context, baseURL }) => {
       },
     ],
   });
-  await expect(pill(page)).toHaveText(/^Full · /, { timeout: 15_000 });
+  await expect(pill(page)).toHaveText('Note full', { timeout: 15_000 });
   await expect(page.getByText('This note is full.')).toBeVisible();
   await rest(page);
   await shootElement(chrome(page), 'pill-full');

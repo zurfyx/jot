@@ -27,17 +27,30 @@ function label(change: Partial<NoteStatusInput>): string {
   return noteStatus({ ...SYNCED, ...change }).label;
 }
 
+function detail(change: Partial<NoteStatusInput>): string {
+  return noteStatus({ ...SYNCED, ...change }).detail;
+}
+
 describe('noteStatus', () => {
-  it('says Synced with the size before this page edits', () => {
-    expect(noteStatus(SYNCED)).toEqual({ label: 'Synced · 4.2 KB', tone: 'ok' });
+  it('says Synced without the size in the pill, keeping the size in the detail (D44)', () => {
+    expect(noteStatus(SYNCED)).toEqual({
+      label: 'Synced',
+      detail: 'Synced · 4.2 KB',
+      tone: 'ok',
+    });
   });
 
   it('says Saving… while an edit waits for the server, then Saved', () => {
-    expect(noteStatus({ ...SYNCED, ...WAITING })).toEqual({ label: 'Saving…', tone: 'muted' });
+    expect(noteStatus({ ...SYNCED, ...WAITING })).toEqual({
+      label: 'Saving…',
+      detail: 'Saving… · 4.2 KB',
+      tone: 'muted',
+    });
     // Acknowledged, and "Saving…" still held for its minimum.
     expect(label({ edited: true, saving: true })).toBe('Saving…');
     expect(noteStatus({ ...SYNCED, edited: true })).toEqual({
-      label: 'Saved · 4.2 KB',
+      label: 'Saved',
+      detail: 'Saved · 4.2 KB',
       tone: 'ok',
     });
   });
@@ -50,21 +63,31 @@ describe('noteStatus', () => {
   it('says Saving… for a write that is not an edit, without holding it', () => {
     // The people registry's entry, written before jot AI's edit.
     expect(label({ unsaved: true, saving: true })).toBe('Saving…');
-    expect(label({ saving: true })).toBe('Synced · 4.2 KB');
+    expect(label({ saving: true })).toBe('Synced');
   });
 
-  it('says Offline, saved on this device, when the network is gone (D38)', () => {
+  it('says Offline when edits are kept on this device or none wait, with detail in the tooltip (D38, D44)', () => {
     const offline = { ...WAITING, connection: 'offline' } as const;
-    expect(label({ ...offline, confirmed: false, pending: 3 })).toBe(
-      'Offline · saved on this device',
+    expect(label({ ...offline, confirmed: false, pending: 3 })).toBe('Offline');
+    expect(detail({ ...offline, confirmed: false, pending: 3 })).toBe(
+      'Offline · saved on this device · 4.2 KB',
     );
-    expect(label({ workOffline: true, connection: 'offline' })).toBe('Offline · no edits waiting');
+    expect(label({ workOffline: true, connection: 'offline' })).toBe('Offline');
+    expect(detail({ workOffline: true, connection: 'offline' })).toBe(
+      'Offline · no edits waiting · 4.2 KB',
+    );
   });
 
-  it('counts the edits waiting where this device keeps none of them', () => {
+  it('counts the edits waiting in the pill where this device keeps none of them', () => {
     const offline = { ...WAITING, connection: 'offline', onDevice: false } as const;
-    expect(label({ ...offline, confirmed: false, pending: 3 })).toBe('Offline · 3 edits waiting');
-    expect(label({ ...offline, confirmed: false, pending: 1 })).toBe('Offline · 1 edit waiting');
+    expect(label({ ...offline, confirmed: false, pending: 3 })).toBe('Offline · 3 waiting');
+    expect(detail({ ...offline, confirmed: false, pending: 3 })).toBe(
+      'Offline · 3 edits waiting · 4.2 KB',
+    );
+    expect(label({ ...offline, confirmed: false, pending: 1 })).toBe('Offline · 1 waiting');
+    expect(detail({ ...offline, confirmed: false, pending: 1 })).toBe(
+      'Offline · 1 edit waiting · 4.2 KB',
+    );
   });
 
   it('counts the offline spell’s edits while the server confirms them', () => {
@@ -84,10 +107,22 @@ describe('noteStatus', () => {
     ).toBe('Connecting…');
   });
 
-  it('keeps the cap and fence states first', () => {
-    expect(label({ cap: 'full', saving: true })).toBe('Full · 4.2 KB');
-    expect(noteStatus({ ...SYNCED, cap: 'warn', edited: true }).tone).toBe('warn');
-    expect(label({ status: 'readonly', saving: true })).toBe('Read only');
+  it('keeps the cap and fence states first, preserving warn/bad tones and size detail', () => {
+    expect(noteStatus({ ...SYNCED, cap: 'full', saving: true })).toEqual({
+      label: 'Note full',
+      detail: 'Note full · 4.2 KB',
+      tone: 'bad',
+    });
+    expect(noteStatus({ ...SYNCED, cap: 'warn', edited: true })).toEqual({
+      label: 'Saved',
+      detail: 'Saved · 4.2 KB · almost full',
+      tone: 'warn',
+    });
+    expect(noteStatus({ ...SYNCED, status: 'readonly', saving: true })).toEqual({
+      label: 'Read only',
+      detail: 'Read only · 4.2 KB',
+      tone: 'warn',
+    });
     expect(label({ fence: 'handing-off', saving: true })).toBe('Saving offline edits…');
     expect(label({ fence: 'failed' })).toBe('Offline edits not saved');
     expect(label({ fence: 'reload' })).toBe('Reload to edit');

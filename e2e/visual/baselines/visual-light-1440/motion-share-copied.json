@@ -1,7 +1,7 @@
 [
   {
     "kind": "CSSAnimation",
-    "target": "button \"Link copied\" > span",
+    "target": "[share-button] > span",
     "property": "opacity",
     "duration": 180,
     "delay": 0,
@@ -13,7 +13,7 @@
   },
   {
     "kind": "CSSTransition",
-    "target": "button \"Link copied\"",
+    "target": "[share-button]",
     "property": "background-color",
     "duration": 150,
     "delay": 0,

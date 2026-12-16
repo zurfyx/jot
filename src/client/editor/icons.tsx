@@ -259,6 +259,22 @@ const PATHS = {
       <path d="M7 6.2v3.6L10 8z" fill="currentColor" />
     </>
   ),
+  /** Side panel toggle (D44): a page with a right pane. */
+  panel: (
+    <>
+      <rect
+        x="2"
+        y="2.5"
+        width="12"
+        height="11"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path d="M10 2.5v11" stroke="currentColor" strokeWidth="1.4" />
+    </>
+  ),
   spark: (
     <path d="M8 1.5l1.6 4.9 4.9 1.6-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z" fill="currentColor" />
   ),

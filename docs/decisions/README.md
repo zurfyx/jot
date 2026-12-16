@@ -76,6 +76,7 @@ How expensive is this to get wrong?
 | [D41](D41-readers-read-the-accepted-view.md)            | Readers outside the editor read the accepted view or the preview                       | LOW    | `PROPOSED` |
 | [D42](D42-fresh-copy-rewrites-run-ends.md)              | The fresh copy rewrites paired-run ends to its own ids; refuses a missing opener       | LOW    | `PROPOSED` |
 | [D43](D43-layout-4-is-the-floor.md)                     | Layout 4 is the floor, as in Artifacts; a note that can't be migrated to it is refused | MED    | `DECIDED`  |
+| [D44](D44-calmer-dock-and-side-panel.md)                | Calmer dock, top bar with faces inside Share, inline morph Ask AI, and real side panel | LOW    | `DECIDED`  |
 
 ## Superseded
 

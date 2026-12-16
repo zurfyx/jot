@@ -8,24 +8,23 @@ import { ExampleBanner, ExampleSurface, ReplayDemoItem } from './example/Example
 import { LocalCopiesMenuItem, LocalCopiesPanel } from './localCopies';
 import { RecoveryBanner, RecoveryMenuItem, RecoveryPanel } from './recovery/Recovery';
 import type { NoteSession } from './session';
-import { SuggestionSurface, SuggestionsChip, SuggestModeToggle } from './suggestions/Suggestions';
+import { SuggestionSurface, SuggestModeToggle } from './suggestions/Suggestions';
 
 /**
  * Extension points for features that add to the editor's chrome without
- * editing it: Ask AI sits in `dockStart`, tints its target from `surface` and puts its AI model
- * setting in `menuPanel`; blame puts its chip in
- * `dockEnd`, Show blame in `menuTop`, its margin in `surface`, and flashes
- * blame from `session.onReconnect`; the example note puts its banner in
- * `banner`, Replay demo in `menuTop` and runs its demo from `surface`; code
- * blocks put their language picker in `surface`; suggestions put the mode
- * switch in `dockStart`, their review chip in `dockEnd` and the review card in
- * `surface`.
+ * editing it: suggestions put the icon-only pen switch in `dockStart` and the
+ * inline review card in `surface`; Ask AI puts the icon-only sparkle trigger in
+ * `dockStart`, tints its target from `surface` and puts its AI model setting in
+ * `menuPanel`; blame puts its chip in `dockEnd`, Show blame in `menuTop`, its
+ * margin in `surface`, and flashes blame from `session.onReconnect`; the
+ * example note puts its banner in `banner`, Replay demo in `menuTop` and runs
+ * its demo from `surface`; code blocks put their language picker in `surface`.
  */
 export interface NoteFeature {
   id: string;
-  /** In the dock, between Aa and ⋯, before `dockEnd` items. */
+  /** In the dock, between Aa and the side panel toggle. */
   dockStart?: ComponentType<{ session: NoteSession }>;
-  /** In the dock, right before ⋯. */
+  /** In the dock, between the side panel toggle and ⋯. */
   dockEnd?: ComponentType<{ session: NoteSession }>;
   /** At the top of the ⋯ menu; build it from MenuItem and MenuToggle. */
   menuTop?: ComponentType<{ session: NoteSession; close: () => void }>;
@@ -48,11 +47,10 @@ export interface NoteFeature {
 
 /** The features mounted on every note page, in order. */
 export const NOTE_FEATURES: readonly NoteFeature[] = [
-  // Suggesting mode (D39): the switch right after Aa, the review chip, the card.
+  // Suggesting mode (D39, D44): icon-only pen toggle + badge in dockStart, inline card in surface.
   {
     id: 'suggestions',
     dockStart: SuggestModeToggle,
-    dockEnd: SuggestionsChip,
     surface: SuggestionSurface,
   },
   {

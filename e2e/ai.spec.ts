@@ -26,11 +26,13 @@ test('jot AI rewrites the current block as its own peer, attributed to it in bla
   await writeTwoLines(page);
   await expect(editor(other)).toContainText('Demos, lunch, hack session');
 
-  // Opening the field and typing sends nothing.
+  // Opening the field and typing sends nothing; no card rises while idle.
   await askButton(page).click();
   const panel = page.getByTestId('ask-panel');
-  await expect(panel.getByTestId('ask-meta')).toHaveText(
-    'Rewrites this block · Gemini Nano, on this device',
+  await expect(panel.getByTestId('ask-card')).toHaveCount(0);
+  await expect(panel.getByTestId('ask-input')).toHaveAttribute(
+    'placeholder',
+    /Ask jot AI to change this block · Gemini Nano/,
   );
   // The target is tinted while the field is open.
   await expect
@@ -41,7 +43,7 @@ test('jot AI rewrites the current block as its own peer, attributed to it in bla
       }),
     )
     .toBe('Demos, lunch, hack session');
-  await panel.getByRole('button', { name: 'Make it a list' }).click();
+  await panel.getByTestId('ask-input').fill('Make it a list');
   await expect(panel.getByTestId('ask-input')).toHaveValue('Make it a list');
   expect(await modelLog(page)).toMatchObject({ create: 0, prompts: [] });
 
@@ -146,13 +148,16 @@ test('the target tint goes when a request settles after the field closed', async
   await askButton(page).click();
   await page.getByTestId('ask-input').fill('Make it a list');
   await page.getByTestId('ask-submit').click();
-  await expect(askButton(page)).toHaveText('jot AI is writing…');
-  // Closing the field leaves the request running on its blocks.
+  await expect(page.getByTestId('ask-stop')).toBeVisible();
+  // Closing the field leaves the request running on its blocks with the live card above the dock.
   await editor(page).getByText('Plan').click();
   await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+  await expect(askButton(page)).toHaveAttribute('data-busy', 'true');
+  await expect(page.getByTestId('ask-live')).toContainText('jot AI is writing');
   expect(await tinted()).toBe(true);
   await page.keyboard.press('Escape');
-  await expect(askButton(page)).toHaveText('Ask AI…');
+  await expect(askButton(page)).not.toHaveAttribute('data-busy', 'true');
+  await expect(page.getByTestId('ask-live')).toHaveCount(0);
   await expect.poll(tinted).toBe(false);
 });
 
@@ -165,7 +170,7 @@ test('the target tint goes when a closed request fails', async ({ context }) => 
   await page.getByTestId('ask-submit').click();
   await editor(page).getByText('Plan').click();
   await expect(page.getByTestId('ask-panel')).toHaveCount(0);
-  await expect(askButton(page)).toHaveText('Ask AI…');
+  await expect(askButton(page)).not.toHaveAttribute('data-busy', 'true');
   await expect.poll(() => page.evaluate(() => CSS.highlights.has('jot-ai-target'))).toBe(false);
   await expect(editor(page)).toContainText('Demos, lunch, hack session');
 });
@@ -201,10 +206,11 @@ test('Esc cancels a running request and nothing is written', async ({ context })
   await page.getByTestId('ask-input').fill('Make it a list');
   await page.getByTestId('ask-input').press('Enter');
   await expect(page.getByTestId('ask-meta')).toHaveText('jot AI is writing… Esc to cancel');
-  await expect(askButton(page)).toHaveText('jot AI is writing…');
+  await expect(page.getByTestId('ask-stop')).toBeVisible();
 
   await page.keyboard.press('Escape');
-  await expect(askButton(page)).toHaveText('Ask AI…');
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+  await expect(askButton(page)).not.toHaveAttribute('data-busy', 'true');
   await expect.poll(async () => (await modelLog(page)).aborted).toBe(1);
   await expect(editor(page).locator('li')).toHaveCount(0);
   await expect(editor(page)).toContainText('Demos, lunch, hack session');
@@ -242,7 +248,6 @@ for (const activation of ['pointer', 'Enter', 'Space'] as const) {
     }
 
     await expect.poll(async () => (await modelLog(page)).aborted).toBe(1);
-    await expect(askButton(page)).toHaveText('Ask AI…');
     await expect(page.getByTestId('ask-submit')).toBeVisible();
     // Focus stays in the open field so editing, re-asking or Esc works cleanly.
     await expect(page.getByTestId('ask-input')).toBeFocused();
@@ -345,8 +350,10 @@ test('a new note downloads the model on the first Ask, with progress', async ({ 
   await expect(page.getByTestId('status-pill')).toContainText('Synced', { timeout: 15_000 });
   await editor(page).click();
   await askButton(page).click();
-  await expect(page.getByTestId('ask-meta')).toHaveText(
-    'Writes into the empty line · Gemini Nano downloads to this device on your first Ask',
+  await expect(page.getByTestId('ask-card')).toHaveCount(0);
+  await expect(page.getByTestId('ask-input')).toHaveAttribute(
+    'placeholder',
+    /Ask jot AI to write here · Gemini Nano/,
   );
   await page.getByTestId('ask-input').fill('A heading for lunch');
   await page.getByTestId('ask-submit').click();

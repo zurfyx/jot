@@ -10,12 +10,18 @@ import { writeRawNote } from './raw-client';
 // Two pages in one context: each page is its own Yjs client. (Chromium's
 // single-process mode, used in sandboxed shells, allows one context.)
 
-test('the status pill shows the size, and the avatars the people here', async ({ context }) => {
+test('the status pill shows the state (size in tooltip), and Share shows the people here', async ({
+  context,
+}) => {
   const id = freshNoteId();
   const a = await context.newPage();
   const b = await context.newPage();
   await openNote(a, id);
-  await expect(a.getByTestId('status-pill')).toHaveText(/^Synced · \d+(\.\d)? (B|KB)$/);
+  await expect(a.getByTestId('status-pill')).toHaveText('Synced');
+  await expect(a.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Synced · \d+(\.\d)? (B|KB) · /,
+  );
   await expect(a.getByTestId('avatars')).toHaveAttribute('data-count', '1');
   await openNote(b, id);
   await expect(a.getByTestId('avatars')).toHaveAttribute('data-count', '2');
@@ -173,10 +179,18 @@ test('offline edits sync on reconnect', async ({ context }) => {
 
   offline = true;
   for (const ws of sockets) await ws.close();
-  await expect(a.getByTestId('status-pill')).toHaveText('Offline · no edits waiting');
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(a.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · no edits waiting/,
+  );
   await a.keyboard.press('Enter');
   await a.keyboard.type('Written offline');
-  await expect(a.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(a.getByTestId('status-pill')).toHaveText('Offline');
+  await expect(a.getByTestId('status-pill')).toHaveAttribute(
+    'title',
+    /^Offline · saved on this device/,
+  );
   await editor(b).click();
   await b.keyboard.press('ControlOrMeta+End');
   await b.keyboard.press('Enter');
@@ -246,11 +260,12 @@ test('replacing a large passage again and again does not make the note look full
       };
       editor.setEditorState(editor.parseEditorState(JSON.stringify({ root })));
     }, i);
-    await expect(page.getByTestId('status-pill')).toHaveText(/^Saved · /, { timeout: 15_000 });
+    await expect(page.getByTestId('status-pill')).toHaveText('Saved', { timeout: 15_000 });
   }
   await page.waitForTimeout(3000);
-  const pill = await page.getByTestId('status-pill').innerText();
-  expect(pill).toMatch(/^Saved · \d+ KB$/);
-  expect(Number(/(\d+) KB/.exec(pill)![1])).toBeLessThan(700);
+  await expect(page.getByTestId('status-pill')).toHaveText('Saved');
+  const title = (await page.getByTestId('status-pill').getAttribute('title')) ?? '';
+  expect(title).toMatch(/^Saved · \d+ KB · /);
+  expect(Number(/(\d+) KB/.exec(title)![1])).toBeLessThan(700);
   await expect(editor(page)).toHaveAttribute('contenteditable', 'true');
 });

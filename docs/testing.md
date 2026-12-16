@@ -62,8 +62,8 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   at once between retries, or closes the attempt in flight and lets its retry run, with the
   backoff reset (not while the page keeps the provider off); both go when stopped; the leave
   guard asks only while its signal is true and listens for `beforeunload` only then; the
-  pill says "Offline · saved on this device" while the edits waiting are kept on this
-  device, and counts them where they aren't (D38);
+  pill says "Offline" (tooltip "Offline · saved on this device · <size>") while the edits
+  waiting are kept on this device, and "Offline · N waiting" where they aren't (D38, D44);
 - local edits (`editor/offline.test.ts`, D38, IndexedDB from `fake-indexeddb`, Web Locks
   faked): a page's edits are stored under the note and its generation and a reload starts
   from them, with a client id none of the stored rows has; a tab still open keeps its rows;
@@ -451,7 +451,10 @@ Worker and Durable Objects, over real WebSockets.
   fixed note;
 - a note page carries `X-Robots-Tag: noindex, nofollow`, and the landing page does not
   (`robots.txt` is built with the pages, so the production project checks it);
-- the status pill shows "Synced · <size>", and the avatars count the people here;
+- the status pill shows the concise state alone (with the formatted Yjs size in its tooltip
+  and in Note info), and Share carries the collaborator faces inside it at both 1440 and
+  390px (1, 3 and 6+ people with `+N` overflow, and no Suggesting label in the top bar;
+  `dock-panel.spec.ts`, D44);
 - two pages on one note type and converge, the title follows the first line, and the
   other page shows a remote caret;
 - a reload keeps the note;
@@ -472,33 +475,43 @@ Worker and Durable Objects, over real WebSockets.
 - markdown shortcuts, and Aa's Bold and Link (no toolbar appears over a selection);
 - the quote shortcut: `> ` starts a quote, Enter after it starts a paragraph, and a lone
   `>`, or one just before bold text, stays text through Enter, with nothing added;
-- the dock: its buttons (Aa, the Suggesting switch, Ask AI, ⋯), Aa's block types (Heading 2,
-  Todo list, Code), the ⋯ items (Show blame first), Escape, the Dark theme switch, and
-  arrow keys in ⋯;
+- the dock (`dock.spec.ts`, `dock-panel.spec.ts`, D44): Aa, the icon-only Suggesting pen
+  (with pending count badge and shortcut tooltip), the icon-only violet sparkle (no "AI" text
+  label; inline morph on click or ⌘J/Ctrl+J, Esc and click-outside collapse, consent card
+  rising only when needed, instant under reduced motion), the side panel toggle (`aria-expanded`
+  and indicator dot), and ⋯; Aa's block types (Heading 2, Todo list, Code), the ⋯ items (Show
+  blame first), Escape, the Dark theme switch, and arrow keys in ⋯;
+- the right side panel on desktop and modal bottom sheet on 390px (`dock-panel.spec.ts`, D44):
+  open and close, keyboard tab navigation and focus restoration, non-overlapping layout beside
+  editor text and blame margin, Suggestions in true document order with click-to-jump and
+  real Accept/Reject/Accept all/Reject all through the room, Decided section updating after
+  real local and remote commits with real room `#N` sequence numbers, empty state switching
+  to Suggesting, and the AI tab showing the real model, inline Change picker, and live
+  progress with Stop;
 - Note info shows a size matching the pill, the 2 MB meter, both people (the first with
   "(you)" and "editing"), and the 90-day line;
 - Work offline in two windows (from ⋯ and from the pill): each side's edits stay on that
-  side, "Offline · saved on this device", both stay editable, Reconnect merges both and
-  shows "Back online · merged", then "Saved"; the browser's `online` event doesn't end
-  Work offline;
-- a dropped socket shows "Offline · saved on this device" and syncs on reconnect;
+  side, "Offline" (tooltip "Offline · saved on this device"), both stay editable, Reconnect
+  merges both and shows "Back online · merged", then "Saved"; the browser's `online` event
+  doesn't end Work offline;
+- a dropped socket shows "Offline" and syncs on reconnect;
 - edits typed into a link that died silently (the page still connected, its content
-  swallowed) keep the pill on "Saving…", read "Offline · saved on this device" once the
-  drop is noticed, and merge when the link is back;
+  swallowed) keep the pill on "Saving…", read "Offline" once the drop is noticed, and merge
+  when the link is back;
 - with the page's content held back (`page.routeWebSocket`), reconnecting stays "Saving N
   edits…" until the server has the edits, then shows "Back online · merged";
-- the save state (`save-state.spec.ts`, D37, D38): typing goes "Synced" → "Saving…" →
-  "Saved" (recorded from the pill), and a reload then asks nothing; a collaborator's edits
-  leave the pill on "Synced" with no leave prompt; with the page's content held back while
-  connected, the pill stays "Saving…" and nothing asks (the edit is on this device), then
-  "Saved" once it is released; with IndexedDB refusing to open, the same held edit says why
-  above the note and a reload asks first; an edit whose echo is lost is acknowledged by the
-  next connection's sync step 1 alone, with its step 2 held back: the pill says
-  "Connecting…" within 500 ms of step 1 (not at the provider's own 4 s status check);
-  cutting the network (`context.setOffline`, the jot explorer's J-001 repro) shows
-  "Offline · saved on this device" within 2 s, closing the tab five seconds later asks
-  nothing, and the note opens online with the edit, which another browser then has; with
-  Work offline edits waiting (J-003), a reload asks nothing and the note opens with them;
+- the save state (`save-state.spec.ts`, D37, D38, D44): typing goes "Synced" → "Saving…" →
+  "Saved" (recorded from the pill, with the size in its tooltip), and a reload then asks
+  nothing; a collaborator's edits leave the pill on "Synced" with no leave prompt; with the
+  page's content held back while connected, the pill stays "Saving…" and nothing asks (the
+  edit is on this device), then "Saved" once it is released; with IndexedDB refusing to open,
+  the same held edit says why above the note and a reload asks first; an edit whose echo is
+  lost is acknowledged by the next connection's sync step 1 alone, with its step 2 held back:
+  the pill says "Connecting…" within 500 ms of step 1 (not at the provider's own 4 s status
+  check); cutting the network (`context.setOffline`, the jot explorer's J-001 repro) shows
+  "Offline" within 2 s, closing the tab five seconds later asks nothing, and the note opens
+  online with the edit, which another browser then has; with Work offline edits waiting
+  (J-003), a reload asks nothing and the note opens with them;
 - local edits (`local-edits.spec.ts`, D38): with the note's sockets refused, an edit typed,
   a reload, then the server back: the edit merges, and another browser has it; offline,
   typed, the tab closed, reopened online: the edit is replayed, the copy goes once the
@@ -637,10 +650,11 @@ Worker and Durable Objects, over real WebSockets.
   after ⋯ opened from the keyboard gives the focus to the note, while Esc after a
   pointer-opened Aa closes it and leaves the note, as Esc does anywhere in it; a second
   click closes a dock menu and opening one closes the other; Tab runs pill, Share, the note
-  (where Tab indents, so Esc leaves it), then Aa, the Suggesting switch, Ask AI, Blame (when
-  on), ⋯, and Shift+Tab back; Note info and the AI model setting open from the keyboard,
-  take the focus, and close with Esc (arrow keys move the model choice, which holds); Ask
-  AI's field takes the focus, Tab reaches its suggestions, Esc returns to the note; ⌘K
+  (where Tab indents, so Esc leaves it), then Aa, the Suggesting pen, Ask AI (`✦`), the side
+  panel toggle, Blame (when on), ⋯, and Shift+Tab back; Note info and the AI model setting
+  open from the keyboard, take the focus, and close with Esc (arrow keys move the model
+  choice, which holds); Ask AI's morphed field takes the focus, Tab reaches Close, Esc returns
+  to the note; ⌘K
   filters, moves with the arrows, closes with Esc, a click on the scrim or ⌘K again (the
   pointer picks the option under it); blame's legend from the keyboard; the status pill and
   its Reconnect from the keyboard; ⋯ → Work offline from the keyboard keeps the menu open;
@@ -808,12 +822,13 @@ and dark, at 1440x900 and 390x844. A phone-only screen (the docs' page list) run
   waiting" with its notice); and a note this release cannot read ("Reload to edit");
 - two people: each one's view of the other's caret and selection; blame on, its legend, a
   focused author and the hover card; the example with its banner and both demo carets;
-- Ask AI: the panel, the download question on a phone, the download's progress, the
-  unavailable message, and jot AI's caret after it writes;
+- Ask AI: the morphed dock, the download question on a phone, the download's progress, the
+  unavailable message, jot AI's caret after it writes, and the side panel's AI tab;
 - every docs page, whole, the phone's page list, the inspector following a hovered row, and
   the inspector with a typed quote and highlighted code block (its own size at every width);
-- suggestions (D39): the dock in Suggesting mode with a replacement and a deletion, the
-  review card in the other person's window, the review menu, and a refusal's notice;
+- suggestions (D39, D44): the dock in Suggesting mode with a replacement and a deletion, the
+  review card in the other person's window, the side panel's Suggestions tab (with both a
+  pending suggestion and a real room-committed `#1` decision), and a refusal's notice;
 - a read-only note, a malformed link and the 404 page.
 
 `e2e/visual/motion.spec.ts` runs in the light 1440 project only. For the landing page's

@@ -58,11 +58,13 @@ export const MESSAGE_DECIDE = 66;
  * jot: the room's answer to MESSAGE_DECIDE, to its sender only; or unasked
  * (request 0) to sockets that connected with the `jd` parameter: the number of
  * the note's last decision (DECIDED_SEQ, before each sync step 2), or a
- * committed decision's update with its number (DECIDED_COMMIT, to every such
- * socket; the others get the update as a plain sync update). Body: varuint
- * request, varuint status (DECIDED_*), varuint the note's decision number,
- * varuint count, per id: varstring id, varuint the verdict the room holds;
- * for DECIDED_COMMIT, then varuint8array the update.
+ * committed decision's update with its number and committed ids + verdict
+ * (DECIDED_COMMIT, to every such socket; the others get the update as a plain
+ * sync update). Body: varuint request, varuint status (DECIDED_*), varuint the
+ * note's decision number, varuint count, per id: varstring id, varuint the
+ * verdict the room holds (for DECIDED_DENIED, conflicting ids; for
+ * DECIDED_COMMIT, the ids committed by this decision); for DECIDED_COMMIT,
+ * then varuint8array the update.
  */
 export const MESSAGE_DECIDED = 67;
 
