@@ -19,8 +19,10 @@ includes them.
   for a `main` commit (`<version>-main.g<sha>`) or a pull request. Use the long form
   (`pkg.pr.new/meta/lexical/<package>@<sha>`): the short form (`pkg.pr.new/<package>@<sha>`)
   does not resolve every package, and the packages name each other by the long form.
-  Currently `main` at `2d5ef38` (`0.54.1-main.g2d5ef38`), which carries the experimental
-  Suggesting mode in `@lexical/mark` (D39, meta/lexical#10080): the whole `@lexical/y` stack
+  Currently `main` at `31d0214` (`0.54.1-main.g31d0214`), which stores root NodeState as
+  `s:<key>` attributes on the root type (meta/lexical#10087; jot sets no root NodeState, so
+  it stores nothing new for jot) and carries the experimental Suggesting mode in
+  `@lexical/mark` (D39, meta/lexical#10080): the whole `@lexical/y` stack
   at layout 4 (NodeState on text as paired runs, with the frozen `3to4` step; D36) with its
   load-repair and composition-hold fixes; the required choices of meta/lexical#9925 (a
   binding reports every status with its cause, a headless reader takes `onWarn`, a migration
