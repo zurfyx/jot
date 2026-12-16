@@ -9,14 +9,13 @@ import {
   MESSAGE_SYNC,
 } from '../../../shared/protocol';
 import * as stylex from '@stylexjs/stylex';
-import type { ReactNode } from 'react';
 
-import { colors, docs, fonts } from '../../theme/tokens.stylex';
+import { colors } from '../../theme/tokens.stylex';
 import { Code } from '../Code';
-import type { DocsTint } from '../pages';
-import { TINT } from '../tint';
+import { DocsDiagram } from '../diagrams/Diagram';
+import { relay } from '../diagrams/relay';
 import { LEXICAL_Y_HEADLESS, SNIPPETS } from '../sources';
-import { C, DocLink, H2, Li, P, PageHeader, prose, Source, Ul } from '../ui';
+import { C, DocLink, H2, Li, P, PageHeader, Source, Ul } from '../ui';
 
 const MESSAGES: [number, string, string, string][] = [
   [MESSAGE_SYNC, 'sync', 'both', 'y-protocols sync: step 1 (a state vector), step 2, update'],
@@ -38,68 +37,6 @@ const MESSAGES: [number, string, string, string][] = [
   ],
 ];
 
-/** The relay's shape: browsers, the Worker, one Durable Object per note, SQLite. */
-function RelayDiagram() {
-  return (
-    <figure aria-label="Architecture diagram" {...stylex.props(styles.diagram)}>
-      <div {...stylex.props(styles.column)}>
-        <Box title="You" tint="you">
-          a browser: Lexical, @lexical/y
-        </Box>
-        <Box title="Ana" tint="ana">
-          a browser: @y/websocket
-        </Box>
-      </div>
-      <Arrow>wss</Arrow>
-      <Box title="Worker" alone>
-        routes /api/n/:id, serves the pages
-      </Box>
-      <Arrow>idFromName</Arrow>
-      <Box title="NoteRoom" alone room>
-        one Durable Object per note, Y.Doc in memory
-      </Box>
-      <Arrow>SQL</Arrow>
-      <Box title="SQLite" alone>
-        the note's row, its records, a 90-day alarm
-      </Box>
-    </figure>
-  );
-}
-
-function Box({
-  title,
-  tint,
-  alone = false,
-  room = false,
-  children,
-}: {
-  title: string;
-  tint?: DocsTint;
-  /** A box in the diagram's row, not in a column of boxes. */
-  alone?: boolean;
-  room?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div {...stylex.props(styles.box, alone && styles.rowBox, room && styles.room)}>
-      <b {...stylex.props(prose.b, styles.boxTitle)}>
-        {tint !== undefined && <i aria-hidden="true" {...stylex.props(styles.dot, TINT[tint])} />}
-        {title}
-      </b>{' '}
-      {/* The space keeps title and text apart in text and in /docs/relay.md (D32). */}
-      <span {...stylex.props(styles.boxText)}>{children}</span>
-    </div>
-  );
-}
-
-function Arrow({ children }: { children: ReactNode }) {
-  return (
-    <span aria-hidden="true" {...stylex.props(styles.arrow)}>
-      {children}
-    </span>
-  );
-}
-
 export function Relay() {
   return (
     <>
@@ -114,7 +51,7 @@ export function Relay() {
         the room would delete format items the clients keep, such as those around text someone
         deleted, and send the deletions out as an edit of its own.
       </P>
-      <RelayDiagram />
+      <DocsDiagram diagram={relay} />
       <H2>Routing</H2>
       <P>
         The Worker checks the note id (22 base64url characters, 128 random bits: the link is the
@@ -267,74 +204,7 @@ export function ServerSideEditing() {
   );
 }
 
-const NARROW = '@media (max-width: 860px)';
-
 const styles = stylex.create({
-  // A row on desktop, a column on a phone, so its text never shrinks.
-  diagram: {
-    display: 'flex',
-    flexDirection: { default: null, [NARROW]: 'column' },
-    alignItems: { default: 'center', [NARROW]: 'stretch' },
-    gap: 10,
-    marginTop: 22,
-    marginInline: 0,
-    marginBottom: 26,
-  },
-  column: {
-    display: 'grid',
-    gap: 10,
-    flex: { default: '1 1 0', [NARROW]: 'none' },
-    minWidth: 0,
-  },
-  rowBox: {
-    flex: { default: '1 1 0', [NARROW]: 'none' },
-    minWidth: 0,
-  },
-  box: {
-    paddingBlock: 10,
-    paddingInline: 14,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colors['--rule-strong'],
-    borderRadius: 12,
-    fontSize: 12.5,
-    lineHeight: 1.45,
-  },
-  room: {
-    backgroundColor: docs['--docs-tint-ana'],
-  },
-  boxTitle: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 7,
-    marginBottom: 2,
-    fontSize: 13.5,
-  },
-  boxText: {
-    display: 'block',
-    color: colors['--muted'],
-  },
-  dot: {
-    flex: 'none',
-    width: 7,
-    height: 7,
-    borderRadius: 2,
-  },
-  arrow: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    color: colors['--muted'],
-    fontFamily: fonts['--mono'],
-    fontSize: 11,
-    whiteSpace: 'nowrap',
-    '::after': {
-      content: { default: "'→'", [NARROW]: "'↓'" },
-      fontFamily: fonts['--sans'],
-      fontSize: 18,
-      lineHeight: 1,
-    },
-  },
   tableWrap: {
     overflowX: 'auto',
     marginTop: 14,

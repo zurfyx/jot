@@ -156,6 +156,8 @@
   --docs-code-keyword: #c4a1ff;
   --docs-code-string: #5fd07d;
   --docs-code-number: #22d3ee;
+  --docs-diagram-group: color-mix(in srgb, var(--ink) 4%, var(--bg));
+  --docs-diagram-edge: color-mix(in srgb, var(--muted) 80%, var(--bg));
 }
 
 /* The start shortcut's label for this platform: index.html marks Apple platforms on <html> before the first paint (D31). */
