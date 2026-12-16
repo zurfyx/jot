@@ -35,7 +35,9 @@ import {
   clearPendingImports,
   loadPendingImport,
   peekImport,
+  STALE_IMPORT_MS,
   stageImport,
+  sweepStaleImports,
 } from './importHandoff';
 import {
   buildSnapshotUrl,
@@ -539,13 +541,13 @@ describe('JOT1 portable format & snapshot URLs (D46)', () => {
     expect(setItem).not.toHaveBeenCalled();
     expect(path).toMatch(/^\/n\/[\w-]{22}$/);
     const id = path.slice('/n/'.length);
-    expect(peekImport(id)).toEqual(state);
+    expect(peekImport(id)).toEqual({ state, durable: true });
 
     // Loading does NOT delete it, and clearing memory simulates a page reload before sync.
-    expect(await loadPendingImport(id)).toEqual(state);
+    expect(await loadPendingImport(id)).toEqual({ state, durable: true });
     clearPendingImports();
     expect(peekImport(id)).toBeNull();
-    expect(await loadPendingImport(id)).toEqual(state);
+    expect(await loadPendingImport(id)).toEqual({ state, durable: true });
 
     // Clearing after room confirmation deletes from both memory and IndexedDB.
     await clearPendingImport(id);
@@ -558,6 +560,44 @@ describe('JOT1 portable format & snapshot URLs (D46)', () => {
         () => $getRoot().getTextContent(),
       ),
     ).toBe('Staged');
+  });
+
+  it('marks staged imports non-durable when IndexedDB throws and sweeps stale records (> 7 days)', async () => {
+    const state = seedYState(
+      { extensions: [jotNodesExtension], schemaVersion: SCHEMA_VERSION, onWarn: null },
+      () => {
+        $getRoot().append($createParagraphNode().append($createTextNode('Tab only')));
+      },
+    );
+
+    // When indexedDB.open throws, staging falls back to memory with durable: false.
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        throw new Error('IDB denied');
+      },
+    });
+    const memPath = await stageImport(state);
+    const memId = memPath.slice('/n/'.length);
+    expect(await loadPendingImport(memId)).toEqual({ state, durable: false });
+    await clearPendingImport(memId);
+
+    // With a working IDB, abandoned records older than STALE_IMPORT_MS (7 days) are swept.
+    const { IDBFactory } = await import('fake-indexeddb');
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const t0 = 1_700_000_000_000;
+    const oldPath = await stageImport(state, t0);
+    const oldId = oldPath.slice('/n/'.length);
+    const freshPath = await stageImport(state, t0 + STALE_IMPORT_MS);
+    const freshId = freshPath.slice('/n/'.length);
+    clearPendingImports();
+
+    // Sweeping at t0 + STALE_IMPORT_MS + 1000 deletes the 7-day-old record and keeps the fresh one.
+    expect(await sweepStaleImports(t0 + STALE_IMPORT_MS + 1000)).toBe(1);
+    expect(await loadPendingImport(oldId, t0 + STALE_IMPORT_MS + 1000)).toBeNull();
+    expect(await loadPendingImport(freshId, t0 + STALE_IMPORT_MS + 1000)).toEqual({
+      state,
+      durable: true,
+    });
   });
 
   it('formats .jot filenames and validates File/Blob inputs', async () => {

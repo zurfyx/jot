@@ -194,16 +194,20 @@ export default function NotePage({ id }: { id: string }) {
     let cancelled = false;
     const open = async () => {
       let prepared = await prepareNote(id);
-      const importedState = await loadPendingImport(id);
+      const staged = await loadPendingImport(id);
       if (cancelled) {
         // Unmounted first: let go of the slot it read; durable import stays for the next open.
         prepared.loaded?.slot?.close();
         return;
       }
       const imported =
-        importedState === null
+        staged === null
           ? null
-          : { state: importedState, onSettled: () => void clearPendingImport(id) };
+          : {
+              state: staged.state,
+              durable: staged.durable,
+              onSettled: () => void clearPendingImport(id),
+            };
       try {
         created = createNoteSession(id, prepared, imported);
       } catch (error) {
@@ -486,16 +490,20 @@ function NoteBody({ session }: { session: NoteSession }) {
           open until they sync.
         </p>
       )}
-      {importPending && !confirmed && fence === 'ok' && (
+      {importPending !== 'none' && !confirmed && fence === 'ok' && (
         <p
           {...stylex.props(styles.message, styles.notice)}
           role="status"
           data-own-press=""
           data-testid="import-pending-notice"
         >
-          {connection === 'offline'
-            ? 'Waiting to go online to finish importing this note…'
-            : 'Importing note…'}
+          {importPending === 'memory'
+            ? connection === 'offline'
+              ? 'Waiting to go online to finish importing this note. Kept in this tab only until connected; do not close or reload yet.'
+              : 'Importing note… Kept in this tab only until connected; do not close or reload yet.'
+            : connection === 'offline'
+              ? 'Waiting to go online to finish importing this note…'
+              : 'Importing note…'}
         </p>
       )}
       {cap === 'warn' && (

@@ -36,13 +36,16 @@ decorative "Recipe" mock while its two siblings were live interactive entry poin
     as "You" (D19, D39, D45).
   - Durable handoff (`src/client/editor/importHandoff.ts`): staged imports are persisted per
     `noteId` in IndexedDB (`jot-pending-imports`, handling up to 2 MB cleanly without
-    `sessionStorage` quota limits) backed by an in-memory map for private-window fallback, and
-    cleared only once the new `/n/<id>` room confirms the imported update (or already holds
-    remote content). The new session connects with `generation: null, material: false` so
-    `NoteRoom` answers `bootstrap` on the pristine room, shows a quiet waiting notice while
-    offline/connecting, then applies `Y.applyUpdate(doc, state, IMPORT_ORIGIN)` before
-    `binding.initialize()`, syncing the full state reliably to the new Durable Object and
-    marking `localWrites = true` for any subsequent reconnect.
+    `sessionStorage` quota limits, sweeping abandoned records older than 7 days) backed by an
+    in-memory map, and cleared only once the new `/n/<id>` room confirms the imported update
+    (or already holds remote content). When IndexedDB is unavailable or fails (`durable:
+false`), the session warns that the import is kept in this tab only and activates the
+    `beforeunload` leave guard until the room confirms it. The new session connects with
+    `generation: null, material: false` so `NoteRoom` answers `bootstrap` on the pristine
+    room, shows a quiet waiting notice while offline/connecting, then applies
+    `Y.applyUpdate(doc, state, IMPORT_ORIGIN)` before `binding.initialize()`, syncing the full
+    state reliably to the new Durable Object and marking `localWrites = true` for any
+    subsequent reconnect.
 - **Permanent read-only snapshot links (`/s#<base64url-deflated>`).**
   - Worker & SEO: `/s` and `/s/` are in `wrangler.jsonc`'s `run_worker_first`, serve
     `n/shell.html` with status `200` (including the `<noscript>` notice) and

@@ -679,12 +679,14 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
     unsupported) and decompresses via streaming `DecompressionStream('deflate-raw')` feeding
     bounded 4 KB input slices while checking `writer.ready` and aborting both reader and writer
     immediately if output passes `NOTE_MAX_BYTES + 4` (zip-bomb protection).
-  - `editor/importHandoff.ts`: durable IndexedDB store (`jot-pending-imports`, backed by an
-    in-memory map for private-window fallback) staging imported or forked state for a fresh
-    `/n/<id>` (no `sessionStorage` quota limits on 2 MB notes), kept across offline reloads and
-    cleared only once the new room confirms the imported update (or already holds remote
-    content). `createNoteSession` connects with `generation: null, material: false` so
-    `NoteRoom` bootstraps the pristine room, shows a quiet waiting notice while
+  - `editor/importHandoff.ts`: durable IndexedDB store (`jot-pending-imports`, sweeping
+    abandoned records older than 7 days, backed by an in-memory map when IndexedDB is
+    unavailable) staging imported or forked state for a fresh `/n/<id>` (no `sessionStorage`
+    quota limits on 2 MB notes), kept across offline reloads and cleared only once the new
+    room confirms the imported update (or already holds remote content). When IndexedDB fails
+    (`durable: false`), the session shows a tab-only warning and enables the `beforeunload`
+    leave guard until synced. `createNoteSession` connects with `generation: null, material:
+false` so `NoteRoom` bootstraps the pristine room, shows a quiet waiting notice while
     offline/connecting, then applies `Y.applyUpdate(doc, state, IMPORT_ORIGIN)` before
     `binding.initialize()`, keeping original client IDs and clocks untouched (never attributed
     to `"You"`), marking `localWrites = true` for subsequent reconnects, and syncing reliably

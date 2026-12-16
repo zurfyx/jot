@@ -332,8 +332,9 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   `NOTE_MAX_BYTES + 4`; 16,000-character URL length cap and missing-`CompressionStream`
   fallback; attribution non-laundering on import (original client IDs and clocks stay untouched
   via `Y.applyUpdate`, so strangers claiming the browser's `personId` or `"You"` never read as
-  `"You"`); durable IndexedDB `stageImport`/`loadPendingImport`/`clearPendingImport` handoff
-  surviving reloads without touching `sessionStorage`; and `.jot` filename slugification;
+  `"You"`); durable IndexedDB `stageImport`/`loadPendingImport`/`clearPendingImport`/`sweepStaleImports`
+  handoff surviving reloads, sweeping records older than 7 days, flagging `durable: false` when
+  IndexedDB throws, and never touching `sessionStorage`; and `.jot` filename slugification;
 - the build's `_headers` rules (D33, `scripts/headers.test.ts`): a content-hashed name is
   told from any other; each text file gets its type and each hashed asset a year's
   `immutable` caching, file by file, with no pattern, nothing for HTML and nothing for a
@@ -742,8 +743,9 @@ Worker and Durable Objects, over real WebSockets.
   one), with accessible inline error on invalid `.jot`; empty, corrupt and 100 MB zip-bomb
   `/s#...` fragments rejecting quickly with the calm error state and zero `/api/` WebSockets;
   pre-sync `.jot` import and **Edit a copy** surviving a page reload while WebSockets are
-  blocked and syncing cleanly once reconnected; and the one-click **Download `.jot` file
-  instead** fallback when snapshot compression is unavailable;
+  blocked and syncing cleanly once reconnected, plus a tab-only warning and active
+  `beforeunload` leave guard (cleared on sync) when `indexedDB.open` throws; and the one-click
+  **Download `.jot` file instead** fallback when snapshot compression is unavailable;
 - the docs: every page renders with no em dashes; code blocks have their file name, a GitHub
   link and a working Copy; the quick start's `openNote`, loaded from the dev server into a
   page of its own, is admitted by the fence, shows what jot's own page wrote, and what is

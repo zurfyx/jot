@@ -187,8 +187,8 @@ export interface NoteSession {
   suggestions: Suggestions;
   /** Comment threads on `@lexical/mark` anchors in `jot-comments` (D45). */
   comments: Comments;
-  /** True while a staged `.jot` import or snapshot fork is waiting to sync (D46). */
-  importPending: ReadonlySignal<boolean>;
+  /** Pending `.jot` import / snapshot fork state: `'durable'` (IDB), `'memory'` (tab-only), or `'none'` (D46). */
+  importPending: ReadonlySignal<'none' | 'durable' | 'memory'>;
   /** The note's link. */
   link(): string;
   dispose(): void;
@@ -220,6 +220,7 @@ export const SYNCED_QUIET_MS = 3000;
  */
 export interface PendingImport {
   state: Uint8Array;
+  durable: boolean;
   onSettled: () => void;
 }
 
@@ -234,14 +235,16 @@ export function createNoteSession(
     stored === null && imported !== null ? imported.state : null;
   let onImportSettled: (() => void) | null = imported !== null ? imported.onSettled : null;
   let importApplied = false;
-  const importPending = signal(pendingImport !== null);
+  const importPending = signal<'none' | 'durable' | 'memory'>(
+    pendingImport === null ? 'none' : imported!.durable ? 'durable' : 'memory',
+  );
   const settleImport = () => {
     if (onImportSettled === null) {
       return;
     }
     const done = onImportSettled;
     onImportSettled = null;
-    importPending.value = false;
+    importPending.value = 'none';
     done();
   };
   const doc = createYDoc(stored?.state ?? null);
@@ -855,7 +858,11 @@ export function createNoteSession(
   // Also while a write to this device is still on its way (each update is its
   // own IndexedDB transaction): normally a few milliseconds after a keystroke,
   // longer on a busy device, and leaving in that window would lose it.
-  const atRisk = computed(() => save.unsaved.value && (!onDevice.value || writingLocally.value));
+  const atRisk = computed(
+    () =>
+      (save.unsaved.value && (!onDevice.value || writingLocally.value)) ||
+      importPending.value === 'memory',
+  );
   const stopGuard = guardLeave(window, atRisk);
 
   // Connect in a task, so React Strict Mode's mount, unmount, mount opens one

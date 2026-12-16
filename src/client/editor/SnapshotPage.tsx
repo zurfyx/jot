@@ -411,7 +411,7 @@ function createSnapshotSession(state: Uint8Array, byteLength: number): NoteSessi
     },
     suggestions,
     comments,
-    importPending: signal(false),
+    importPending: signal<'none' | 'durable' | 'memory'>('none'),
     link: () => window.location.href,
     dispose() {
       stopEditable();

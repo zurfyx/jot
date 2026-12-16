@@ -393,6 +393,81 @@ test('pre-sync .jot import and Edit a copy survive reload while WebSocket is blo
   await expect(editor(pageB)).toContainText('Survives reload before first sync.');
 });
 
+test('non-durable pre-sync import (IndexedDB throwing) warns tab-only and guards beforeunload until synced', async ({
+  newContext,
+}) => {
+  // Export a real .jot file from a normal context.
+  const srcCtx = await newContext();
+  const src = await srcCtx.newPage();
+  await openNote(src, freshNoteId());
+  await editor(src).click();
+  await src.keyboard.type('Memory-only import');
+  await expect(src.getByTestId('status-pill')).toHaveText('Saved', { timeout: 10_000 });
+
+  await src.getByTestId('dock').getByRole('button', { name: 'More' }).click();
+  const [download] = await Promise.all([
+    src.waitForEvent('download'),
+    src.getByTestId('export-jot').click(),
+  ]);
+  const jotBytes = readFileSync((await download.path())!);
+
+  // Open a context where indexedDB.open throws and WebSocket is blocked.
+  const ctx = await newContext();
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'indexedDB', {
+      configurable: true,
+      value: {
+        open() {
+          throw new Error('IndexedDB unavailable');
+        },
+      },
+    });
+  });
+  let block = true;
+  await page.routeWebSocket(/\/api\/n\/.*\/ws/, (ws) => {
+    if (block) {
+      ws.close();
+      return;
+    }
+    ws.connectToServer();
+  });
+
+  await page.goto('/');
+  await page.getByTestId('landing-import-input').setInputFiles({
+    name: 'tab-only.jot',
+    mimeType: 'application/octet-stream',
+    buffer: jotBytes,
+  });
+  await expect(page).toHaveURL(/\/n\/[\w-]{22}$/, { timeout: 15_000 });
+
+  // Shows explicit tab-only warning while waiting to connect.
+  const notice = page.getByTestId('import-pending-notice');
+  await expect(notice).toBeVisible({ timeout: 10_000 });
+  await expect(notice).toContainText('Kept in this tab only until connected');
+
+  // beforeunload leave guard is active while the non-durable import is pending!
+  const preventedWhilePending = await page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(preventedWhilePending).toBe(true);
+
+  // Unblocking WebSocket syncs the note, removes the warning, and clears the leave guard.
+  block = false;
+  await expect(page.getByTestId('status-pill')).toHaveText('Saved', { timeout: 15_000 });
+  await expect(notice).toHaveCount(0);
+  await expect(editor(page)).toContainText('Memory-only import');
+
+  const preventedAfterSync = await page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(preventedAfterSync).toBe(false);
+});
+
 test('fallback offers one-click .jot download when snapshot link cannot be built', async ({
   newContext,
 }) => {
