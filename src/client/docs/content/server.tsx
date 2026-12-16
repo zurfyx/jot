@@ -13,9 +13,10 @@ import * as stylex from '@stylexjs/stylex';
 import { colors } from '../../theme/tokens.stylex';
 import { Code } from '../Code';
 import { DocsDiagram } from '../diagrams/Diagram';
+import { noteStorage } from '../diagrams/note-storage';
 import { relay } from '../diagrams/relay';
-import { LEXICAL_Y_HEADLESS, SNIPPETS } from '../sources';
-import { C, DocLink, H2, Li, P, PageHeader, Source, Ul } from '../ui';
+import { LEXICAL_Y_HEADLESS, LEXICAL_Y_STORAGE, SNIPPETS } from '../sources';
+import { B, C, DocLink, H2, Li, P, PageHeader, Source, Ul } from '../ui';
 
 const MESSAGES: [number, string, string, string][] = [
   [MESSAGE_SYNC, 'sync', 'both', 'y-protocols sync: step 1 (a state vector), step 2, update'],
@@ -126,14 +127,43 @@ export function Relay() {
         never migrated since, edits as it always did; anywhere else its document is kept as a record
         and it turns read only.
       </P>
-      <H2>Storage</H2>
+      <H2>How a note is stored</H2>
       <P>
-        A save writes the whole state two seconds after the first unsaved change, and at once when
-        the last socket leaves. Beside the note's row, the object's SQLite keeps its incarnation,
-        each earlier generation's last state, the offline-edit records (in parts under the row cap,
-        at most 256 records and 64 MB a note, for 90 days) and the decisions.{' '}
-        <DocLink slug="size">Size and limits</DocLink> covers the cap, compaction and expiry. The
-        whole room is <Source path="src/worker/room.ts">src/worker/room.ts</Source>.
+        The note's object follows the pattern <a href={LEXICAL_Y_STORAGE}>Storing rooms</a>{' '}
+        describes for any <C>@lexical/y</C> server: the live document in memory, its Yjs state in
+        durable storage, and nothing rebuilt from JSON.
+      </P>
+      <DocsDiagram diagram={noteStorage} />
+      <Ul>
+        <Li>
+          <B>One row.</B> A save writes the whole Yjs state two seconds after the first unsaved
+          change, and at once when the last socket leaves. The document is garbage collected, so
+          each save is also a compaction (<DocLink slug="size">Size and limits</DocLink>). An
+          evicted object reloads the row when its next message wakes it.
+        </Li>
+        <Li>
+          <B>Beside it,</B> the object's SQLite keeps the room's incarnation, generation and seed
+          contract, each earlier generation's last state, the offline-edit records (in parts under
+          the row cap, at most 256 records and 64 MB a note, for 90 days) and the decisions.
+        </Li>
+        <Li>
+          <B>A new generation</B> comes with a migration to a newer layout, or with a fresh copy
+          when a migrated note passes the cap, which writes every live item again as a new one
+          (content ids, cursors and blame are lost); both keep the old generation's last state. An
+          expired note is deleted whole, and the next visit creates it under a new incarnation,
+          which no earlier copy matches. Either way, a page whose edits belong to the old generation
+          keeps them on its device and writes them into the note afresh (
+          <DocLink slug="offline">Offline and merging</DocLink>).
+        </Li>
+        <Li>
+          <B>No JSON copy.</B> What reads a note outside the editor (the page title, the recent
+          notes' excerpt, jot AI's Markdown) reads it in the page, from the Yjs document, in the
+          accepted view when it holds suggestions (<DocLink slug="suggestions">Suggestions</DocLink>
+          ).
+        </Li>
+      </Ul>
+      <P>
+        The whole room is <Source path="src/worker/room.ts">src/worker/room.ts</Source>.
       </P>
     </>
   );

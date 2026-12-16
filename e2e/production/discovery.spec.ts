@@ -149,6 +149,7 @@ test('every docs page has its Markdown copy, converted from the page', async ({ 
   // A diagram is its name and description, once (D47).
   const relay = await (await request.get('/docs/relay.md')).text();
   expect(relay.match(/\*\*Diagram: jot's relay/g)).toHaveLength(1);
+  expect(relay.match(/\*\*Diagram: How a note is stored/g)).toHaveLength(1);
   expect(relay).toContain('found with idFromName.');
   // Code keeps its language.
   const quickStart = await (await request.get('/docs/quick-start.md')).text();
