@@ -322,6 +322,17 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   `MarkStateExtension` read and preserve `markIds` cleanly with zero warnings; cap/read-only
   bounds refuse writes cleanly; and `placeSelectionChip` places below the selection and flips
   above near the dock;
+- portable `.jot` snapshots and import (`editor/snapshot.test.ts`, D46): `JOT1` encode/decode
+  round-trip across rich text, Blame (`jot-people`), pending Suggestions (`jot-suggestions` +
+  marks) and Comment threads (`jot-comments` + `markIds`), both directly and through
+  `/s#<base64url-deflated>`; rejection of empty, wrong-magic, truncated, corrupt, uninitialized
+  and oversized (`> 2 MB`) inputs; rejection of future `schemaVersion` and pre-freeze/older or
+  future layouts per D43; streaming `DecompressionStream('deflate-raw')` zip-bomb abort on a
+  deflated 3 MB payload exceeding `NOTE_MAX_BYTES + 4`; 16,000-character URL length cap and
+  missing-`CompressionStream` fallback; attribution non-laundering on import (original client
+  IDs and clocks stay untouched via `Y.applyUpdate`, so strangers claiming the browser's
+  `personId` or `"You"` never read as `"You"`); in-memory `stageImport`/`claimImport` handoff
+  (never touches `sessionStorage`, cleared on claim); and `.jot` filename slugification;
 - the build's `_headers` rules (D33, `scripts/headers.test.ts`): a content-hashed name is
   told from any other; each text file gets its type and each hashed asset a year's
   `immutable` caching, file by file, with no pattern, nothing for HTML and nothing for a
@@ -718,6 +729,18 @@ Worker and Durable Objects, over real WebSockets.
   pages and Python brings them back as Python, and the picker goes when the caret leaves the
   block; a note that opens with a code block fetches the highlighter, shows the block as
   stored, and highlights it once it is edited;
+- portable `.jot` export/import and `/s#...` read-only snapshots (`snapshots.spec.ts`, D46):
+  rich note with Blame, pending Suggestion and Comment copied as `/s#...` snapshot link, opened
+  in a fresh browser context with zero `/api/` WebSocket requests, read-only rendering,
+  toggleable Blame attributing the original author (never `"You"`), readable Comments (reply
+  absent, Resolve and `+1` disabled) and Suggestions (Accept and Reject disabled), and clicking
+  **Edit a copy** forking into a fresh live `/n/<id>` note synced to a second browser with all
+  content, comments and suggestions intact and editable; exporting `.jot` (`JOT1` magic) and
+  importing via the landing page's left fan card (click-picker and drag-and-drop with accent
+  drop highlight) and via `⋯ → Import .jot` (opening a fresh note without overwriting the open
+  one), with accessible inline error on invalid `.jot`; empty and corrupt `/s#...` fragments
+  rendering the calm error state with zero `/api/` WebSockets; and the one-click **Download
+  `.jot` file instead** fallback when snapshot compression is unavailable;
 - the docs: every page renders with no em dashes; code blocks have their file name, a GitHub
   link and a working Copy; the quick start's `openNote`, loaded from the dev server into a
   page of its own, is admitted by the fence, shows what jot's own page wrote, and what is
@@ -755,11 +778,11 @@ What crawlers and assistants read (D32, `discovery.spec.ts`), the guard. They ar
 files, the same on every host, a Preview included (where Cloudflare's `noindex` makes
 production's sitemap harmless), so the guard checks that what is served is the built file:
 
-- `robots.txt` (`text/plain`, UTF-8) is the built file, disallows `/n/`, `/api/` and `/new`
-  and names the sitemap;
+- `robots.txt` (`text/plain`, UTF-8) is the built file, disallows `/n/`, `/api/`, `/new` and
+  `/s` and names the sitemap;
 - `sitemap.xml` (`application/xml`, UTF-8) is the built file, parses as XML in the sitemaps
-  namespace, its `<loc>`s are every public page's canonical URL in order, and each is that
-  page's own canonical;
+  namespace, its `<loc>`s are every public page's canonical URL in order (excluding `/s`), and
+  each is that page's own canonical;
 - `llms.txt` (`text/plain`, UTF-8) names the site and has a line for every docs page with
   its Markdown link and its line, and every link in it is served;
 - every docs page's Markdown (`text/markdown`, UTF-8) has the page's heading, no markup
@@ -788,14 +811,14 @@ The prerendered pages and the Worker's answers (D31, `prerender.spec.ts`):
   again brings the whole landing head; offline, a note (from a prefetched editor) gets its
   head without the module, home keeps the right title with nothing uncaught, and back online
   the next move home brings the whole head;
-- with scripts off, `/new`, `/new?example` and a note show that jot needs JavaScript to
+- with scripts off, `/new`, `/new?example`, `/s` and a note show that jot needs JavaScript to
   edit notes, and the link home opens the landing page; with scripts on, a note shows no
   notice;
 - every path gets its real status: 200 for the pages, 404 for an unknown path or docs page
   and for `/404` and `/404.html` themselves (the 404 page, `noindex`), 307 from a trailing
   slash to the page, 400 for a malformed note link (`/n/public` and the shell's own path
-  included), 200 and the empty shell for a note, `/new` and `/new?example`, which open a
-  fresh note in the browser, and `noindex, nofollow` on `/n/*` and `/api/*`;
+  included), 200 and the empty shell for a note, `/new`, `/new?example`, `/s` and `/s/`, and
+  `noindex, nofollow` on `/n/*`, `/s`, `/s/` and `/api/*`;
 - recent notes on the prerendered landing page (`recent.spec.ts`, D30): with a stored list
   of 3 or 8 notes and the app's script held back, the HTML has the section's slot and no
   rows, and the head script has reserved its height; once the page hydrates the rows fill
@@ -851,10 +874,11 @@ and dark, at 1440x900 and 390x844. A phone-only screen (the docs' page list) run
 390 projects, and the motion spec in light 1440 alone.
 
 - the landing page, under reduced motion so its loops rest on their final states: the hero,
-  the fan hovered and with each card lifted (three different pictures), the two windows at
-  the end of their story, each feature tab, the developers section, the questions, the
-  ending, the footer and the whole page; and with eight recent notes (D30), the first
-  screen, the section, a row hovered, Show all and Clear all's question;
+  the fan hovered and with each of its three cards lifted (`import-card`, `new-note-card`,
+  `example-card`: four different pictures), the two windows at the end of their story, each
+  feature tab, the developers section, the questions, the ending, the footer and the whole
+  page; and with eight recent notes (D30), the first screen, the section, a row hovered, Show
+  all and Clear all's question;
 - a note: empty; with every block and format (headings, the three lists with a checked
   to-do, a quote, a code block, a table, a link, bold, italic, underline, strikethrough and
   inline code); a highlighted code block with its language picker; the dock, Aa, Aa's link
@@ -881,6 +905,9 @@ and dark, at 1440x900 and 390x844. A phone-only screen (the docs' page list) run
   (`side-panel-comments.png`, with open threads, replies, `+1`, and highlighted anchors),
   Suggestions tab (with both a pending suggestion and a real room-committed `#1` decision), and
   a refusal's notice;
+- read-only snapshots (`snapshots.spec.ts`, D46): a rich `/s#...` snapshot (`snapshot-view`),
+  its read-only Comments side panel (`snapshot-panel`), and the invalid-fragment error state
+  (`snapshot-error`);
 - a read-only note, a malformed link and the 404 page.
 
 `e2e/visual/motion.spec.ts` runs in the light 1440 project only. For the landing page's

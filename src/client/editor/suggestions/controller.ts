@@ -277,7 +277,8 @@ export interface SuggestionsOptions {
   noteId: string;
   editor: LexicalEditor;
   doc: Y.Doc;
-  provider: WebsocketProvider;
+  /** Null for read-only snapshots (/s#..., D46): zero WebSocket, decisions disabled. */
+  provider: WebsocketProvider | null;
   /** The person id suggestions are made under (the people registry's). */
   personId?: string;
 }
@@ -508,30 +509,33 @@ export function createSuggestions({
     return true;
   };
 
-  const channel: DecisionChannel = createDecisionChannel(provider, {
-    apply: (update, seq, held) => {
-      const alreadyRecorded = decided.peek().some((entry) => entry.seq === seq);
-      const before = alreadyRecorded ? [] : orderedPending();
-      Y.applyUpdate(doc, update, provider);
-      if (alreadyRecorded) {
-        return;
-      }
-      const byId = new Map(before.map((details) => [details.id, details]));
-      const fromHeld = held
-        .map((entry) => byId.get(entry.id))
-        .filter((details): details is SuggestionDetails => details !== undefined);
-      const settled =
-        fromHeld.length > 0 ? fromHeld : before.filter((details) => !inNote(details.id));
-      recordDecided({
-        seq,
-        verdict: commitVerdict(held),
-        by: null,
-        at: Math.floor(Date.now() / 1000),
-        items: settled.map(toDecidedItem),
-      });
-    },
-    landed: forgetHistory,
-  });
+  const channel: DecisionChannel | null =
+    provider === null
+      ? null
+      : createDecisionChannel(provider, {
+          apply: (update, seq, held) => {
+            const alreadyRecorded = decided.peek().some((entry) => entry.seq === seq);
+            const before = alreadyRecorded ? [] : orderedPending();
+            Y.applyUpdate(doc, update, provider);
+            if (alreadyRecorded) {
+              return;
+            }
+            const byId = new Map(before.map((details) => [details.id, details]));
+            const fromHeld = held
+              .map((entry) => byId.get(entry.id))
+              .filter((details): details is SuggestionDetails => details !== undefined);
+            const settled =
+              fromHeld.length > 0 ? fromHeld : before.filter((details) => !inNote(details.id));
+            recordDecided({
+              seq,
+              verdict: commitVerdict(held),
+              by: null,
+              at: Math.floor(Date.now() / 1000),
+              items: settled.map(toDecidedItem),
+            });
+          },
+          landed: forgetHistory,
+        });
 
   // Who is editing, the ids they mint and whose a suggestion is: from the
   // note's records, so a reload still knows its own suggestions.
@@ -592,7 +596,7 @@ export function createSuggestions({
     mode.suggesting.value = on;
     storeMode(noteId, on);
   };
-  if (storedMode(noteId)) {
+  if (provider !== null && storedMode(noteId)) {
     suggesting.value = true;
     mode.suggesting.value = true;
   }
@@ -638,7 +642,7 @@ export function createSuggestions({
     let wait = RETRY_MS;
     let ids = [...chunk];
     for (;;) {
-      if (disposed) {
+      if (disposed || provider === null || channel === null) {
         return { status: 'refused', ids: [], held: [] };
       }
       const left = deadline - Date.now();
@@ -721,8 +725,8 @@ export function createSuggestions({
       }
       return;
     }
-    if (!editor.isEditable()) {
-      say('This note is read only.');
+    if (!editor.isEditable() || provider === null) {
+      say(provider === null ? 'This snapshot is read only.' : 'This note is read only.');
       return;
     }
     deciding.value = true;
@@ -980,7 +984,7 @@ export function createSuggestions({
       target?.removeEventListener('keydown', onKeyDown as EventListener, true);
       people.unobserve(onPeople);
       unregister();
-      channel.dispose();
+      channel?.dispose();
     },
   };
 }

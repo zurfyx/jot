@@ -26,6 +26,19 @@ for the near-production version of the engine.
   Examples expire like any note (D20).
 - **Share it.** Share (or ⌘⇧C, or ⋯ → Copy link) copies the note's link. The link is the
   whole access model.
+- **Share a permanent read-only snapshot.** ⋯ → Copy snapshot link packs the note's full Yjs
+  state (rich text, Blame attributions, pending Suggestions, and Comment threads) into a
+  self-contained `/s#<base64url-deflated>` link up to 16,000 characters. Opening `/s#...`
+  renders the note 100% in the browser with zero WebSocket connection and zero Durable Object:
+  Blame is toggleable, Comments and Suggestions stay readable in the side panel with writes
+  disabled, and **Edit a copy** forks the snapshot into a fresh live `/n/<id>` note. Notes too
+  large for a link (or browsers without `CompressionStream`) offer one-click **Download `.jot`
+  file instead** (D46).
+- **Back up and import `.jot` files.** ⋯ → Export `.jot` downloads `<slug-or-jot-note>.jot`
+  (the `JOT1` binary format, up to 2 MB) from any live note or `/s#...` snapshot. ⋯ → Import
+  `.jot` or the landing page's left hero card (**Open a `.jot` file**, click or drag-and-drop)
+  validates the file and opens a fresh live `/n/<id>` note with its text, Blame, Suggestions,
+  and Comments intact without overwriting any open note (D46).
 - **Come back to one.** The landing page lists the notes this browser opened, right below
   the hero under "Your recent notes": each note's first line (or "Untitled note"), the start
   of its text and when it was last opened, the example marked as such. Six show, then Show
@@ -123,10 +136,10 @@ for the near-production version of the engine.
   Anyone with a link can read and edit that note (D02). The recent notes list is this
   browser's own, kept in its storage (D30).
 - **Notes expire.** A note is deleted 90 days after its last visit (D06).
-- **Notes stay out of search engines.** Note pages and the API are marked `noindex,
-nofollow` and, with the links that create a note, disallowed in `robots.txt`; only the
-  landing page and the docs are indexable, listed in the sitemap, and the docs are also
-  Markdown for assistants (`llms.txt`) (D17, D32).
+- **Notes stay out of search engines.** Note pages, snapshot pages (`/s`) and the API are
+  marked `noindex, nofollow` and, with the links that create a note, disallowed in
+  `robots.txt`; only the landing page and the docs are indexable, listed in the sitemap, and
+  the docs are also Markdown for assistants (`llms.txt`) (D17, D32, D46).
 - **Notes are small.** A note holds up to 2 MB of Yjs state. At 1.6 MB the page says
   "This note is almost full"; when an edit no longer fits, the page goes read only and says
   "This note is full. Start a new note to keep writing.", and that the edits that didn't fit
@@ -146,6 +159,7 @@ nofollow` and, with the links that create a note, disallowed in `robots.txt`; on
 
 ## Not in scope
 
-Accounts, permissions, version history, search, export, private drafts, and keeping notes on
-the device: this device keeps only edits the server hasn't taken yet, and opening a note still
-needs the server. jot is a playground, not a place to keep things.
+Accounts, permissions, version history, search, private drafts, and keeping live notes on the
+device: this device keeps only edits the server hasn't taken yet, and opening a live note
+still needs the server (portable `.jot` backups and `/s#...` snapshots are explicit user
+copies, D46). jot is a playground, not a place to keep things.

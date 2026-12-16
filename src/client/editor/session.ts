@@ -122,13 +122,18 @@ export interface ReconnectEvent {
   afterWorkOffline: boolean;
 }
 
+/** Origin of an imported `.jot` or forked snapshot applied onto a fresh note (D46). */
+export const IMPORT_ORIGIN = 'jot-import';
+
 /** One open note: the shared document, its editor and its provider. Every note is shared (D23). */
 export interface NoteSession {
   noteId: string;
+  /** True on a read-only `/s#...` snapshot viewer (D46): zero WebSocket, zero Durable Object. */
+  snapshot?: boolean;
   doc: Y.Doc;
   /** Presence. It exists before the provider does, and the provider adopts it. */
   awareness: Awareness;
-  provider: WebsocketProvider;
+  provider: WebsocketProvider | null;
   editor: LexicalEditorWithDispose;
   binding: YBinding;
   /** The binding: pending until the first sync, then active or readonly. */
@@ -214,9 +219,11 @@ export const SYNCED_QUIET_MS = 3000;
 export function createNoteSession(
   id: string,
   prepared: PreparedNote = NOTHING_PREPARED,
+  importedState: Uint8Array | null = null,
 ): NoteSession {
   const stored =
     prepared.loaded !== null && prepared.loaded.state !== null ? prepared.loaded : null;
+  let pendingImport: Uint8Array | null = stored === null ? importedState : null;
   const doc = createYDoc(stored?.state ?? null);
   const readOnlyCause = signal<YReadOnlyCause | null>(null);
 
@@ -399,12 +406,14 @@ export function createNoteSession(
         localWrites = true;
         provider.params = socketParams();
       }
-      try {
-        for (const struct of Y.decodeUpdate(update).structs) {
-          ownClients.add(struct.id.client);
+      if (origin !== IMPORT_ORIGIN) {
+        try {
+          for (const struct of Y.decodeUpdate(update).structs) {
+            ownClients.add(struct.id.client);
+          }
+        } catch {
+          ownClients.add(doc.clientID);
         }
-      } catch {
-        ownClients.add(doc.clientID);
       }
     }
     if (measureTimer === null) {
@@ -415,20 +424,23 @@ export function createNoteSession(
     }
     // Edits after the first sync wait for the server's confirmation; the
     // people registry's own writes (blame) and the suggestions' records (D39)
-    // are not edits.
+    // are not edits. An imported snapshot is marked edited so the pill reports
+    // "Saving…" until the new room confirms it (D46).
     if (
       origin !== provider &&
-      everSynced.peek() &&
+      (everSynced.peek() || origin === IMPORT_ORIGIN) &&
       origin !== REGISTRY_ORIGIN &&
       origin !== SUGGESTIONS_ORIGIN
     ) {
       edited.value = true;
-      if (confirmed.peek()) {
-        inFlight++;
-      } else {
-        pendingEdits.value++;
-        if (synced.peek()) {
-          sinceSync++;
+      if (everSynced.peek()) {
+        if (confirmed.peek()) {
+          inFlight++;
+        } else {
+          pendingEdits.value++;
+          if (synced.peek()) {
+            sinceSync++;
+          }
         }
       }
     }
@@ -685,6 +697,14 @@ export function createNoteSession(
     if (offered !== null && generation === null) {
       generation = offered;
       provider.params = socketParams();
+    }
+    // An imported `.jot` or forked snapshot (D46) applies onto the pristine
+    // room via Y.applyUpdate so original client IDs and clocks stay untouched
+    // and the provider syncs it cleanly to the new Durable Object.
+    if (pendingImport !== null) {
+      const state = pendingImport;
+      pendingImport = null;
+      Y.applyUpdate(doc, state, IMPORT_ORIGIN);
     }
     // A no-op after the first time. The binding's content-hashed seed keeps
     // two clients opening an empty note at once from doubling it. Before

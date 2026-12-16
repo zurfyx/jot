@@ -23,9 +23,9 @@ describe('the discovery files', () => {
     expect(() => markdownPath('/docs/')).toThrow();
   });
 
-  it('keep notes, the API and new-note links out in robots.txt, and name the sitemap', () => {
+  it('keep notes, snapshots, the API and new-note links out in robots.txt, and name the sitemap', () => {
     expect(robotsTxt('https://jot.rovira.sh/sitemap.xml')).toBe(
-      'User-agent: *\nDisallow: /n/\nDisallow: /api/\nDisallow: /new\n\nSitemap: https://jot.rovira.sh/sitemap.xml\n',
+      'User-agent: *\nDisallow: /n/\nDisallow: /api/\nDisallow: /new\nDisallow: /s\n\nSitemap: https://jot.rovira.sh/sitemap.xml\n',
     );
   });
 

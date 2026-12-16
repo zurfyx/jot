@@ -10,6 +10,7 @@ import { CommandMenu } from './CommandMenu';
 import { Dock, isMac } from './Dock';
 import { titleStyle } from './extensions';
 import { NOTE_FEATURES } from './features';
+import { claimImport } from './importHandoff';
 import { RemoteCarets } from './RemoteCarets';
 import { pushLegacyCopies } from './legacy';
 import { readOnlyMessage } from './readOnly';
@@ -167,6 +168,8 @@ const styles = stylex.create({
   },
 });
 
+export { default as SnapshotPage } from './SnapshotPage';
+
 /** A note page: note `id`, shared through the relay (D23). */
 export default function NotePage({ id }: { id: string }) {
   const [session, setSession] = useState<NoteSession | null>(null);
@@ -196,8 +199,9 @@ export default function NotePage({ id }: { id: string }) {
         prepared.loaded?.slot?.close();
         return;
       }
+      const imported = claimImport(id);
       try {
-        created = createNoteSession(id, prepared);
+        created = createNoteSession(id, prepared, imported);
       } catch (error) {
         if (prepared.loaded === null) {
           throw error;
@@ -211,7 +215,7 @@ export default function NotePage({ id }: { id: string }) {
         if (cancelled) {
           return;
         }
-        created = createNoteSession(id, prepared);
+        created = createNoteSession(id, prepared, imported);
       }
       stopReplace = created.onReplace(() => setGenerationKey((key) => key + 1));
       setSession(created);

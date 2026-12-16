@@ -13,6 +13,18 @@
   },
   {
     "kind": "CSSAnimation",
+    "target": "[import-card]",
+    "property": "rotate",
+    "duration": 7000,
+    "delay": 0,
+    "easing": "linear",
+    "keyframeEasing": "ease-in-out",
+    "iterations": "infinite",
+    "direction": "alternate",
+    "fill": "none"
+  },
+  {
+    "kind": "CSSAnimation",
     "target": "[new-note-card] > h4 > span",
     "property": "opacity",
     "duration": 1100,
@@ -76,18 +88,6 @@
     "target": "section \"Just start typing.\" > div > div > b",
     "property": "transform",
     "duration": 20000,
-    "delay": 0,
-    "easing": "linear",
-    "keyframeEasing": "ease-in-out",
-    "iterations": "infinite",
-    "direction": "alternate",
-    "fill": "none"
-  },
-  {
-    "kind": "CSSAnimation",
-    "target": "section \"Just start typing.\" > div > div > div",
-    "property": "rotate",
-    "duration": 7000,
     "delay": 0,
     "easing": "linear",
     "keyframeEasing": "ease-in-out",

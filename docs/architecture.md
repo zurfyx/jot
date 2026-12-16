@@ -13,9 +13,9 @@ browser                                   Cloudflare
 ## Worker (`src/worker/index.ts`)
 
 One Worker with static assets (D01). `wrangler.jsonc` runs the Worker first for `/api/*`,
-`/n/*`, `/new` (and `/new/`) and `/404` (and `/404.html`); everything else is an asset. The
-landing page and the docs are prerendered files (D31): `/` is `index.html` and `/docs/blame`
-is `docs/blame/index.html`, `/docs/blame/` redirects to `/docs/blame`
+`/n/*`, `/new` (and `/new/`), `/s` (and `/s/`), and `/404` (and `/404.html`); everything else
+is an asset. The landing page and the docs are prerendered files (D31): `/` is `index.html` and
+`/docs/blame` is `docs/blame/index.html`, `/docs/blame/` redirects to `/docs/blame`
 (`html_handling: "drop-trailing-slash"`), and a path no file answers gets the prerendered
 `404.html` with a 404 (`not_found_handling: "404-page"`), an unknown docs page included.
 
@@ -23,6 +23,7 @@ is `docs/blame/index.html`, `/docs/blame/` redirects to `/docs/blame`
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /n/:id`          | Valid id: the note page's shell (`n/shell.html`). Otherwise 400.                                                                                                                                      |
 | `GET /new`            | The shell: the client picks the new note (and `?example`).                                                                                                                                            |
+| `GET /s`              | The shell (`200`, `noindex, nofollow`): the client renders the read-only `#fragment` snapshot (D46).                                                                                                  |
 | `GET /404`            | The 404 page, with a 404 (`/404.html` too).                                                                                                                                                           |
 | `GET /api/n/:id/ws`   | Valid id and a WebSocket upgrade: forwarded to the note's object, which answers a malformed handshake with 400.                                                                                       |
 |                       | Invalid id: 400. No upgrade: 426.                                                                                                                                                                     |
@@ -33,9 +34,10 @@ is `docs/blame/index.html`, `/docs/blame/` redirects to `/docs/blame`
 A valid id is 22 base64url characters encoding 128 bits, and nothing else: there are no
 fixed ids (D02, D15). The Worker passes the id to the object in the `x-jot-note` header.
 
-Every response the Worker gives for `/n/*` and `/api/*`, the WebSocket upgrade included,
-carries `X-Robots-Tag: noindex, nofollow`, and `robots.txt` disallows `/n/`, `/api/` and
-`/new` (D17). The shell sits under `/n/`, so a request for it is a malformed note link.
+Every response the Worker gives for `/n/*`, `/s` (and `/s/`), and `/api/*`, the WebSocket
+upgrade included, carries `X-Robots-Tag: noindex, nofollow`, and `robots.txt` disallows
+`/n/`, `/api/`, `/new`, and `/s` (D17, D46). The shell sits under `/n/`, so a request for it is
+a malformed note link.
 The landing page and the docs carry neither and stay indexable; the 404 page says
 `noindex`. On a Preview, Cloudflare marks every response `noindex` (D24). `robots.txt`
 and `sitemap.xml` are static files (D32), so a Preview serves production's: harmless under
@@ -209,16 +211,16 @@ Vite, React and TypeScript. React draws the chrome; the editor is Lexical built 
 depend on `@lexical/react` (which would pull in `@lexical/yjs` and Yjs 13).
 
 **Routes** (`router.ts`, History API only): `/` the landing page, `/new` a redirect to a
-fresh note, `/new?example` a new example note, `/n/<id>` a note, `/docs` and `/docs/<slug>`
-the docs, anything else (an unknown docs page too) the 404 page (`NotFound.tsx`). A
-malformed note link reached in the app goes home. `notes.ts` and `examples.ts` (no Lexical
-or Yjs, so the landing page can import them) hold the page side of starting notes (D23) and
-examples. `newNotePath()` picks a fresh id in the browser and returns `/n/<id>`; every start
-action navigates there, and `/new` replaces itself with it. `examples.ts` gives
-`/new?example` a fresh id and marks it in sessionStorage (`jot:example:<id>`, `new` then
-`played`), so only the tab that created an example runs its demo; when the example is
-seeded, its editor stays mounted under the same React key while the address becomes
-`/n/<id>`.
+fresh note, `/new?example` a new example note, `/n/<id>` a note, `/s` (and `/s/`, with its
+`#fragment` payload) a read-only client snapshot (D46), `/docs` and `/docs/<slug>` the docs,
+anything else (an unknown docs page too) the 404 page (`NotFound.tsx`). A malformed note link
+reached in the app goes home. `notes.ts` and `examples.ts` (no Lexical or Yjs, so the landing
+page can import them) hold the page side of starting notes (D23) and examples. `newNotePath()`
+picks a fresh id in the browser and returns `/n/<id>`; every start action navigates there, and
+`/new` replaces itself with it. `examples.ts` gives `/new?example` a fresh id and marks it in
+sessionStorage (`jot:example:<id>`, `new` then `played`), so only the tab that created an
+example runs its demo; when the example is seeded, its editor stays mounted under the same
+React key while the address becomes `/n/<id>`.
 
 **Recent notes** (D30). `recent.ts` (no Lexical or Yjs) keeps the notes this browser opened
 in localStorage (`jot:recent`: `{ entries, removed, clearedAt }`, at most 20 entries of
@@ -657,15 +659,43 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
   - `copy.ts`: what the field's quiet line says, from the phase, the model and the target
     ("Rewrites this block · Gemini Nano, on this device"), and the download question.
   - `AskAI.tsx`: the dock's icon-only sparkle (`dockEnd`, neutral ink at rest and `--ai` while
-    busy), the inline morphed prompt
-    bar (`AskInline`, `useDockMorph`, ⌘J/Ctrl+J) with a card rising above it only for download
-    consent, progress, errors, target refusals or unavailability, the floating live progress
-    card (`AskLiveCard`) when collapsed while running, and the surface hook that tints the
-    target with a `Highlight`, makes Esc cancel a running request, and stops jot AI when the
-    page unmounts.
+    busy), the inline morphed prompt bar (`AskInline`, `useDockMorph`, ⌘J/Ctrl+J) with a card
+    rising above it only for download consent, progress, errors, target refusals or
+    unavailability, the floating live progress card (`AskLiveCard`) when collapsed while running,
+    and the surface hook that tints the target with a `Highlight`, makes Esc cancel a running
+    request, and stops jot AI when the page unmounts.
   - `ModelPanel.tsx`: ⋯ → AI model (`menuPanel`) and the shared `ModelPicker` reused inline
     inside `SidePanel.tsx`'s AI tab: the three models as radio rows with their download, state
     and Delete.
+- **Portable `.jot` snapshots and `/s#...` viewer** (D46):
+  - `editor/snapshot.ts`: encodes any live note into the `JOT1` binary format (4-byte ASCII
+    magic `0x4A, 0x4F, 0x54, 0x31` + compacted `Y.encodeStateAsUpdate(doc)` via a gc-on scratch
+    doc) and validates untrusted `.jot` bytes or `#fragment` payloads (magic, non-empty
+    well-formed Yjs update, `<= NOTE_MAX_BYTES`, layout 4 and schema compatibility through
+    `readYState`, rejecting unreadable, pre-freeze/older-layout and future-schema payloads per
+    D43). Compresses `/s#<base64url-deflated>` URLs via `CompressionStream('deflate-raw')`
+    (capped at 16,000 full-URL chars, falling back to one-click `.jot` download when larger or
+    unsupported) and decompresses via streaming `DecompressionStream('deflate-raw')` that reads
+    chunk-by-chunk and aborts immediately if output passes `NOTE_MAX_BYTES + 4` (zip-bomb
+    protection).
+  - `editor/importHandoff.ts`: module-memory `Map<string, Uint8Array>` staging imported or
+    forked state for a fresh `/n/<id>` (no `sessionStorage` quota limits on 2 MB notes),
+    cleared once claimed by `NotePage`. `createNoteSession` connects with
+    `generation: null, material: false` so `NoteRoom` bootstraps the pristine room, then
+    applies `Y.applyUpdate(doc, state, IMPORT_ORIGIN)` before `binding.initialize()`, keeping
+    original client IDs and clocks untouched (never attributed to `"You"`), marking
+    `localWrites = true` for subsequent reconnects, and syncing reliably to the new Durable
+    Object.
+  - `editor/SnapshotPage.tsx` (re-exported from `NotePage.tsx` so `/s#...` shares the lazy
+    editor chunk without leaking editor StyleX rules into the landing stylesheet, and makes
+    "Edit a copy" instant): 100% client-side read-only viewer with zero WebSocket connection
+    and zero Durable Object. Loads the decoded state via `Y.applyUpdate`, renders rich text,
+    toggleable Blame, read-only Suggestions and read-only Comments, a `Snapshot · read-only`
+    pill, `Edit a copy`, `⋯ → Copy snapshot link` / `Export .jot`, and a calm error state for
+    invalid/empty/corrupt/oversized fragments.
+  - `editor/importFromFile.ts`: dynamically imported by `landing/Fan.tsx` through
+    `loadImportFromFile` (`loadNote.ts`) only when a visitor chooses or drops a `.jot` file on
+    the hero's left fan card, keeping Yjs and Lexical completely out of the landing bundle.
 - `RemoteCarets.tsx`: each client publishes `binding.getCursor()` (Yjs relative positions)
   in awareness with its name and colour; peers resolve them with `binding.$resolveCursor()`
   and draw carets and selections over the page. `people.tsx` lists the same states for the

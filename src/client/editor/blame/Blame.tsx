@@ -277,7 +277,12 @@ export function BlameSurface({
   const state = blameState(session);
   const visible = useSignal(state.visible);
 
-  useEffect(() => trackLocalPerson(session.doc, localUser), [session]);
+  useEffect(() => {
+    if (session.snapshot) {
+      return;
+    }
+    return trackLocalPerson(session.doc, localUser);
+  }, [session]);
   useEffect(
     () =>
       session.onReconnect(({ afterWorkOffline }) => {

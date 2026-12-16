@@ -23,11 +23,13 @@ test('the hero at rest', async ({ page }) => {
   await shoot(page, 'landing-hero');
 });
 
-/** Which card link the pointer is over, if any, and whether it is over the fan. */
+/** Which card control the pointer is over, if any, and whether it is over the fan. */
 function hovered(page: Page) {
   return page.evaluate(() => {
     const element = [...document.querySelectorAll(':hover')].at(-1);
-    const card = element?.closest('[data-testid="new-note-card"], [data-testid="example-card"]');
+    const card = element?.closest(
+      '[data-testid="import-card"], [data-testid="new-note-card"], [data-testid="example-card"]',
+    );
     return {
       card: card?.getAttribute('data-testid') ?? null,
       inFan: card ? 'card' : element?.closest('[data-fan-cards]') ? 'fan' : 'outside',
@@ -38,21 +40,33 @@ function hovered(page: Page) {
 /**
  * The fan's cards overlap and lean, and hovering changes where they sit:
  * hovers the first point of a grid over `area` that lands on `card` (a card
- * link's test id, or null for the fan alone) once the fan has moved.
+ * test id, or null for the fan alone) once the fan has moved.
  */
 async function hoverFan(page: Page, card: string | null, area: Locator) {
   const box = (await area.boundingBox())!;
-  for (let row = 1; row < 8; row++) {
-    for (let column = 1; column < 8; column++) {
-      // From the fan at rest, not from a card another hover moved.
-      await rest(page);
-      await page.mouse.move(box.x + (box.width * column) / 8, box.y + (box.height * row) / 8);
-      // Hover follows the pointer after the next frame: give it a moment.
-      await page.waitForTimeout(50);
-      const now = await hovered(page);
-      if (now.inFan !== 'outside' && now.card === card) {
-        return;
+  const points: [number, number][] = [];
+  if (card === null) {
+    // Probe the outer rim of the fan first so spreading cards never slide under the pointer.
+    for (const y of [4, box.height - 4, 10, box.height - 10]) {
+      for (const frac of [0.05, 0.95, 0.5, 0.2, 0.8]) {
+        points.push([box.x + box.width * frac, box.y + y]);
       }
+    }
+  }
+  for (let row = 1; row < 12; row++) {
+    for (let column = 1; column < 12; column++) {
+      points.push([box.x + (box.width * column) / 12, box.y + (box.height * row) / 12]);
+    }
+  }
+  for (const [x, y] of points) {
+    // From the fan at rest, not from a card another hover moved.
+    await rest(page);
+    await page.mouse.move(x, y);
+    // Hover follows the pointer after the next frame: check once it settles.
+    await page.waitForTimeout(80);
+    const now = await hovered(page);
+    if (now.inFan !== 'outside' && now.card === card) {
+      return;
     }
   }
   throw new Error(`No point hovers ${card ?? 'the fan alone'}.`);
@@ -60,23 +74,30 @@ async function hoverFan(page: Page, card: string | null, area: Locator) {
 
 test('the hero fan, hovered and lifted', async ({ page }) => {
   await openLanding(page);
+  // Keep hero's scroll position fixed before hovering so shootElement never
+  // scrolls cards underneath the stationary pointer on narrow 390px viewports.
+  await hero(page).scrollIntoViewIfNeeded();
   const shots: Buffer[] = [];
   const state = async (name: string) => {
     await shootElement(hero(page), name);
     shots.push(await hero(page).screenshot({ animations: 'disabled', caret: 'hide' }));
   };
-  // Hovering the fan (the recipe card is not a link) spreads it.
-  await hoverFan(page, null, page.locator('[data-fan-recipe]'));
+  // Hovering the fan spreads it without lifting a card.
+  await hoverFan(page, null, page.locator('[data-fan-cards]'));
   await state('landing-fan-hovered');
-  // Hovering a card lifts it and shows Open.
+  // Hovering each card lifts it and shows Open (flanking cards tilt New note aside).
+  await hoverFan(page, 'import-card', page.getByTestId('import-card'));
+  await state('landing-fan-import-lifted');
   await hoverFan(page, 'new-note-card', page.getByTestId('new-note-card'));
   await state('landing-fan-new-lifted');
   await hoverFan(page, 'example-card', page.getByTestId('example-card'));
   await state('landing-fan-example-lifted');
-  // Three different states, not one picture three times.
-  expect(shots[0]!.equals(shots[1]!)).toBe(false);
-  expect(shots[1]!.equals(shots[2]!)).toBe(false);
-  expect(shots[0]!.equals(shots[2]!)).toBe(false);
+  // Four different states, never duplicates.
+  for (let i = 0; i < shots.length; i++) {
+    for (let j = i + 1; j < shots.length; j++) {
+      expect(shots[i]!.equals(shots[j]!)).toBe(false);
+    }
+  }
 });
 
 test('the two windows, at the end of the story', async ({ page }) => {

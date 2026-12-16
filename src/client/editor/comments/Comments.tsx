@@ -9,7 +9,7 @@
  *   thread cards, orphaned-anchor label, inline reply box, idempotent `+1` pill,
  *   Resolve / Reopen, and clean empty state.
  */
-import { getExtensionDependencyFromEditor } from '@lexical/extension';
+import { getExtensionDependencyFromEditor, signal } from '@lexical/extension';
 import { MarkStateExtension, SUGGESTION_REFUSED_COMMAND } from '@lexical/mark';
 import * as stylex from '@stylexjs/stylex';
 import { COMMAND_PRIORITY_NORMAL } from 'lexical';
@@ -160,11 +160,13 @@ const surfaceStyles = stylex.create({
  * Over the note's surface: selection Comment button, editor mark click
  * navigation, active thread highlight, and status notices.
  */
+const NEVER_ASK = signal(false);
+
 export function CommentsSurface({ session }: { session: NoteSession }) {
   const { comments, editor } = session;
   const editable = useEditable(editor);
   const cap = useSignal(session.cap);
-  const askOpen = useSignal(askUi(session).open);
+  const askOpen = useSignal(session.snapshot ? NEVER_ASK : askUi(session).open);
   const draft = useSignal(comments.draft);
   const focusedId = useSignal(comments.focusedId);
   const threads = useSignal(comments.threads);
@@ -177,7 +179,7 @@ export function CommentsSurface({ session }: { session: NoteSession }) {
   const [chipPos, setChipPos] = useState<ChipBox | null>(null);
   const [hiddenNotice, setHiddenNotice] = useState(0);
 
-  const canComment = editable && cap !== 'full' && !askOpen && draft === null;
+  const canComment = !session.snapshot && editable && cap !== 'full' && !askOpen && draft === null;
 
   // Hide the floating chip immediately if Suggesting mode refuses an edit.
   useEffect(
@@ -867,15 +869,21 @@ export function CommentsTab({
       {shown.length === 0 && draft === null ? (
         <div {...stylex.props(tabStyles.empty)} data-testid="panel-comments-empty">
           <p {...stylex.props(tabStyles.emptyTitle)}>
-            {activeFilter === 'open' ? 'Select text to comment' : 'No resolved comments'}
+            {activeFilter === 'open'
+              ? session.snapshot
+                ? 'No open comments'
+                : 'Select text to comment'
+              : 'No resolved comments'}
           </p>
           <p {...stylex.props(tabStyles.emptyBody)}>
             {activeFilter === 'open'
               ? canWrite
                 ? `Highlight words in the note and click Comment, or press ${COMMENT_KEY_HINT}.`
-                : cap === 'full'
-                  ? 'This note is full.'
-                  : 'This note is read only.'
+                : session.snapshot
+                  ? 'This snapshot is read only.'
+                  : cap === 'full'
+                    ? 'This note is full.'
+                    : 'This note is read only.'
               : 'Resolved threads stay here so you can review or reopen them.'}
           </p>
         </div>

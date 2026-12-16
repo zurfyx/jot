@@ -471,6 +471,7 @@ export function Landing() {
   const heroStart = useRef<HTMLAnchorElement>(null);
   const startNew = () => void openNote(newNotePath, newCard.current);
   const openExample = () => void openNote(EXAMPLE_PATH, exampleCard.current);
+  const openImport = (path: string, card: HTMLElement | null) => void openNote(path, card);
   // A recent note grows from its row into the note page, as a card does.
   const openRecent = (entry: { id: string }, row: HTMLElement | null) =>
     void openNote(notePath(entry.id), row);
@@ -600,6 +601,7 @@ export function Landing() {
               exampleCard={exampleCard}
               onNew={startNew}
               onExample={openExample}
+              onImport={openImport}
             />
           </section>
 

@@ -27,8 +27,8 @@ export function markdownPath(path: string): string {
 }
 
 /**
- * Notes, the API and the links that create a note stay out of crawlers' way
- * (D17); the sitemap is named at its production address.
+ * Notes, snapshots, the API and the links that create a note stay out of
+ * crawlers' way (D17, D46); the sitemap is named at its production address.
  */
 export function robotsTxt(sitemapUrl: string): string {
   return [
@@ -36,6 +36,7 @@ export function robotsTxt(sitemapUrl: string): string {
     'Disallow: /n/',
     'Disallow: /api/',
     'Disallow: /new',
+    'Disallow: /s',
     '',
     `Sitemap: ${sitemapUrl}`,
     '',

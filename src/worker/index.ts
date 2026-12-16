@@ -24,6 +24,7 @@ const TEST_ALARM_ROUTE = /^\/api\/test\/n\/([^/]+)\/alarm$/;
 const RECOVERY_ROUTE = /^\/api\/n\/([^/]+)\/recovery(?:\/\d+\/(?:view|raw))?$/;
 const NOTE_ROUTE = /^\/n\/([^/]+)\/?$/;
 const NEW_ROUTE = /^\/new\/?$/;
+const SNAPSHOT_ROUTE = /^\/s\/?$/;
 /** The 404 page's own file, which the assets would otherwise serve with a 200. */
 const NOT_FOUND_ROUTE = /^\/404(?:\.html)?$/;
 /**
@@ -32,12 +33,14 @@ const NOT_FOUND_ROUTE = /^\/404(?:\.html)?$/;
  */
 const SHELL = '/n/shell';
 
-/** Notes and the API stay out of search engines; the landing page does not (D17). */
+/** Notes, snapshots and the API stay out of search engines; the landing page does not (D17, D46). */
 const ROBOTS_HEADER = 'X-Robots-Tag';
 const ROBOTS_VALUE = 'noindex, nofollow';
 
 function isPrivatePath(pathname: string): boolean {
-  return pathname.startsWith('/n/') || pathname.startsWith('/api/');
+  return (
+    pathname.startsWith('/n/') || pathname.startsWith('/api/') || SNAPSHOT_ROUTE.test(pathname)
+  );
 }
 
 /** The same response with the robots header. Upstream headers can be immutable. */
@@ -155,6 +158,11 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
 
   if (NEW_ROUTE.test(url.pathname)) {
     // A fresh note (D23) or the example: the client picks its id.
+    return shell(request, env, url);
+  }
+
+  if (SNAPSHOT_ROUTE.test(url.pathname)) {
+    // Read-only client snapshot (D46): payload lives in the URL #fragment.
     return shell(request, env, url);
   }
 

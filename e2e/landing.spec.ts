@@ -44,6 +44,7 @@ test('the hero has its title, buttons and links', async ({ page }) => {
     'href',
     'https://github.com/zurfyx/jot',
   );
+  await expect(page.getByRole('button', { name: 'Open a .jot file' })).toBeAttached();
   await expect(page.getByRole('link', { name: 'Open a new note' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open the example' })).toBeAttached();
 });

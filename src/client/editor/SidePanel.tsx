@@ -4,6 +4,7 @@
  * (Suggestions and AI), structured for a third tab (Comments) beside
  * Suggestions. 100% real data; no fake placeholders or status footer.
  */
+import { signal } from '@lexical/extension';
 import * as stylex from '@stylexjs/stylex';
 import {
   createContext,
@@ -30,7 +31,7 @@ import {
   useAskForm,
 } from './ai/AskAI';
 import { aiModels } from './ai/choice';
-import { aiState } from './ai/controller';
+import { aiState, type AiPhase } from './ai/controller';
 import { activeModel, MODELS } from './ai/models';
 import { ModelPicker } from './ai/ModelPanel';
 import { CommentsTab } from './comments/Comments';
@@ -530,6 +531,9 @@ const styles = stylex.create({
   },
 });
 
+const SNAPSHOT_TABS: readonly TabSpec[] = TABS.filter((t) => t.id !== 'ai');
+const IDLE_AI_PHASE = signal<AiPhase>({ kind: 'idle' });
+
 /** Side panel toggle button inside the dock (D44). */
 export function SidePanelToggle({
   session,
@@ -544,7 +548,7 @@ export function SidePanelToggle({
 }) {
   const openComments = useSignal(session.comments.openCount);
   const pending = useSignal(session.suggestions.pending);
-  const phase = useSignal(aiState(session).phase);
+  const phase = useSignal(session.snapshot ? IDLE_AI_PHASE : aiState(session).phase);
   const aiBusy = isBusy(phase);
   const totalCount = openComments + pending.length;
   const [tip, setTip] = useState(false);
@@ -762,7 +766,7 @@ export function SidePanel({
           }}
         />
       )}
-      {tab === 'ai' && (
+      {tab === 'ai' && !session.snapshot && (
         <AiTab
           session={session}
           onAskTriggered={() => {
@@ -836,25 +840,26 @@ function TabBar({
   tabRefs: RefObject<Record<SidePanelTab, HTMLButtonElement | null>>;
   onSelectTab: (tab: SidePanelTab) => void;
 }) {
+  const visibleTabs = session.snapshot ? SNAPSHOT_TABS : TABS;
   const openComments = useSignal(session.comments.openCount);
   const pendingCount = useSignal(session.suggestions.pending).length;
-  const aiBusy = isBusy(useSignal(aiState(session).phase));
+  const aiBusy = isBusy(useSignal(session.snapshot ? IDLE_AI_PHASE : aiState(session).phase));
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = TABS.findIndex((t) => t.id === tab);
+    const index = visibleTabs.findIndex((t) => t.id === tab);
     let next: number | null = null;
     if (event.key === 'ArrowRight') {
-      next = (index + 1) % TABS.length;
+      next = (index + 1) % visibleTabs.length;
     } else if (event.key === 'ArrowLeft') {
-      next = (index - 1 + TABS.length) % TABS.length;
+      next = (index - 1 + visibleTabs.length) % visibleTabs.length;
     } else if (event.key === 'Home') {
       next = 0;
     } else if (event.key === 'End') {
-      next = TABS.length - 1;
+      next = visibleTabs.length - 1;
     }
     if (next !== null) {
       event.preventDefault();
-      const target = TABS[next]!.id;
+      const target = visibleTabs[next]!.id;
       onSelectTab(target);
       tabRefs.current[target]?.focus();
     }
@@ -867,7 +872,7 @@ function TabBar({
       {...stylex.props(styles.tablist)}
       onKeyDown={onKeyDown}
     >
-      {TABS.map((item) => {
+      {visibleTabs.map((item) => {
         const selected = tab === item.id;
         return (
           <button
@@ -1042,7 +1047,9 @@ function SuggestionsTab({ session, onJumped }: { session: NoteSession; onJumped:
                 ? 'Suggesting is on. Type in the note to suggest edits.'
                 : editable
                   ? 'Switch to Suggesting mode to propose edits without changing the note directly.'
-                  : 'This note is read only.'}
+                  : session.snapshot
+                    ? 'This snapshot is read only.'
+                    : 'This note is read only.'}
             </p>
             {editable && !suggesting && (
               <button
