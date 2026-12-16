@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
 
 import { editor, expect, freshNoteId, openNote, test } from './helpers';
 
@@ -286,6 +287,110 @@ test('empty, corrupt and oversized /s#... URLs render a calm error state with ze
   }
 
   expect(wsUrls).toEqual([]);
+});
+
+test('high-ratio deflate zip bomb (~100 MB) rejects quickly without inflating whole bomb', async ({
+  page,
+}) => {
+  const wsUrls: string[] = [];
+  page.on('websocket', (ws) => {
+    if (ws.url().includes('/api/')) {
+      wsUrls.push(ws.url());
+    }
+  });
+  const compressed = deflateRawSync(Buffer.alloc(100 * 1024 * 1024));
+  expect(compressed.byteLength).toBeLessThan(150_000);
+  const fragment = compressed.toString('base64url');
+
+  const started = Date.now();
+  await page.goto(`/s#${fragment}`);
+  await expect(page.getByTestId('snapshot-error')).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('This snapshot is too large.');
+  expect(Date.now() - started).toBeLessThan(5_000);
+  expect(wsUrls).toEqual([]);
+});
+
+test('pre-sync .jot import and Edit a copy survive reload while WebSocket is blocked', async ({
+  newContext,
+}) => {
+  // 1. Create a real note, export .jot AND capture its /s#... snapshot link.
+  const srcCtx = await newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const src = await srcCtx.newPage();
+  await openNote(src, freshNoteId());
+  await editor(src).click();
+  await src.keyboard.type('Durable offline import');
+  await src.keyboard.press('Enter');
+  await src.keyboard.type('Survives reload before first sync.');
+  await expect(src.getByTestId('status-pill')).toHaveText('Saved', { timeout: 10_000 });
+
+  await src.getByTestId('dock').getByRole('button', { name: 'More' }).click();
+  const [download] = await Promise.all([
+    src.waitForEvent('download'),
+    src.getByTestId('export-jot').click(),
+  ]);
+  const jotBytes = readFileSync((await download.path())!);
+
+  await src.getByTestId('dock').getByRole('button', { name: 'More' }).click();
+  await src.getByTestId('copy-snapshot-link').click();
+  await expect(src.getByTestId('snapshot-notice')).toHaveText('Snapshot link copied');
+  const snapshotUrl = await src.evaluate(() => navigator.clipboard.readText());
+
+  // 2. Import .jot via landing page while WS is blocked -> reload -> unblock WS -> syncs!
+  const ctxA = await newContext();
+  const pageA = await ctxA.newPage();
+  let blockA = true;
+  await pageA.routeWebSocket(/\/api\/n\/.*\/ws/, (ws) => {
+    if (blockA) {
+      ws.close();
+      return;
+    }
+    ws.connectToServer();
+  });
+  await pageA.goto('/');
+  await pageA.getByTestId('landing-import-input').setInputFiles({
+    name: 'durable.jot',
+    mimeType: 'application/octet-stream',
+    buffer: jotBytes,
+  });
+  await expect(pageA).toHaveURL(/\/n\/[\w-]{22}$/, { timeout: 15_000 });
+  await expect(pageA.getByTestId('import-pending-notice')).toBeVisible({ timeout: 10_000 });
+
+  // Reload while WS is STILL blocked: IndexedDB keeps the staged import!
+  await pageA.reload();
+  await expect(pageA.getByTestId('import-pending-notice')).toBeVisible({ timeout: 10_000 });
+
+  // Unblock WS: the note connects, syncs the full imported payload, and clears the notice!
+  blockA = false;
+  await expect(pageA.getByTestId('status-pill')).toHaveText('Saved', { timeout: 15_000 });
+  await expect(pageA.getByTestId('import-pending-notice')).toHaveCount(0);
+  await expect(editor(pageA)).toContainText('Durable offline import');
+  await expect(editor(pageA)).toContainText('Survives reload before first sync.');
+
+  // 3. "Edit a copy" from /s#... while WS is blocked -> reload -> unblock WS -> syncs!
+  const ctxB = await newContext();
+  const pageB = await ctxB.newPage();
+  let blockB = true;
+  await pageB.routeWebSocket(/\/api\/n\/.*\/ws/, (ws) => {
+    if (blockB) {
+      ws.close();
+      return;
+    }
+    ws.connectToServer();
+  });
+  await pageB.goto(snapshotUrl);
+  await expect(pageB.getByTestId('edit-copy-button')).toBeVisible();
+  await pageB.getByTestId('edit-copy-button').click();
+  await expect(pageB).toHaveURL(/\/n\/[\w-]{22}$/, { timeout: 15_000 });
+  await expect(pageB.getByTestId('import-pending-notice')).toBeVisible({ timeout: 10_000 });
+
+  await pageB.reload();
+  await expect(pageB.getByTestId('import-pending-notice')).toBeVisible({ timeout: 10_000 });
+
+  blockB = false;
+  await expect(pageB.getByTestId('status-pill')).toHaveText('Saved', { timeout: 15_000 });
+  await expect(pageB.getByTestId('import-pending-notice')).toHaveCount(0);
+  await expect(editor(pageB)).toContainText('Durable offline import');
+  await expect(editor(pageB)).toContainText('Survives reload before first sync.');
 });
 
 test('fallback offers one-click .jot download when snapshot link cannot be built', async ({

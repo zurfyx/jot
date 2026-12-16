@@ -14,5 +14,5 @@ export async function importJotFile(file: Blob): Promise<ImportFileResult> {
   if (!decoded.ok) {
     return decoded;
   }
-  return { ok: true, path: stageImport(decoded.state) };
+  return { ok: true, path: await stageImport(decoded.state) };
 }

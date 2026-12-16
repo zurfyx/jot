@@ -187,6 +187,8 @@ export interface NoteSession {
   suggestions: Suggestions;
   /** Comment threads on `@lexical/mark` anchors in `jot-comments` (D45). */
   comments: Comments;
+  /** True while a staged `.jot` import or snapshot fork is waiting to sync (D46). */
+  importPending: ReadonlySignal<boolean>;
   /** The note's link. */
   link(): string;
   dispose(): void;
@@ -216,14 +218,32 @@ export const SYNCED_QUIET_MS = 3000;
  * server had not taken starts from them, at the generation they were made
  * against, and the note's verdict decides whether they sync (D38).
  */
+export interface PendingImport {
+  state: Uint8Array;
+  onSettled: () => void;
+}
+
 export function createNoteSession(
   id: string,
   prepared: PreparedNote = NOTHING_PREPARED,
-  importedState: Uint8Array | null = null,
+  imported: PendingImport | null = null,
 ): NoteSession {
   const stored =
     prepared.loaded !== null && prepared.loaded.state !== null ? prepared.loaded : null;
-  let pendingImport: Uint8Array | null = stored === null ? importedState : null;
+  let pendingImport: Uint8Array | null =
+    stored === null && imported !== null ? imported.state : null;
+  let onImportSettled: (() => void) | null = imported !== null ? imported.onSettled : null;
+  let importApplied = false;
+  const importPending = signal(pendingImport !== null);
+  const settleImport = () => {
+    if (onImportSettled === null) {
+      return;
+    }
+    const done = onImportSettled;
+    onImportSettled = null;
+    importPending.value = false;
+    done();
+  };
   const doc = createYDoc(stored?.state ?? null);
   const readOnlyCause = signal<YReadOnlyCause | null>(null);
 
@@ -621,6 +641,9 @@ export function createNoteSession(
     inFlight = unconfirmed.length > 0 ? sinceSync : 0;
     sinceSync = 0;
     pendingEdits.value = 0;
+    if (unconfirmed.length === 0 && !rejected.peek() && (importApplied || stored !== null)) {
+      settleImport();
+    }
     measure();
     if (offlineSpell !== null) {
       const event: ReconnectEvent = { afterWorkOffline: offlineSpell.manual };
@@ -700,11 +723,18 @@ export function createNoteSession(
     }
     // An imported `.jot` or forked snapshot (D46) applies onto the pristine
     // room via Y.applyUpdate so original client IDs and clocks stay untouched
-    // and the provider syncs it cleanly to the new Durable Object.
+    // and the provider syncs it cleanly to the new Durable Object. The durable
+    // IndexedDB record stays until the room confirms the update (or if the
+    // room already received remote content, it clears without overwriting).
     if (pendingImport !== null) {
       const state = pendingImport;
       pendingImport = null;
-      Y.applyUpdate(doc, state, IMPORT_ORIGIN);
+      if (doc.store.clients.size === 0) {
+        importApplied = true;
+        Y.applyUpdate(doc, state, IMPORT_ORIGIN);
+      } else {
+        settleImport();
+      }
     }
     // A no-op after the first time. The binding's content-hashed seed keeps
     // two clients opening an empty note at once from doubling it. Before
@@ -794,6 +824,9 @@ export function createNoteSession(
   const onSyncStatus = () => {
     if (provider.unconfirmedUpdates.length === 0) {
       inFlight = 0;
+      if (confirmed.peek() && !rejected.peek() && (importApplied || stored !== null)) {
+        settleImport();
+      }
     }
     refreshUnsaved();
     confirmToStore();
@@ -927,6 +960,7 @@ export function createNoteSession(
     },
     suggestions,
     comments,
+    importPending,
     generation: () => generation,
     onBeforeHandoff(listener) {
       beforeHandoffListeners.add(listener);

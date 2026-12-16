@@ -30,7 +30,13 @@ import { localPersonId, resetPageClientClocks, writeEntry } from './blame/regist
 import { createComments } from './comments/controller';
 import { writeThread } from './comments/store';
 import { jotEditorExtension } from './extensions';
-import { claimImport, clearPendingImports, peekImport, stageImport } from './importHandoff';
+import {
+  clearPendingImport,
+  clearPendingImports,
+  loadPendingImport,
+  peekImport,
+  stageImport,
+} from './importHandoff';
 import {
   buildSnapshotUrl,
   compressDeflateRaw,
@@ -286,15 +292,75 @@ describe('JOT1 portable format & snapshot URLs (D46)', () => {
     });
   });
 
-  it('aborts streaming decompression immediately on a zip bomb (> NOTE_MAX_BYTES + 4)', async () => {
-    // 3 MB of zeros compresses to ~3 KB with deflate-raw.
-    const bombPlain = new Uint8Array(3_000_000);
-    const bombCompressed = await compressDeflateRaw(bombPlain);
-    expect(bombCompressed.byteLength).toBeLessThan(10_000);
+  it('rejects incomplete Yjs updates with missing dependencies (pendingStructs)', () => {
+    const doc = createYDoc(null);
+    const editor = buildEditorFromExtensions(
+      defineExtension({
+        name: 'jot/incomplete-test',
+        dependencies: [
+          jotEditorExtension,
+          createYCollabConfig({
+            doc,
+            schemaVersion: SCHEMA_VERSION,
+            layoutUpgrade: createYServerLayoutUpgrade(),
+            synced: true,
+            onYStatus: null,
+          }),
+        ],
+      }),
+    );
+    getExtensionDependencyFromEditor(editor, YCollabExtension).output.binding.initialize();
 
+    editor.update(
+      () => {
+        const root = $getRoot();
+        root.clear();
+        root.append(
+          $createParagraphNode().append($createTextNode('Paragraph 0')),
+          $createParagraphNode().append($createTextNode('Paragraph 1')),
+        );
+      },
+      { discrete: true },
+    );
+    const base = Y.encodeStateAsUpdate(doc);
+
+    editor.update(
+      () => {
+        $getRoot().append($createParagraphNode().append($createTextNode('Paragraph 2')));
+      },
+      { discrete: true },
+    );
+    const v2 = Y.encodeStateVector(doc);
+
+    editor.update(
+      () => {
+        $getRoot().append($createParagraphNode().append($createTextNode('Paragraph 3')));
+      },
+      { discrete: true },
+    );
+    const delta3 = Y.encodeStateAsUpdate(doc, v2);
+    editor.dispose();
+    doc.destroy();
+
+    // Merge base + delta3 while omitting Paragraph 2 so delta3 has missing dependencies.
+    const incomplete = Y.mergeUpdates([base, delta3]);
+    expect(decodeJotFile(encodeJotState(incomplete))).toMatchObject({
+      ok: false,
+      code: 'corrupt',
+    });
+  });
+
+  it('aborts streaming decompression immediately on a 100 MB zip bomb (> NOTE_MAX_BYTES + 4)', async () => {
+    // 100 MB of zeros compresses to ~97 KB with deflate-raw.
+    const bombPlain = new Uint8Array(100_000_000);
+    const bombCompressed = await compressDeflateRaw(bombPlain);
+    expect(bombCompressed.byteLength).toBeLessThan(120_000);
+
+    const started = Date.now();
     await expect(decompressDeflateRaw(bombCompressed, JOT_MAX_FILE_BYTES)).rejects.toBeInstanceOf(
       SnapshotSizeError,
     );
+    expect(Date.now() - started).toBeLessThan(2000);
 
     const fragment = `#${toBase64Url(bombCompressed)}`;
     expect(await decodeSnapshotFragment(fragment)).toMatchObject({
@@ -458,7 +524,9 @@ describe('JOT1 portable format & snapshot URLs (D46)', () => {
     liveDoc.destroy();
   });
 
-  it('stages imports in memory (no sessionStorage) and clears once claimed', () => {
+  it('stages imports durably in IndexedDB (never sessionStorage) across reloads until cleared', async () => {
+    const { IDBFactory } = await import('fake-indexeddb');
+    vi.stubGlobal('indexedDB', new IDBFactory());
     const state = seedYState(
       { extensions: [jotNodesExtension], schemaVersion: SCHEMA_VERSION, onWarn: null },
       () => {
@@ -467,13 +535,22 @@ describe('JOT1 portable format & snapshot URLs (D46)', () => {
     );
     const setItem = vi.fn();
     vi.stubGlobal('sessionStorage', { setItem });
-    const path = stageImport(state);
+    const path = await stageImport(state);
     expect(setItem).not.toHaveBeenCalled();
     expect(path).toMatch(/^\/n\/[\w-]{22}$/);
     const id = path.slice('/n/'.length);
     expect(peekImport(id)).toEqual(state);
-    expect(claimImport(id)).toEqual(state);
-    expect(claimImport(id)).toBeNull();
+
+    // Loading does NOT delete it, and clearing memory simulates a page reload before sync.
+    expect(await loadPendingImport(id)).toEqual(state);
+    clearPendingImports();
+    expect(peekImport(id)).toBeNull();
+    expect(await loadPendingImport(id)).toEqual(state);
+
+    // Clearing after room confirmation deletes from both memory and IndexedDB.
+    await clearPendingImport(id);
+    expect(peekImport(id)).toBeNull();
+    expect(await loadPendingImport(id)).toBeNull();
     expect(
       readYState(
         state,

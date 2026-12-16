@@ -51,11 +51,13 @@ test('robots.txt keeps notes and new notes out, and names the sitemap', async ({
     'Disallow: /n/',
     'Disallow: /api/',
     'Disallow: /new',
-    'Disallow: /s',
+    'Disallow: /s$',
+    'Disallow: /s/',
     `Sitemap: ${SITE_URL}/sitemap.xml`,
   ]) {
     expect(lines).toContain(line);
   }
+  expect(lines).not.toContain('Disallow: /s');
 });
 
 test('the sitemap is well formed and lists every public page by its canonical URL', async ({

@@ -325,14 +325,15 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
 - portable `.jot` snapshots and import (`editor/snapshot.test.ts`, D46): `JOT1` encode/decode
   round-trip across rich text, Blame (`jot-people`), pending Suggestions (`jot-suggestions` +
   marks) and Comment threads (`jot-comments` + `markIds`), both directly and through
-  `/s#<base64url-deflated>`; rejection of empty, wrong-magic, truncated, corrupt, uninitialized
-  and oversized (`> 2 MB`) inputs; rejection of future `schemaVersion` and pre-freeze/older or
-  future layouts per D43; streaming `DecompressionStream('deflate-raw')` zip-bomb abort on a
-  deflated 3 MB payload exceeding `NOTE_MAX_BYTES + 4`; 16,000-character URL length cap and
-  missing-`CompressionStream` fallback; attribution non-laundering on import (original client
-  IDs and clocks stay untouched via `Y.applyUpdate`, so strangers claiming the browser's
-  `personId` or `"You"` never read as `"You"`); in-memory `stageImport`/`claimImport` handoff
-  (never touches `sessionStorage`, cleared on claim); and `.jot` filename slugification;
+  `/s#<base64url-deflated>`; rejection of empty, wrong-magic, truncated, corrupt,
+  missing-dependency (`pendingStructs`), uninitialized and oversized (`> 2 MB`) inputs;
+  rejection of future `schemaVersion` and pre-freeze/older or future layouts per D43; streaming
+  `DecompressionStream('deflate-raw')` zip-bomb abort on a deflated 100 MB payload exceeding
+  `NOTE_MAX_BYTES + 4`; 16,000-character URL length cap and missing-`CompressionStream`
+  fallback; attribution non-laundering on import (original client IDs and clocks stay untouched
+  via `Y.applyUpdate`, so strangers claiming the browser's `personId` or `"You"` never read as
+  `"You"`); durable IndexedDB `stageImport`/`loadPendingImport`/`clearPendingImport` handoff
+  surviving reloads without touching `sessionStorage`; and `.jot` filename slugification;
 - the build's `_headers` rules (D33, `scripts/headers.test.ts`): a content-hashed name is
   told from any other; each text file gets its type and each hashed asset a year's
   `immutable` caching, file by file, with no pattern, nothing for HTML and nothing for a
@@ -738,9 +739,11 @@ Worker and Durable Objects, over real WebSockets.
   content, comments and suggestions intact and editable; exporting `.jot` (`JOT1` magic) and
   importing via the landing page's left fan card (click-picker and drag-and-drop with accent
   drop highlight) and via `⋯ → Import .jot` (opening a fresh note without overwriting the open
-  one), with accessible inline error on invalid `.jot`; empty and corrupt `/s#...` fragments
-  rendering the calm error state with zero `/api/` WebSockets; and the one-click **Download
-  `.jot` file instead** fallback when snapshot compression is unavailable;
+  one), with accessible inline error on invalid `.jot`; empty, corrupt and 100 MB zip-bomb
+  `/s#...` fragments rejecting quickly with the calm error state and zero `/api/` WebSockets;
+  pre-sync `.jot` import and **Edit a copy** surviving a page reload while WebSockets are
+  blocked and syncing cleanly once reconnected; and the one-click **Download `.jot` file
+  instead** fallback when snapshot compression is unavailable;
 - the docs: every page renders with no em dashes; code blocks have their file name, a GitHub
   link and a working Copy; the quick start's `openNote`, loaded from the dev server into a
   page of its own, is admitted by the fence, shows what jot's own page wrote, and what is
@@ -778,8 +781,8 @@ What crawlers and assistants read (D32, `discovery.spec.ts`), the guard. They ar
 files, the same on every host, a Preview included (where Cloudflare's `noindex` makes
 production's sitemap harmless), so the guard checks that what is served is the built file:
 
-- `robots.txt` (`text/plain`, UTF-8) is the built file, disallows `/n/`, `/api/`, `/new` and
-  `/s` and names the sitemap;
+- `robots.txt` (`text/plain`, UTF-8) is the built file, disallows `/n/`, `/api/`, `/new`, `/s$`
+  and `/s/` (keeping `/sitemap.xml` allowed) and names the sitemap;
 - `sitemap.xml` (`application/xml`, UTF-8) is the built file, parses as XML in the sitemaps
   namespace, its `<loc>`s are every public page's canonical URL in order (excluding `/s`), and
   each is that page's own canonical;

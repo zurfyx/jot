@@ -124,14 +124,25 @@ export function decodeJotFile(bytes: Uint8Array): DecodeSnapshotResult {
       message: "This note is over jot's 2 MB limit and can't be opened.",
     };
   }
+  const checkDoc = new Y.Doc({ gc: false });
   try {
     Y.decodeUpdate(state);
+    Y.applyUpdate(checkDoc, state);
+    if (checkDoc.store.pendingStructs !== null || checkDoc.store.pendingDs !== null) {
+      return {
+        ok: false,
+        code: 'corrupt',
+        message: "This .jot file is incomplete and can't be opened.",
+      };
+    }
   } catch {
     return {
       ok: false,
       code: 'corrupt',
       message: "This .jot file is damaged and can't be read.",
     };
+  } finally {
+    checkDoc.destroy();
   }
   try {
     readYState(
@@ -257,9 +268,17 @@ export async function compressDeflateRaw(bytes: Uint8Array): Promise<Uint8Array>
 }
 
 /**
- * Decompresses raw DEFLATE bytes chunk-by-chunk, aborting immediately if
+ * Bounded input slice fed into `DecompressionStream` per write. At DEFLATE's
+ * theoretical 1032:1 maximum compression ratio, a 4 KB slice inflates to at
+ * most ~4 MB before backpressure (`writer.ready`) lets the reader abort.
+ */
+const DECOMPRESS_SLICE_BYTES = 4 * 1024;
+
+/**
+ * Decompresses raw DEFLATE bytes chunk-by-chunk, feeding compressed input in
+ * bounded slices and aborting both reader and writer immediately if
  * decompressed output exceeds `maxBytes` (zip-bomb protection: never buffers
- * unbounded output).
+ * unbounded output or inflates a whole bomb up front).
  */
 export async function decompressDeflateRaw(
   bytes: Uint8Array,
@@ -270,13 +289,34 @@ export async function decompressDeflateRaw(
   }
   const ds = new DecompressionStream('deflate-raw');
   const writer = ds.writable.getWriter();
-  const writePromise = writer
-    .write(bytes as Uint8Array<ArrayBuffer>)
-    .then(() => writer.close())
-    .catch(() => {
-      // Aborted on size limit or invalid stream; reader reports the failure.
-    });
   const reader = ds.readable.getReader();
+  let aborted = false;
+
+  const feed = (async () => {
+    try {
+      for (
+        let offset = 0;
+        offset < bytes.byteLength && !aborted;
+        offset += DECOMPRESS_SLICE_BYTES
+      ) {
+        await writer.ready;
+        if (aborted) {
+          break;
+        }
+        const slice = bytes.subarray(
+          offset,
+          Math.min(offset + DECOMPRESS_SLICE_BYTES, bytes.byteLength),
+        );
+        await writer.write(slice as Uint8Array<ArrayBuffer>);
+      }
+      if (!aborted) {
+        await writer.close();
+      }
+    } catch {
+      // Aborted on size limit or invalid stream; reader reports the failure.
+    }
+  })();
+
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
@@ -287,15 +327,16 @@ export async function decompressDeflateRaw(
       }
       total += value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        await writer.abort().catch(() => {});
+        aborted = true;
+        await Promise.allSettled([reader.cancel(), writer.abort()]);
         throw new SnapshotSizeError();
       }
       chunks.push(value);
     }
   } finally {
+    aborted = true;
     reader.releaseLock();
-    await writePromise;
+    await feed;
   }
   return concatChunks(chunks, total);
 }

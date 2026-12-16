@@ -502,4 +502,49 @@ describe('NoteRoom when a socket dies', () => {
     await flush(id);
     expect(await storedText(id)).toBe('kept');
   });
+
+  it('imports a near-2 MB note cleanly on bootstrap with a follow-up registry write (D46)', async () => {
+    const id = generateNoteId();
+    // Build a standalone ~1.95 MB Yjs update (under NOTE_MAX_BYTES = 2,000,000).
+    const source = new Y.Doc();
+    const payload = filler(1_950_000);
+    source.get('text').insert(0, payload);
+    const importedUpdate = Y.encodeStateAsUpdate(source);
+    source.destroy();
+    expect(importedUpdate.byteLength).toBeGreaterThan(1_900_000);
+    expect(importedUpdate.byteLength).toBeLessThan(NOTE_MAX_BYTES);
+
+    // Connect as a fresh client bootstrapping a pristine room (generation: null, material: false).
+    const importer = await TestClient.connect(id);
+    expect(importer.rejections).toBe(0);
+
+    // Apply the imported update via Y.applyUpdate (same as session.ts IMPORT_ORIGIN).
+    Y.applyUpdate(importer.doc, importedUpdate, 'jot-import');
+    await flush(id);
+    await importer.until(() => (importer.lastStatus?.bytes ?? 0) >= importedUpdate.byteLength);
+    expect(importer.rejections).toBe(0);
+
+    // Follow-up jot-people registry write on top of the near-cap import succeeds too.
+    importer.doc.transact(() => {
+      importer.doc.get('jot-people').setAttr(String(importer.doc.clientID), {
+        p: 'person-import-1',
+        n: 'Ana',
+        c: 1,
+        k: 'person',
+        s: Math.floor(Date.now() / 1000),
+      });
+    }, 'jot-people');
+    await flush(id);
+    expect(importer.rejections).toBe(0);
+    expect(importer.lastStatus?.bytes ?? 0).toBeLessThanOrEqual(NOTE_MAX_BYTES);
+
+    // A second client joining receives the full imported text and registry entry.
+    const peer = await TestClient.connect(id);
+    await peer.until(() => peer.text.length === payload.length);
+    expect(peer.text).toBe(payload);
+    expect(peer.doc.get('jot-people').hasAttr(String(importer.doc.clientID))).toBe(true);
+
+    importer.close();
+    peer.close();
+  });
 });

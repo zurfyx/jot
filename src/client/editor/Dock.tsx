@@ -246,7 +246,7 @@ export function Dock({
       showNotice('error', decoded.message);
       return;
     }
-    navigate(stageImport(decoded.state));
+    navigate(await stageImport(decoded.state));
   };
 
   return (

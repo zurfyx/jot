@@ -411,6 +411,7 @@ function createSnapshotSession(state: Uint8Array, byteLength: number): NoteSessi
     },
     suggestions,
     comments,
+    importPending: signal(false),
     link: () => window.location.href,
     dispose() {
       stopEditable();
@@ -568,7 +569,7 @@ export default function SnapshotPage() {
   }
 
   const handleEditCopy = () => {
-    navigate(stageImport(loaded.state));
+    void stageImport(loaded.state).then(navigate);
   };
 
   return (

@@ -36,8 +36,8 @@ fixed ids (D02, D15). The Worker passes the id to the object in the `x-jot-note`
 
 Every response the Worker gives for `/n/*`, `/s` (and `/s/`), and `/api/*`, the WebSocket
 upgrade included, carries `X-Robots-Tag: noindex, nofollow`, and `robots.txt` disallows
-`/n/`, `/api/`, `/new`, and `/s` (D17, D46). The shell sits under `/n/`, so a request for it is
-a malformed note link.
+`/n/`, `/api/`, `/new`, `/s$`, and `/s/` (leaving `/sitemap.xml` allowed; D17, D46). The
+shell sits under `/n/`, so a request for it is a malformed note link.
 The landing page and the docs carry neither and stay indexable; the 404 page says
 `noindex`. On a Preview, Cloudflare marks every response `noindex` (D24). `robots.txt`
 and `sitemap.xml` are static files (D32), so a Preview serves production's: harmless under
@@ -671,21 +671,24 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
   - `editor/snapshot.ts`: encodes any live note into the `JOT1` binary format (4-byte ASCII
     magic `0x4A, 0x4F, 0x54, 0x31` + compacted `Y.encodeStateAsUpdate(doc)` via a gc-on scratch
     doc) and validates untrusted `.jot` bytes or `#fragment` payloads (magic, non-empty
-    well-formed Yjs update, `<= NOTE_MAX_BYTES`, layout 4 and schema compatibility through
-    `readYState`, rejecting unreadable, pre-freeze/older-layout and future-schema payloads per
-    D43). Compresses `/s#<base64url-deflated>` URLs via `CompressionStream('deflate-raw')`
-    (capped at 16,000 full-URL chars, falling back to one-click `.jot` download when larger or
-    unsupported) and decompresses via streaming `DecompressionStream('deflate-raw')` that reads
-    chunk-by-chunk and aborts immediately if output passes `NOTE_MAX_BYTES + 4` (zip-bomb
-    protection).
-  - `editor/importHandoff.ts`: module-memory `Map<string, Uint8Array>` staging imported or
-    forked state for a fresh `/n/<id>` (no `sessionStorage` quota limits on 2 MB notes),
-    cleared once claimed by `NotePage`. `createNoteSession` connects with
-    `generation: null, material: false` so `NoteRoom` bootstraps the pristine room, then
-    applies `Y.applyUpdate(doc, state, IMPORT_ORIGIN)` before `binding.initialize()`, keeping
-    original client IDs and clocks untouched (never attributed to `"You"`), marking
-    `localWrites = true` for subsequent reconnects, and syncing reliably to the new Durable
-    Object.
+    well-formed Yjs update with zero missing dependencies via `pendingStructs`/`pendingDs`,
+    `<= NOTE_MAX_BYTES`, layout 4 and schema compatibility through `readYState`, rejecting
+    unreadable, incomplete, pre-freeze/older-layout and future-schema payloads per D43).
+    Compresses `/s#<base64url-deflated>` URLs via `CompressionStream('deflate-raw')` (capped
+    at 16,000 full-URL chars, falling back to one-click `.jot` download when larger or
+    unsupported) and decompresses via streaming `DecompressionStream('deflate-raw')` feeding
+    bounded 4 KB input slices while checking `writer.ready` and aborting both reader and writer
+    immediately if output passes `NOTE_MAX_BYTES + 4` (zip-bomb protection).
+  - `editor/importHandoff.ts`: durable IndexedDB store (`jot-pending-imports`, backed by an
+    in-memory map for private-window fallback) staging imported or forked state for a fresh
+    `/n/<id>` (no `sessionStorage` quota limits on 2 MB notes), kept across offline reloads and
+    cleared only once the new room confirms the imported update (or already holds remote
+    content). `createNoteSession` connects with `generation: null, material: false` so
+    `NoteRoom` bootstraps the pristine room, shows a quiet waiting notice while
+    offline/connecting, then applies `Y.applyUpdate(doc, state, IMPORT_ORIGIN)` before
+    `binding.initialize()`, keeping original client IDs and clocks untouched (never attributed
+    to `"You"`), marking `localWrites = true` for subsequent reconnects, and syncing reliably
+    to the new Durable Object.
   - `editor/SnapshotPage.tsx` (re-exported from `NotePage.tsx` so `/s#...` shares the lazy
     editor chunk without leaking editor StyleX rules into the landing stylesheet, and makes
     "Edit a copy" instant): 100% client-side read-only viewer with zero WebSocket connection

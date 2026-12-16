@@ -10,7 +10,7 @@ import { CommandMenu } from './CommandMenu';
 import { Dock, isMac } from './Dock';
 import { titleStyle } from './extensions';
 import { NOTE_FEATURES } from './features';
-import { claimImport } from './importHandoff';
+import { clearPendingImport, loadPendingImport } from './importHandoff';
 import { RemoteCarets } from './RemoteCarets';
 import { pushLegacyCopies } from './legacy';
 import { readOnlyMessage } from './readOnly';
@@ -194,12 +194,16 @@ export default function NotePage({ id }: { id: string }) {
     let cancelled = false;
     const open = async () => {
       let prepared = await prepareNote(id);
+      const importedState = await loadPendingImport(id);
       if (cancelled) {
-        // Unmounted first: let go of the slot it read.
+        // Unmounted first: let go of the slot it read; durable import stays for the next open.
         prepared.loaded?.slot?.close();
         return;
       }
-      const imported = claimImport(id);
+      const imported =
+        importedState === null
+          ? null
+          : { state: importedState, onSettled: () => void clearPendingImport(id) };
       try {
         created = createNoteSession(id, prepared, imported);
       } catch (error) {
@@ -382,6 +386,9 @@ function NoteBody({ session }: { session: NoteSession }) {
   const unsaved = useSignal(session.unsaved);
   const loadProblem = useSignal(session.offline.loadProblem);
   const refused = useSignal(session.refused);
+  const importPending = useSignal(session.importPending);
+  const connection = useSignal(session.connection);
+  const confirmed = useSignal(session.confirmed);
   const empty = useEmptyAndTitle(session);
   useRecentVisit(session);
   const editable = useEditable(session.editor);
@@ -477,6 +484,18 @@ function NoteBody({ session }: { session: NoteSession }) {
         >
           {localProblemText(offlineProblem)}, so edits waiting to sync are only in this tab. Keep it
           open until they sync.
+        </p>
+      )}
+      {importPending && !confirmed && fence === 'ok' && (
+        <p
+          {...stylex.props(styles.message, styles.notice)}
+          role="status"
+          data-own-press=""
+          data-testid="import-pending-notice"
+        >
+          {connection === 'offline'
+            ? 'Waiting to go online to finish importing this note…'
+            : 'Importing note…'}
         </p>
       )}
       {cap === 'warn' && (

@@ -19,30 +19,35 @@ decorative "Recipe" mock while its two siblings were live interactive entry poin
     undo-stack items drop out while keeping every live item in `lexical-y`, `jot-people`,
     `jot-suggestions`, `jot-comments`, and `schemaVersion`).
   - Untrusted-input validation (`src/client/editor/snapshot.ts`): every `.jot` file and
-    `/s#...` fragment is verified for magic header, non-empty well-formed Yjs update,
-    `<= NOTE_MAX_BYTES` (2,000,000 bytes), and layout 4 + schema compatibility via `readYState`
-    (rejecting unreadable, pre-freeze/older-layout, and future-schema payloads cleanly per
+    `/s#...` fragment is verified for magic header, non-empty well-formed Yjs update with zero
+    missing dependencies (`pendingStructs === null && pendingDs === null`), `<= NOTE_MAX_BYTES`
+    (2,000,000 bytes), and layout 4 + schema compatibility via `readYState` (rejecting
+    unreadable, incomplete, pre-freeze/older-layout, and future-schema payloads cleanly per
     D43).
-  - Zip-bomb protection: `/s#...` decompression reads `DecompressionStream('deflate-raw')`
-    chunk-by-chunk, aborting both reader and writer immediately if total decompressed bytes
-    exceed `NOTE_MAX_BYTES + 4` (2,000,004 bytes). Output is never buffered unbounded.
+  - Zip-bomb protection: `/s#...` decompression feeds compressed input to
+    `DecompressionStream('deflate-raw')` in bounded 4 KB slices while awaiting `writer.ready`
+    and reading output chunk-by-chunk, aborting both reader and writer immediately if total
+    decompressed bytes exceed `NOTE_MAX_BYTES + 4` (2,000,004 bytes). Output is never buffered
+    unbounded and an oversized bomb is never inflated up front.
   - Attribution safety: loading a snapshot or importing into a fresh `/n/<id>` note applies
     the validated state with `Y.applyUpdate(doc, state)` so original client IDs and clocks
     stay untouched. Imported structs are never added to `ownClients` or `ownClientClocks`, so
     strangers' blame entries, suggestions, comments, replies, and `+1` reactions never appear
     as "You" (D19, D39, D45).
-  - In-memory handoff (`src/client/editor/importHandoff.ts`): staged imports stay in a
-    module-level `Map<string, Uint8Array>` (never `sessionStorage`, avoiding storage quota
-    limits on notes up to 2 MB) and are cleared once claimed by the new `/n/<id>` session.
-    The new session connects with `generation: null, material: false` so `NoteRoom` answers
-    `bootstrap` on the pristine room, then applies `Y.applyUpdate(doc, state, IMPORT_ORIGIN)`
-    before `binding.initialize()`, syncing the full state reliably to the new Durable Object
-    and marking `localWrites = true` for any subsequent reconnect.
+  - Durable handoff (`src/client/editor/importHandoff.ts`): staged imports are persisted per
+    `noteId` in IndexedDB (`jot-pending-imports`, handling up to 2 MB cleanly without
+    `sessionStorage` quota limits) backed by an in-memory map for private-window fallback, and
+    cleared only once the new `/n/<id>` room confirms the imported update (or already holds
+    remote content). The new session connects with `generation: null, material: false` so
+    `NoteRoom` answers `bootstrap` on the pristine room, shows a quiet waiting notice while
+    offline/connecting, then applies `Y.applyUpdate(doc, state, IMPORT_ORIGIN)` before
+    `binding.initialize()`, syncing the full state reliably to the new Durable Object and
+    marking `localWrites = true` for any subsequent reconnect.
 - **Permanent read-only snapshot links (`/s#<base64url-deflated>`).**
   - Worker & SEO: `/s` and `/s/` are in `wrangler.jsonc`'s `run_worker_first`, serve
     `n/shell.html` with status `200` (including the `<noscript>` notice) and
-    `X-Robots-Tag: noindex, nofollow`, are disallowed in `robots.txt` (`Disallow: /s`), and
-    stay excluded from `sitemap.xml`.
+    `X-Robots-Tag: noindex, nofollow`, are disallowed in `robots.txt` via `Disallow: /s$` and
+    `Disallow: /s/` (keeping `/sitemap.xml` allowed), and stay excluded from `sitemap.xml`.
   - Viewer (`src/client/editor/SnapshotPage.tsx`): 100% client-side and read-only, opening
     zero WebSockets and creating zero Durable Objects. Renders rich text, toggleable Blame,
     readable Suggestions (Accept/Reject disabled), and readable Comments (reply hidden,
@@ -81,7 +86,7 @@ decorative "Recipe" mock while its two siblings were live interactive entry poin
 
 - Notes gain portable backups and permanent zero-server read-only links while keeping jot's
   no-accounts playground model unchanged.
-- Landing JS grows by under 1 kB gzipped (`+0.86 kB` gz) and loads zero Yjs/Lexical until
-  a visitor drops or picks a `.jot` file.
+- Landing JS grows by under 1 kB gzipped (`+0.89 kB` gz: `89.18 kB` to `90.07 kB` gz) and
+  loads zero Yjs/Lexical until a visitor drops or picks a `.jot` file.
 - Every browser with `CompressionStream`/`DecompressionStream` creates and opens `/s#...`
   links; older browsers degrade cleanly to `.jot` file downloads.
