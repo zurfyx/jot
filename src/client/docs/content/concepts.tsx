@@ -53,16 +53,20 @@ export function ContentInYjs() {
           the note has been stored in (a new note records only <C>lexical-y:4</C>; a migrated one
           keeps its older records and an epoch, <C>lexical-y-epoch</C>),{' '}
           <C>lexical-y-schema:&lt;n&gt;</C> each app schema version that wrote to it (jot's is 2),
-          and <C>k:&lt;type&gt;</C> how each element type is stored, on its first write.
+          and <C>k:&lt;type&gt;</C> how each element type is stored, on its first write. NodeState
+          set on the root node, a document's own metadata, sits beside them as <C>s:&lt;key&gt;</C>,
+          one attribute per key; jot sets none.
         </Li>
         <Li>
           <B>Text</B> carries its formats: <C>f:bold</C>, <C>f:italic</C>. A link is a format
           wrapper, <C>w:link</C>, whose value holds the link's fields, and NodeState is{' '}
           <C>s:&lt;key&gt;</C> (a set, like the ids of a text's{' '}
           <DocLink slug="suggestions">suggestions</DocLink>, takes one key per member). Each is a
-          paired run: it ends at a closing marker, the same key with <C>[n]</C> naming the run it
-          closes, so the tree shows it on the text that follows; that text is not formatted. Two
-          people's runs over the same text nest, and neither loses theirs.
+          paired run: it ends at a closing marker, the same key with a value that names the run's
+          opener: <C>[n]</C> when the same writer opened it <C>n</C> Yjs clocks earlier, or{' '}
+          <C>[client, clock]</C> for another writer's. The tree shows the marker on the text that
+          follows it, and that text is not formatted. Two people's runs over the same text nest, and
+          neither loses theirs.
         </Li>
         <Li>
           <B>A ¶ marker</B> ends a line: <C>t</C> is its type (left out for a paragraph) and{' '}
