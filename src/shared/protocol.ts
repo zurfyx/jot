@@ -94,6 +94,13 @@ export const DECIDED_COMMIT = 5;
 export const SUGGESTIONS_ROOT = 'jot-suggestions';
 
 /**
+ * The root that holds comment threads (D45): comment id to thread metadata,
+ * replies and `+1` reactions. Anchors live in `lexical-y` as `@lexical/mark`
+ * (`markIds`) NodeState. The relay stores it like any other content.
+ */
+export const COMMENTS_ROOT = 'jot-comments';
+
+/**
  * The second root of a note's Y.Doc, beside `lexical-y`: the people registry
  * that maps Yjs client ids to people, for blame (D19). The relay stores it
  * like any other content.

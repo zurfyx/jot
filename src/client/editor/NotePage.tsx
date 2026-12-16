@@ -173,7 +173,7 @@ export default function NotePage({ id }: { id: string }) {
   // Bumped when a handoff is acknowledged (D34): the note opens afresh.
   const [generationKey, setGenerationKey] = useState(0);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [panelTab, setPanelTab] = useState<SidePanelTab>('suggestions');
+  const [panelTab, setPanelTab] = useState<SidePanelTab>('comments');
   const [panelViaKeyboard, setPanelViaKeyboard] = useState(false);
   const desktop = useMediaQuery(DESKTOP_PANEL_QUERY);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -259,17 +259,35 @@ export default function NotePage({ id }: { id: string }) {
     return registerClickToFocus(page, session.editor);
   }, [session]);
 
+  // Open the Comments tab when triggered from the selection chip, a mark click, ⌘⌥M, or ⌘K.
+  useEffect(() => {
+    if (session === null) {
+      return;
+    }
+    return session.comments.onRequestOpen(() => {
+      setPanelViaKeyboard(false);
+      setPanelTab('comments');
+      setPanelOpen(true);
+    });
+  }, [session]);
+
   const handleTogglePanel = useCallback(
     (detail: number) => {
       setPanelOpen((wasOpen) => {
         if (wasOpen) {
+          session?.comments.cancelDraft();
           return false;
         }
         setPanelViaKeyboard(detail === 0);
         if (session !== null) {
-          const aiBusy = isBusy(aiState(session).phase.peek());
+          const openComments = session.comments.openCount.peek();
           const hasPending = session.suggestions.pending.peek().length > 0;
-          if (aiBusy && !hasPending) {
+          const aiBusy = isBusy(aiState(session).phase.peek());
+          if (openComments > 0) {
+            setPanelTab('comments');
+          } else if (hasPending) {
+            setPanelTab('suggestions');
+          } else if (aiBusy) {
             setPanelTab('ai');
           }
         }
@@ -279,10 +297,14 @@ export default function NotePage({ id }: { id: string }) {
     [session],
   );
 
-  const handleClosePanel = useCallback((returnFocus = false) => {
-    returnPanelFocusRef.current = returnFocus;
-    setPanelOpen(false);
-  }, []);
+  const handleClosePanel = useCallback(
+    (returnFocus = false) => {
+      session?.comments.cancelDraft();
+      returnPanelFocusRef.current = returnFocus;
+      setPanelOpen(false);
+    },
+    [session],
+  );
 
   // Restore focus to the panel toggle AFTER React commits panelOpen=false and
   // removes `inert` from the dock (calling .focus() on an inert button is a no-op).

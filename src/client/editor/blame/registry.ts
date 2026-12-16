@@ -55,9 +55,13 @@ export const SEEN_ALLOWANCE_S = 5 * 60;
 
 const PERSON_ID_KEY = 'jot:person';
 const CLIENTS_KEY = 'jot:clients';
+const CLIENT_CLOCKS_KEY = 'jot:client-clocks';
 const MAX_OWN_CLIENTS = 100;
 const MAX_NAME = 40;
 const MAX_ID = 32;
+
+/** Fallback clock bounds when localStorage is unavailable (private mode). */
+const pageClientClocks = new Map<number, number>();
 
 export function peopleRoot(doc: Y.Doc): Y.Node {
   return doc.get(PEOPLE_ROOT);
@@ -118,6 +122,95 @@ function rememberClientId(clientID: number): void {
   } catch {
     // Private mode: only this page's session is known as ours.
   }
+}
+
+/**
+ * Exclusive upper clock bound written locally by this browser per Yjs client id.
+ * Items under a retired client id at clocks >= its recorded bound were never
+ * written by this browser and must not be attributed to "You" (D45).
+ */
+export function ownClientClocks(): Map<number, number> {
+  const out = new Map<number, number>();
+  try {
+    const raw = localStorage.getItem(CLIENT_CLOCKS_KEY);
+    if (raw !== null) {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+          const clientID = Number(key);
+          if (
+            Number.isSafeInteger(clientID) &&
+            clientID >= 0 &&
+            typeof value === 'number' &&
+            Number.isSafeInteger(value) &&
+            value > 0
+          ) {
+            out.set(clientID, value);
+          }
+        }
+      }
+    }
+  } catch {
+    // Unreadable: fall through to in-memory page bounds below.
+  }
+  // Always merge in-memory fallback bounds (e.g. when getItem succeeds but setItem throws QuotaExceededError).
+  for (const [clientID, clock] of pageClientClocks) {
+    const prev = out.get(clientID) ?? 0;
+    if (clock > prev) {
+      out.set(clientID, clock);
+    }
+  }
+  return out;
+}
+
+/** Records that this browser locally wrote up to exclusive clock `nextClock` under `clientID`. */
+export function recordOwnClientClock(clientID: number, nextClock: number): void {
+  if (
+    !Number.isSafeInteger(clientID) ||
+    clientID < 0 ||
+    !Number.isSafeInteger(nextClock) ||
+    nextClock <= 0
+  ) {
+    return;
+  }
+  rememberClientId(clientID);
+  try {
+    const clocks = ownClientClocks();
+    const prev = clocks.get(clientID) ?? 0;
+    if (nextClock <= prev) {
+      return;
+    }
+    // Keep newest client ids bounded by MAX_OWN_CLIENTS.
+    clocks.delete(clientID);
+    clocks.set(clientID, nextClock);
+    const entries = [...clocks.entries()].slice(-MAX_OWN_CLIENTS);
+    const encoded = JSON.stringify(Object.fromEntries(entries));
+    localStorage.setItem(CLIENT_CLOCKS_KEY, encoded);
+    if (localStorage.getItem(CLIENT_CLOCKS_KEY) === encoded) {
+      return;
+    }
+  } catch {
+    // Fall through to in-memory page map when storage refuses writes.
+  }
+  const prev = pageClientClocks.get(clientID) ?? 0;
+  if (nextClock > prev) {
+    pageClientClocks.set(clientID, nextClock);
+  }
+}
+
+/** Returns the exclusive next clock for `doc.clientID` in `doc.store`. */
+export function docClientClock(doc: Y.Doc): number {
+  const structs = doc.store.clients.get(doc.clientID);
+  if (structs === undefined || structs.length === 0) {
+    return 0;
+  }
+  const last = structs[structs.length - 1]!;
+  return last.id.clock + last.length;
+}
+
+/** Tests only: clear in-memory fallback clock bounds. */
+export function resetPageClientClocks(): void {
+  pageClientClocks.clear();
 }
 
 /** Who "you" are when reading a registry: your person id and your sessions' client ids. */
@@ -262,6 +355,7 @@ export function writeLocalEntry(
     kind: 'person',
     seen: Math.floor(now / 1000),
   });
+  recordOwnClientClock(doc.clientID, docClientClock(doc));
 }
 
 /**
@@ -293,6 +387,12 @@ export function trackLocalPerson(
     }
   };
   const onTransaction = (tr: Y.Transaction) => {
+    if (tr.local && tr.insertSet.clients.has(doc.clientID)) {
+      const nextClock = tr.afterState.get(doc.clientID);
+      if (nextClock !== undefined && nextClock > 0) {
+        recordOwnClientClock(doc.clientID, nextClock);
+      }
+    }
     if (
       queued ||
       !tr.local ||

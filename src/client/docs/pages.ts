@@ -70,6 +70,13 @@ export const DOCS_PAGES: readonly DocsPageInfo[] = [
     blurb: 'Suggesting mode on @lexical/mark, with decisions the relay puts in order.',
   },
   {
+    slug: 'comments',
+    title: 'Comments',
+    group: 'Features',
+    tint: 'you',
+    blurb: 'Anchors on @lexical/mark, threads in Yjs, and where threads belong in your app.',
+  },
+  {
     slug: 'ai',
     title: 'AI as a collaborator',
     group: 'Features',

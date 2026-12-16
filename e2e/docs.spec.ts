@@ -13,6 +13,7 @@ const PAGES: [string, string][] = [
   ['/docs/offline', 'Offline and merging'],
   ['/docs/blame', 'Blame and history'],
   ['/docs/suggestions', 'Suggestions'],
+  ['/docs/comments', 'Comments'],
   ['/docs/ai', 'AI as a collaborator'],
   ['/docs/size', 'Size and limits'],
   ['/docs/relay', 'The relay on Cloudflare'],

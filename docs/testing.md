@@ -238,7 +238,9 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   deterministic and reads back as Markdown, the registry maps clients to people whose runs
   jot's content map attributes, the in-tab peer writes as its own client and follows the
   note without echoes, the suggesting editor switches modes, reads the accepted view and
-  accepts or rejects a replacement, Work offline counts only local edits, and the network
+  accepts or rejects a replacement, the comments snippet attaches overlapping `markIds` without
+  reparenting, hides resolved threads with `isMarkIDShown` and flags orphaned anchors, Work
+  offline counts only local edits, and the network
   snippet closes the socket on `offline` and reconnects on `online` unless working offline
   (the quick start runs end to end, below);
 - the link-preview cards (D31, `scripts/og.test.ts`): every public page has its own
@@ -294,8 +296,32 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   where the margin holds it (narrowed to it), under the last line, above a line text follows
   or the dock would cover, over the text at the top of a phone's window, always between the
   top bar and the dock and inside the window; the title reads the accepted view and a copy
-  the preview, never both texts; jot AI refuses a block that holds a suggestion; and a
-  release at schema version 1 can't open a note this release wrote as editable (D40);
+  the preview, never both texts; jot AI refuses a block that holds a suggestion; pending
+  suggestions sort in document order, `focus(id)` moves selection to a suggestion, and local and
+  remote `DECIDED_COMMIT` messages record exact room verdicts (`accepted` / `rejected`) with
+  real `decision_seq` numbers `#N` including overlapping insert+delete and repeated-substring
+  cases (D44); and a release at schema version 1 can't open a note this release wrote as
+  editable (D40);
+- comments (`editor/comments/comments.test.ts`, D45): `c`-prefixed 22-char base64url ids
+  distinct from suggestion `s` ids; defensive parsing skips malformed threads/replies/reactions,
+  clamps future timestamps to unknown (`0`), and enforces quote (200 chars) and body (2000
+  chars) caps; reserving `"You"` (a peer named `"You"` reads as `"Someone"`) and checking locally
+  recorded `(clientID, maxClock)` bounds on thread authors, replies, resolvers and `+1` reactions
+  (rejecting both forged `personId` under another client id and higher-clock items appended under
+  a retired client id); `+1` reactions in `{ [personId]: 1 }` are strictly idempotent on retries
+  and removed on toggle; overlapping `markIds` merge on the same `TextNode` without reparenting
+  and sync across peers; `Resolve` / `Reopen` toggles `MarkStateExtension.isMarkIDShown` while
+  keeping anchors intact; comment anchor + thread writes use `COMMENTS_ORIGIN` and stay isolated
+  from text `UndoManager`; quoting across a pending Suggesting replacement omits pending
+  deletions instead of concatenating both texts; deleting commented text orphans the thread with
+  its saved quote while keeping it visible, replyable and resolvable, and undoing restores the
+  anchor; D34 recovery replays offline new comments and reply-only edits across a generation
+  change and retains unresolved exportable captures when read-only or at cap; `readYState`,
+  accepted view, copyable text, Ask AI Markdown export/rewrite (coalescing split inline-code
+  runs and preserving `markIds` by character offset), and schema-2 editors without
+  `MarkStateExtension` read and preserve `markIds` cleanly with zero warnings; cap/read-only
+  bounds refuse writes cleanly; and `placeSelectionChip` places below the selection and flips
+  above near the dock;
 - the build's `_headers` rules (D33, `scripts/headers.test.ts`): a content-hashed name is
   told from any other; each text file gets its type and each hashed asset a year's
   `immutable` caching, file by file, with no pattern, nothing for HTML and nothing for a
@@ -337,8 +363,9 @@ real Worker and `NoteRoom` inside workerd with SQLite storage (D11). A small Yjs
   connects after an eviction is told the number; a transaction forced to fail leaves the
   live note and the other page untouched; an update built on edits the room doesn't hold is
   stale, recording nothing; ids the note doesn't carry are not recorded, and an update that
-  changes nothing is refused; a committed decision reaches a page as one message with its
-  number, and an older tab (no `jd`) gets a plain update and no decision message; a
+  changes nothing is refused; a committed decision reaches a page as one message
+  (`DECIDED_COMMIT`) with its number and committed ids + verdict in `held`, and an older tab
+  (no `jd`) gets a plain update and no decision message; a
   hibernated socket decides after eviction,
   and decisions go at expiry; a socket the fence keeps out commits nothing; stale requests
   cost nothing, commits past 60 a minute are refused, and new ids past the per-note limit
@@ -481,13 +508,35 @@ Worker and Durable Objects, over real WebSockets.
   rising only when needed, instant under reduced motion), the side panel toggle (`aria-expanded`
   and indicator dot), and ⋯; Aa's block types (Heading 2, Todo list, Code), the ⋯ items (Show
   blame first), Escape, the Dark theme switch, and arrow keys in ⋯;
-- the right side panel on desktop and modal bottom sheet on 390px (`dock-panel.spec.ts`, D44):
-  open and close, keyboard tab navigation and focus restoration, non-overlapping layout beside
-  editor text and blame margin, Suggestions in true document order with click-to-jump and
-  real Accept/Reject/Accept all/Reject all through the room, Decided section updating after
-  real local and remote commits with real room `#N` sequence numbers, empty state switching
-  to Suggesting, and the AI tab showing the real model, inline Change picker, and live
+- the right side panel on desktop and modal bottom sheet on 390px (`dock-panel.spec.ts`, D44,
+  D45): open and close, keyboard tab navigation across `Comments · Suggestions · AI`, focus
+  trap, inert background, shortcut suppression (`⌘J`, `⌘⌥S`, `⌘⌥M`), and focus restoration;
+  non-overlapping layout beside editor text and blame margin; Suggestions in true document order
+  with click-to-jump and real Accept/Reject/Accept all/Reject all through the room, Decided
+  section updating after real local and remote commits with real room `#N` sequence numbers,
+  empty state switching to Suggesting; AI tab showing the real model, inline Change picker,
+  Download consent working on pointer click with unique DOM ids and a single assertive live
+  region, `⌘J` leaving default untouched when Ask AI cannot open in Suggesting mode, and live
   progress with Stop;
+- comments (`comments.spec.ts`, D45): selecting text shows the floating Comment chip below the
+  selection and hides on collapse, blur (including moving focus to the dock), menus, dialogs,
+  Ask AI, Suggesting's review card and Suggesting refusal; dismissing the side panel or 390px
+  sheet clears an unfinished new-thread draft so the Comment chip reappears; IME composing Enter
+  does not submit new comments or replies; creating a thread via chip, `⌘⌥M` / `Ctrl+Alt+M`
+  (AltGr ignored, blocked when modal sheet open) and `⌘K` → Add comment (returning editor focus
+  when the caret is collapsed); two-window live sync of anchor highlight, thread, inline reply
+  (preserving unfinished reply text across concurrent resolution), idempotent `+1` toggle, and
+  `Resolve` / `Reopen` (hiding and restoring the document highlight, updating `Open` / `Resolved`
+  filter and dock panel toggle badge counting open comments + pending suggestions); two-way
+  navigation (clicking highlighted text opens that thread and switches filters back to `Open`
+  even when the same thread was already focused; clicking a thread jumps to its anchor);
+  deleting commented text orphans the thread with "Original text removed" while keeping it
+  replyable and resolvable; offline comment creation merges cleanly on reconnect; Ask AI on
+  partially commented inline code keeps valid Markdown and preserves the anchor on the commented
+  word; and read-only and full notes disable comment writes cleanly (`/docs/comments` rendering
+  is covered in `docs.spec.ts`, and its prerendered HTML, `.md`, `sitemap.xml`, `llms.txt` and
+  OG card are checked in `production/discovery.spec.ts`, `production/prerender.spec.ts` and
+  `scripts/og.test.ts`);
 - Note info shows a size matching the pill, the 2 MB meter, both people (the first with
   "(you)" and "editing"), and the 90-day line;
 - Work offline in two windows (from ⋯ and from the pill): each side's edits stay on that
@@ -826,9 +875,11 @@ and dark, at 1440x900 and 390x844. A phone-only screen (the docs' page list) run
   unavailable message, jot AI's caret after it writes, and the side panel's AI tab;
 - every docs page, whole, the phone's page list, the inspector following a hovered row, and
   the inspector with a typed quote and highlighted code block (its own size at every width);
-- suggestions (D39, D44): the dock in Suggesting mode with a replacement and a deletion, the
-  review card in the other person's window, the side panel's Suggestions tab (with both a
-  pending suggestion and a real room-committed `#1` decision), and a refusal's notice;
+- suggestions and comments (D39, D44, D45): the dock in Suggesting mode with a replacement and
+  a deletion, the review card in the other person's window, the side panel's Comments tab
+  (`side-panel-comments.png`, with open threads, replies, `+1`, and highlighted anchors),
+  Suggestions tab (with both a pending suggestion and a real room-committed `#1` decision), and
+  a refusal's notice;
 - a read-only note, a malformed link and the 404 page.
 
 `e2e/visual/motion.spec.ts` runs in the light 1440 project only. For the landing page's

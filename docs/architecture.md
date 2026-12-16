@@ -145,8 +145,9 @@ clients (D03).
   suggestions (`suggestionIdsIn`: the NodeState keys `s:suggestedInsertionIds` and
   `s:suggestedDeletionIds`, each followed by U+001F and the id) and takes the next number;
   only then is the update applied to the live note (under an origin the relay skips) and
-  sent: with its number in one `decided` message to sockets that connected with `jd=1`, as a
-  plain update to the others. Those sockets also get the number before each sync step 2. A
+  sent: with its number and the committed ids + verdict in `held` in one `decided` message
+  (`DECIDED_COMMIT`, status 5) to sockets that connected with `jd=1`, as a plain update to the
+  others. Those sockets also get the number before each sync step 2. A
   fenced socket, a stuck note, a socket past 60 commits a minute (counted in its attachment;
   stale requests are free), a note past 20,000 decided ids, or a failed transaction commits
   nothing. The object never reads Lexical.
@@ -167,25 +168,28 @@ clients (D03).
 The y-websocket protocol, as `@y/websocket@4.0.0-rc.2` speaks it, plus messages of jot's
 own (`shared/decisions.ts` encodes 66 and 67). Every frame starts with a varuint message type.
 
-| Type | Name            | Direction | Body                                                                                                                                                                                                                                                                    |
-| ---- | --------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | sync            | both      | y-protocols sync: step 1 (state vector), step 2, update                                                                                                                                                                                                                 |
-| 1    | awareness       | both      | y-protocols awareness update                                                                                                                                                                                                                                            |
-| 3    | query awareness | to server | none; the server answers with every known state                                                                                                                                                                                                                         |
-| 64   | note status     | to client | varuint stored bytes, varuint flags (1 = update rejected)                                                                                                                                                                                                               |
-| 65   | note fence      | to client | varuint verdict (0 admit, 1 bootstrap, 2 stale, 3 refuse-layout), varstring generation, varuint may seed; only to sockets with a handshake                                                                                                                              |
-| 66   | decide          | to server | varuint request, varuint verdict (0 accept, 1 reject), varuint base (the last decision the sender's copy holds), varuint count (1 to 256), that many varstring ids, varuint8array the decision's Yjs update (D39)                                                       |
-| 67   | decided         | to client | varuint request (0: unasked), varuint status (0 committed, 1 stale, 2 denied, 3 refused, 4 the note's number, 5 a committed decision), varuint the note's decision number, varuint count, per id varstring id and varuint verdict held; for 5, varuint8array the update |
+| Type | Name            | Direction | Body                                                                                                                                                                                                                                                                                                                           |
+| ---- | --------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | sync            | both      | y-protocols sync: step 1 (state vector), step 2, update                                                                                                                                                                                                                                                                        |
+| 1    | awareness       | both      | y-protocols awareness update                                                                                                                                                                                                                                                                                                   |
+| 3    | query awareness | to server | none; the server answers with every known state                                                                                                                                                                                                                                                                                |
+| 64   | note status     | to client | varuint stored bytes, varuint flags (1 = update rejected)                                                                                                                                                                                                                                                                      |
+| 65   | note fence      | to client | varuint verdict (0 admit, 1 bootstrap, 2 stale, 3 refuse-layout), varstring generation, varuint may seed; only to sockets with a handshake                                                                                                                                                                                     |
+| 66   | decide          | to server | varuint request, varuint verdict (0 accept, 1 reject), varuint base (the last decision the sender's copy holds), varuint count (1 to 256), that many varstring ids, varuint8array the decision's Yjs update (D39)                                                                                                              |
+| 67   | decided         | to client | varuint request (0: unasked), varuint status (0 committed, 1 stale, 2 denied, 3 refused, 4 the note's number, 5 a committed decision), varuint the note's decision number, varuint count, per id varstring id and varuint verdict held (conflicting ids for 2, committed ids + verdict for 5); for 5, varuint8array the update |
 
 A note's Y.Doc has these roots: `lexical-y`, the editor's content in `@lexical/y`'s layout
-(suggestions included, as their ids on text); `jot-people` (`PEOPLE_ROOT`), the people
-registry blame reads (D19); `jot-suggestions` (`SUGGESTIONS_ROOT`), who made each pending
-suggestion and when (D39); and `jot-leftovers` (D38). The relay treats them all as opaque
-Yjs content. Every client binds with jot's schema version (`SCHEMA_VERSION` in
-`src/shared/schema.ts`), which `@lexical/y` records on the `lexical-y` root with the
-client's first write; a tab running an older jot opens a note a newer one wrote read only
-(D29). Version 2 came with suggestions, so a tab from before them opens a note this release
-wrote read only (D40).
+(comment anchors as `markIds` and suggestions as their ids on text); `jot-people`
+(`PEOPLE_ROOT`), the people registry blame reads (D19); `jot-suggestions` (`SUGGESTIONS_ROOT`),
+who made each pending suggestion and when (D39); `jot-comments` (`COMMENTS_ROOT`), comment
+threads, replies, `+1` reactions and resolution state (D45); and `jot-leftovers` (D38). The
+relay treats them all as opaque Yjs content. Every client binds with jot's schema version
+(`SCHEMA_VERSION` in `src/shared/schema.ts`), which `@lexical/y` records on the `lexical-y`
+root with the client's first write; a tab running an older jot opens a note a newer one wrote
+read only (D29). Version 2 came with suggestions, so a tab from before them opens a note this
+release wrote read only (D40); comment anchors use set-valued `NodeState` (`markIds`) on
+existing leaves, which layout 4 tabs on schema version 2 preserve without bumping the schema
+version (D45).
 
 On connect an admitted socket gets its fence verdict first (when it sent a handshake), then
 sync step 1, the current awareness states and a note status. The client answers step 1 and
@@ -360,9 +364,9 @@ captures: 'all'})`). Every open note hears of it (`onLocalCopiesCleared`: this p
 
 **`editor/session.ts`** creates a note session for an id: a `Y.Doc`, an `Awareness`, the
 editor with `YCollabExtension`, a `WebsocketProvider`, the offline session (above), the
-suggestions controller (`session.suggestions`, D39), and signals for connection, sync,
-binding status, size, cap state, Work offline, edits waiting, the save state, the fence and
-"merged".
+suggestions controller (`session.suggestions`, D39), the comments controller (`session.comments`,
+D45), and signals for connection, sync, binding status, size, cap state, Work offline, edits
+waiting, the save state, the fence and "merged".
 
 - **The provider** has no BroadcastChannel (the server is the one source of truth) and
   adopts the session's awareness. It connects in a task, so React Strict Mode's double
@@ -432,16 +436,36 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
   commands and `$setBlocksType`; disabled, and closed, while the note is not editable or the
   page suggests, and every action checks editability first), feature controls (icon-only
   Suggesting pen with pending badge, icon-only Ask AI sparkle morphing the dock inline on
-  click or ⌘J/Ctrl+J, side panel toggle with indicator dot, Blame chip when visible), ⋯
-  (`MoreMenu`) and `NoteInfo.tsx`. `menu.tsx` has the popover behaviour (Escape, outside
-  press, arrow keys) and the menu item primitives.
+  click or ⌘J/Ctrl+J, side panel toggle with badge counting open comments plus pending
+  suggestions, Blame chip when visible), ⋯ (`MoreMenu`) and `NoteInfo.tsx`. `menu.tsx` has the
+  popover behaviour (Escape, outside press, arrow keys) and the menu item primitives.
 - `features.ts`: the extension points for features. A `NoteFeature` can add a dock item
   between Aa and the side panel toggle (`dockStart`) or between the side panel toggle and ⋯
   (`dockEnd`), items at the top of ⋯ (`menuTop`), a ⋯ item after Note info that opens a panel
   in the menu's place (`menuPanel`), a banner above the text (`banner`) and a layer over the
-  note surface (`surface`); `session.onReconnect` reports merges. Suggestions, Ask AI, blame,
-  the example, the code language picker, offline edits (`recovery/`) and local copies
-  (`localCopies.tsx`) use them, in that order.
+  note surface (`surface`); `session.onReconnect` reports merges. Comments, suggestions, Ask
+  AI, blame, the example, the code language picker, offline edits (`recovery/`) and local
+  copies (`localCopies.tsx`) use them, in that order.
+- `comments/` (D45), on `@lexical/mark`'s `MarkStateExtension` (`markIds`, registered in
+  `shared/nodes.ts`) and the `jot-comments` Yjs root (`COMMENTS_ROOT`):
+  - `store.ts`: defensive parsing and writing of thread records (`p`, `t`, `q <= 200`, optional
+    `r` and `rb`), `replies` `Y.Node` list (`{ id, p, t, b <= 2000 }`), and `reactions` `Y.Node`
+    map (`{ [personId]: 1 }`, strictly idempotent `+1`). Every write runs under `COMMENTS_ORIGIN`,
+    checks D05 cap room (`hasCommentRoom`), and reads future timestamps as unknown (`0`) with
+    per-item writer client ids for unforgeable `"You"`.
+  - `controller.ts`: one per session (`session.comments`). Captures selection as a Yjs `YCursor`
+    plus quote, attaches `@lexical/mark` anchor + thread record atomically in one
+    `doc.transact(..., COMMENTS_ORIGIN)` so text `UndoManager` is never polluted, keeps
+    `MarkStateExtension.isMarkIDShown` synced to open threads (hiding resolved highlights while
+    retaining anchors for reopen), sorts anchored threads in document order with orphaned
+    threads flagged when all anchor leaves vanish, gates writes on editability and cap room,
+    and binds `⌘⌥M` / `Ctrl+Alt+M` (AltGr-safe, blocked while the modal sheet or ⌘K is open).
+  - `Comments.tsx`: `CommentsSurface` (floating selection "Comment" button placed below the
+    selection and flipping above near the dock; hides on collapse, blur, menus, dialogs, modal
+    sheet, Ask AI, Suggesting's review card and refusals; editor mark click -> open thread;
+    `::highlight(jot-comment-active)` for the focused thread; status notices) and `CommentsTab`
+    rendered first inside `SidePanel.tsx` (`Comments · Suggestions · AI`), keeping unfinished
+    reply drafts keyed by thread id across filter switches and concurrent resolution.
 - `blame/` (D19), all in the browser:
   - `registry.ts`: the `jot-people` root. `trackLocalPerson` writes this tab's entry
     (person id, name, colour, kind, last seen) on its first local edit, an insert or a
@@ -604,16 +628,14 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
     cleaned of an unambiguous `markdown` fence, and `$replaceBlocks`
     (`$generateNodesFromMarkdownString`, links other than http, https and mailto unwrapped;
     when the reply has as many blocks as the target, each of the same kind and holding plain
-    text alone, each old block takes its new text in place, its text nodes' text changed by
-    `$applyTextDiff` from `textDiff.ts`; otherwise the new blocks are inserted before the
+    text alone, each old block takes its new text in place, splicing word hunks from `diffWords`
+    (`textDiff.ts`) and aligning formats by character offset so blame and comment anchors stay
+    attached to unchanged words; otherwise the new blocks are inserted before the
     first target, then the targets removed).
   - `textDiff.ts`: `diffWords` (a word-level diff into ordered hunks: the common start
-    and end, then a longest common subsequence of words, whitespace runs and punctuation)
-    and `$applyTextDiff`, which turns a text node into new text with one `spliceText` per
-    hunk, right to left. The binding records a splice exactly, so the words a rewrite
-    keeps keep their identity, their blame, and a peer's concurrent edits inside them, in
-    place; a text set whole is recorded as before and after only, and the binding would
-    diff it as one stretch from the first change to the last.
+    and end, then a longest common subsequence of words, whitespace runs and punctuation).
+    `$replaceBlocks` splices each hunk right to left so the binding records exact offsets and
+    unchanged words keep their identity, blame, comment anchors and concurrent peer edits.
   - `controller.ts`: `aiState(session)`. Opening the field captures the page binding's
     `getCursor()` as the target and resolves the model. Ask resolves it again, checks the
     target in the page's editor, stops at the `consent` phase for a WebLLM model that isn't
@@ -648,10 +670,11 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
   and draw carets and selections over the page. `people.tsx` lists the same states for the
   avatars and Note info.
 - `extensions.ts`: `jotEditorExtension`, jot's node set (`shared/nodes.ts`: rich text, lists
-  and checklists, links, code blocks (`@lexical/code-core`), tables, and the two suggestion
-  flavors) with Suggesting mode, links that open in a new tab, tab indentation, markdown
-  shortcuts (off while Suggesting), the title on the first block, code highlighting, and
-  the theme that maps each node type, and each of Prism's token types, to its classes.
+  and checklists, links, code blocks (`@lexical/code-core`), tables, `MarkStateExtension` for
+  comment anchors, and the two suggestion flavors) with Suggesting mode, links that open in a
+  new tab, tab indentation, markdown shortcuts (off while Suggesting), the title on the first
+  block, code highlighting, and the theme that maps each node type, comment marks, and each of
+  Prism's token types to its classes.
 - `code/` (D35): syntax highlighting, fetched on demand. `extension.ts` watches each
   commit's changed nodes for the first code block (the note opened with one, a collaborator
   added one, or ` ``` ` made one) and only then imports `highlight.ts`, its own chunk:

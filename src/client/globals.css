@@ -60,6 +60,14 @@
   --landing-bg: #0d1020;
 }
 
+/* Comment anchor tokens in dark (D45), kept separate from `colors` so the landing bundle stays untouched. */
+:root[data-theme='dark'] {
+  --comment-bg: color-mix(in srgb, var(--peer-5) 18%, transparent);
+  --comment-bg-overlap: color-mix(in srgb, var(--peer-5) 30%, transparent);
+  --comment-bg-active: color-mix(in srgb, var(--peer-5) 40%, transparent);
+  --comment-rule: color-mix(in srgb, var(--peer-5) 55%, transparent);
+}
+
 /* The recent notes' slot (D30) takes its place only when index.html found entries before the first paint: StyleX can't style an element from an attribute on <html>. */
 :root:not([data-recent]) [data-recent-slot] {
   display: none;
@@ -290,6 +298,10 @@
     [data-lexical-suggestion] ins {
       text-decoration-line: underline;
     }
+
+    [data-lexical-mark-ids] {
+      outline: 1px solid Mark;
+    }
   }
 
   /* Element default: buttons start bare. */
@@ -331,6 +343,11 @@ body {
 /* Ask AI's target tint: a CSS Custom Highlight (blame's are constructed in blame/highlights.ts). */
 ::highlight(jot-ai-target) {
   background-color: var(--ai-tint);
+}
+
+/* The focused comment thread's highlight over its marked leaves (D45). */
+::highlight(jot-comment-active) {
+  background-color: var(--comment-bg-active);
 }
 
 /* A table selection hides the native selection in every element inside, classless text spans included. */

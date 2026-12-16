@@ -53,9 +53,10 @@ and the chrome.
     SQLite transaction then stores that state as the note, records the verdicts of the ids
     the note carries as suggestions (others cost nothing) and takes the next number. Only
     once it commits does the update reach the live note, and every page that connected with
-    the `jd` parameter gets it with its number in one message (`MESSAGE_DECIDED`, request 0),
-    so the page applies the update and clears its undo history in one callback; a page
-    without it (an older release's tab) gets a plain sync update. A failed transaction
+    the `jd` parameter gets it with its number and the committed ids + verdict in `held` in
+    one message (`MESSAGE_DECIDED`, request 0, status `DECIDED_COMMIT`), so the page applies
+    the update, logs the exact room verdict, and clears its undo history in one callback; a
+    page without it (an older release's tab) gets a plain sync update. A failed transaction
     leaves the note and every page as they were. On connect the room sends the number
     before the sync step 2, and the page takes it as its base only once synced.
   - Otherwise nothing is applied: **stale** (another decision went first, or the update

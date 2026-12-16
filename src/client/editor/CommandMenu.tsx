@@ -100,6 +100,31 @@ export function CommandMenu({ session }: { session: NoteSession }) {
       { id: 'copy', label: 'Copy link', run: () => void copyNoteLink(session) },
       { id: 'theme', label: 'Toggle theme', run: toggleTheme },
       {
+        id: 'comment',
+        label: 'Add comment',
+        run: () => {
+          if (!session.comments.canWrite()) {
+            session.comments.say(
+              session.cap.peek() === 'full' ? 'This note is full.' : 'This note is read only.',
+            );
+            session.editor.focus();
+            return;
+          }
+          if (session.comments.startDraft()) {
+            session.comments.requestOpen('draft');
+            return;
+          }
+          const atCaret = session.comments.openIdsAtSelection();
+          if (atCaret.length > 0) {
+            session.comments.setFocused(atCaret[0]!);
+            session.comments.requestOpen('thread');
+            return;
+          }
+          session.comments.say('Select text to comment first.');
+          session.editor.focus();
+        },
+      },
+      {
         id: 'suggest',
         label: 'Switch Editing / Suggesting',
         run: () => session.suggestions.setSuggesting(!session.suggestions.suggesting.peek()),
@@ -167,7 +192,7 @@ export function CommandMenu({ session }: { session: NoteSession }) {
       return;
     }
     setOpen(false);
-    if (command.id !== 'table') {
+    if (command.id !== 'table' && command.id !== 'comment') {
       session.editor.focus();
     }
     command.run();

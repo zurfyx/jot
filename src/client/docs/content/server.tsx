@@ -34,7 +34,7 @@ const MESSAGES: [number, string, string, string][] = [
     MESSAGE_DECIDED,
     'decided',
     'to client',
-    'committed, stale, denied (the verdicts held) or refused; unasked, the decision number or a committed update',
+    'committed, stale, denied (the verdicts held) or refused; unasked, the decision number or a committed update with its committed ids and verdict in held',
   ],
 ];
 

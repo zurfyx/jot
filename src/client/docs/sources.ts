@@ -5,6 +5,7 @@
  */
 
 import aiPeer from '../../docs/snippets/ai-peer.ts?raw';
+import comments from '../../docs/snippets/comments.ts?raw';
 import inspect from '../../docs/snippets/inspect.ts?raw';
 import merge from '../../docs/snippets/merge.ts?raw';
 import presence from '../../docs/snippets/presence.ts?raw';
@@ -19,6 +20,7 @@ import webllmWorker from '../../docs/snippets/webllm-worker.ts?raw';
 import workOffline from '../../docs/snippets/work-offline.ts?raw';
 import aiMarkdownSource from '../editor/ai/markdown.ts?raw';
 import attributionSource from '../editor/blame/attribution.ts?raw';
+import commentsStoreSource from '../editor/comments/store.ts?raw';
 import limitsSource from '../../shared/limits.ts?raw';
 import offlineSource from '../editor/offline.ts?raw';
 import roomSource from '../../worker/room.ts?raw';
@@ -113,6 +115,7 @@ export const SNIPPETS = {
   webllmWorker: snippet('webllm-worker.ts', webllmWorker),
   serverEdit: snippet('server-edit.ts', serverEdit),
   suggestions: snippet('suggestions.ts', suggestions),
+  comments: snippet('comments.ts', comments),
   install: {
     file: 'Terminal',
     code: installCommand(),
@@ -145,6 +148,11 @@ export const SNIPPETS = {
     'src/client/editor/suggestions/controller.ts',
     decisionsSource,
     'export function computeDecision(',
+  ),
+  writeThread: from(
+    'src/client/editor/comments/store.ts',
+    commentsStoreSource,
+    'export function writeThread(',
   ),
   fitsUnderCap: from('src/shared/limits.ts', limitsSource, 'export function fitsUnderCap('),
   prepareNote: from(

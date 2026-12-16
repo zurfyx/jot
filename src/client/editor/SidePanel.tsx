@@ -33,6 +33,7 @@ import { aiModels } from './ai/choice';
 import { aiState } from './ai/controller';
 import { activeModel, MODELS } from './ai/models';
 import { ModelPicker } from './ai/ModelPanel';
+import { CommentsTab } from './comments/Comments';
 import { dockButton, dockTooltip, panelButton } from './dock.styles';
 import { ago } from './format';
 import { Icon } from './icons';
@@ -48,8 +49,8 @@ export const PANEL_WIDTH = 360;
 /** Breakpoint at which the panel docks beside the note instead of opening as a sheet. */
 export const DESKTOP_PANEL_QUERY = '(min-width: 960px)';
 
-/** Tabs supported by the side panel (PR 2 adds `'comments'` beside `'suggestions'`). */
-export type SidePanelTab = 'suggestions' | 'ai';
+/** Tabs supported by the side panel (D44, D45): Comments first, then Suggestions and AI. */
+export type SidePanelTab = 'comments' | 'suggestions' | 'ai';
 
 interface TabSpec {
   id: SidePanelTab;
@@ -57,6 +58,7 @@ interface TabSpec {
 }
 
 const TABS: readonly TabSpec[] = [
+  { id: 'comments', label: 'Comments' },
   { id: 'suggestions', label: 'Suggestions' },
   { id: 'ai', label: 'AI' },
 ];
@@ -96,6 +98,34 @@ const styles = stylex.create({
     pointerEvents: 'none',
   },
   indicatorAi: {
+    backgroundColor: colors['--ai'],
+  },
+  badge: {
+    position: 'absolute',
+    top: -6,
+    right: -7,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 14,
+    height: 14,
+    paddingInline: 3,
+    borderWidth: 2,
+    borderStyle: 'solid',
+    borderColor: colors['--bg'],
+    borderRadius: 999,
+    boxSizing: 'content-box',
+    backgroundColor: colors['--accent'],
+    color: colors['--bg'],
+    fontSize: '9.5px',
+    fontWeight: 700,
+    lineHeight: 1,
+    fontVariantNumeric: 'tabular-nums',
+    pointerEvents: 'none',
+    animationName: fadeIn,
+    animationDuration: motion['--enter'],
+  },
+  badgeAi: {
     backgroundColor: colors['--ai'],
   },
   /* Desktop docked right side panel (>= 960px). */
@@ -512,13 +542,17 @@ export function SidePanelToggle({
   onToggle: (detail: number) => void;
   buttonRef: RefObject<HTMLButtonElement | null>;
 }) {
+  const openComments = useSignal(session.comments.openCount);
   const pending = useSignal(session.suggestions.pending);
   const phase = useSignal(aiState(session).phase);
   const aiBusy = isBusy(phase);
-  const hasIndicator = pending.length > 0 || aiBusy;
+  const totalCount = openComments + pending.length;
   const [tip, setTip] = useState(false);
 
   const details: string[] = [];
+  if (openComments > 0) {
+    details.push(plural(openComments, 'open comment', 'open comments'));
+  }
   if (pending.length > 0) {
     details.push(`${pending.length} pending`);
   }
@@ -526,6 +560,11 @@ export function SidePanelToggle({
     details.push('jot AI is writing');
   }
   const description = details.length > 0 ? details.join(', ') : undefined;
+  const indicatorKind = aiBusy
+    ? 'ai'
+    : openComments > 0 && pending.length === 0
+      ? 'comments'
+      : 'suggestions';
 
   return (
     <span
@@ -551,15 +590,24 @@ export function SidePanelToggle({
         }}
       >
         <Icon name="panel" />
-        {hasIndicator && (
-          <span
-            {...stylex.props(styles.indicator, aiBusy && styles.indicatorAi)}
-            aria-hidden="true"
-            data-testid="panel-indicator"
-            data-kind={aiBusy ? 'ai' : 'suggestions'}
-          />
-        )}
       </button>
+      {totalCount > 0 ? (
+        <span
+          {...stylex.props(styles.badge, aiBusy && styles.badgeAi)}
+          aria-hidden="true"
+          data-testid="panel-indicator"
+          data-kind={indicatorKind}
+        >
+          {totalCount > 99 ? '99+' : totalCount}
+        </span>
+      ) : aiBusy ? (
+        <span
+          {...stylex.props(styles.indicator, styles.indicatorAi)}
+          aria-hidden="true"
+          data-testid="panel-indicator"
+          data-kind="ai"
+        />
+      ) : null}
       {tip && (
         <span {...stylex.props(dockTooltip.pill)} role="tooltip">
           {open ? 'Hide panel' : 'Side panel'}
@@ -593,6 +641,7 @@ export function SidePanel({
 }) {
   const containerRef = useRef<HTMLElement>(null);
   const tabRefs = useRef<Record<SidePanelTab, HTMLButtonElement | null>>({
+    comments: null,
     suggestions: null,
     ai: null,
   });
@@ -601,15 +650,19 @@ export function SidePanel({
     activeTabRef.current = tab;
   }, [tab]);
 
-  // Move focus into the panel on open when modal (phone sheet) or keyboard-opened.
+  // Move focus into the panel on open when modal (phone sheet) or keyboard-opened,
+  // unless a comment draft composer is active and taking focus itself.
   useEffect(() => {
     if (!open) {
+      return;
+    }
+    if (activeTabRef.current === 'comments' && session.comments.draft.peek() !== null) {
       return;
     }
     if (!desktop || viaKeyboard) {
       tabRefs.current[activeTabRef.current]?.focus();
     }
-  }, [open, desktop, viaKeyboard]);
+  }, [open, desktop, viaKeyboard, session]);
 
   // Escape closes (always for the modal phone sheet; on desktop when focus is inside the panel),
   // and Tab / Shift+Tab wrap inside the modal phone sheet so focus never leaks behind the scrim.
@@ -688,6 +741,17 @@ export function SidePanel({
       aria-labelledby={`jot-tab-${tab}`}
       {...stylex.props(styles.scroll)}
     >
+      {tab === 'comments' && (
+        <CommentsTab
+          session={session}
+          desktop={desktop}
+          onJumped={() => {
+            if (!desktop) {
+              onClose(false);
+            }
+          }}
+        />
+      )}
       {tab === 'suggestions' && (
         <SuggestionsTab
           session={session}
@@ -772,6 +836,7 @@ function TabBar({
   tabRefs: RefObject<Record<SidePanelTab, HTMLButtonElement | null>>;
   onSelectTab: (tab: SidePanelTab) => void;
 }) {
+  const openComments = useSignal(session.comments.openCount);
   const pendingCount = useSignal(session.suggestions.pending).length;
   const aiBusy = isBusy(useSignal(aiState(session).phase));
 
@@ -821,6 +886,9 @@ function TabBar({
             onClick={() => onSelectTab(item.id)}
           >
             {item.label}
+            {item.id === 'comments' && openComments > 0 && (
+              <span {...stylex.props(styles.tabCount)}>{openComments}</span>
+            )}
             {item.id === 'suggestions' && pendingCount > 0 && (
               <span {...stylex.props(styles.tabCount)}>{pendingCount}</span>
             )}

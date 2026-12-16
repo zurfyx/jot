@@ -16,24 +16,25 @@ stored choice or `prefers-color-scheme`, so dark mode never flashes white, prere
 included; with no script at all, the prerendered pages follow `prefers-color-scheme` (D31).
 ⋯ → Dark theme and ⌘K → Toggle theme flip and remember it.
 
-| Token                                     | Use                                                       |
-| ----------------------------------------- | --------------------------------------------------------- |
-| `--bg`                                    | the page, edge to edge                                    |
-| `--ink`, `--body`, `--muted`              | text; muted stays above 5:1 on the page                   |
-| `--rule`, `--rule-strong`                 | hairlines, borders, checkbox outlines                     |
-| `--hover`, `--select`                     | hover and selected rows, inline code, text selection      |
-| `--accent`                                | the one accent: links, focus, checked boxes, the caret    |
-| `--btn`, `--btn-ink`                      | the primary button, Reconnect                             |
-| `--ok`, `--warn`, `--bad`                 | status only, always beside a word                         |
-| `--peer-0` … `--peer-7`                   | collaborators' identity colours, with `--peer-ink` labels |
-| `--shadow`, `--shadow-soft`               | popovers and menus; the dock's lighter lift               |
-| `--scrim`                                 | the veil behind the ⌘K menu                               |
-| `--blame-faded`, `--blame-faded-opacity`  | how much of their colour people out of blame's focus keep |
-| `--ai`, `--ai-tint`                       | jot AI's violet (`--peer-2`); the tint on Ask AI's target |
-| `--scrollbar`                             | the scrollbar thumb, on a transparent track               |
-| `--syntax-*`                              | a code block's keywords, strings, numbers, names and tags |
-| `--suggest-ins`, `--suggest-del` (+`-bg`) | suggested text: inserted (green), deleted (red), on tints |
-| `--landing-bg`                            | the landing page and the body behind it                   |
+| Token                                                     | Use                                                       |
+| --------------------------------------------------------- | --------------------------------------------------------- |
+| `--bg`                                                    | the page, edge to edge                                    |
+| `--ink`, `--body`, `--muted`                              | text; muted stays above 5:1 on the page                   |
+| `--rule`, `--rule-strong`                                 | hairlines, borders, checkbox outlines                     |
+| `--hover`, `--select`                                     | hover and selected rows, inline code, text selection      |
+| `--accent`                                                | the one accent: links, focus, checked boxes, the caret    |
+| `--btn`, `--btn-ink`                                      | the primary button, Reconnect                             |
+| `--ok`, `--warn`, `--bad`                                 | status only, always beside a word                         |
+| `--peer-0` … `--peer-7`                                   | collaborators' identity colours, with `--peer-ink` labels |
+| `--shadow`, `--shadow-soft`                               | popovers and menus; the dock's lighter lift               |
+| `--scrim`                                                 | the veil behind the ⌘K menu                               |
+| `--blame-faded`, `--blame-faded-opacity`                  | how much of their colour people out of blame's focus keep |
+| `--ai`, `--ai-tint`                                       | jot AI's violet (`--peer-2`); the tint on Ask AI's target |
+| `--scrollbar`                                             | the scrollbar thumb, on a transparent track               |
+| `--syntax-*`                                              | a code block's keywords, strings, numbers, names and tags |
+| `--suggest-ins`, `--suggest-del` (+`-bg`)                 | suggested text: inserted (green), deleted (red), on tints |
+| `--comment-bg` (+`-overlap`, `-active`), `--comment-rule` | open comment anchors: warm amber tint + subtle rule       |
+| `--landing-bg`                                            | the landing page and the body behind it                   |
 
 The landing page scopes the base tokens on its root (`landingLight`, a `createTheme` in
 `themes.ts`, with their light values; their dark values in `globals.css` on
@@ -163,9 +164,10 @@ playground needs: no toolbar is always there.
     morphed dock while a request runs leaves a slim live progress card with Stop above the
     collapsed dock; while running inside the morphed dock, Ask turns into Stop in place. jot AI
     is "jot AI" in violet (`--peer-2`) on its caret, in blame and in Note info.
-  - **The side panel toggle** (D44) opens and closes the right side panel (`aria-expanded`),
-    showing a small indicator dot on its corner when pending suggestions exist (`--accent`) or
-    when Ask AI is running (`--ai`).
+  - **The side panel toggle** (D44, D45) opens and closes the right side panel (`aria-expanded`),
+    showing a compact numeric badge counting open comments plus pending suggestions (`--accent`,
+    turning `--ai` while Ask AI runs) or a small violet dot when Ask AI runs with zero open
+    items.
   - **Aa** opens block types (Text, Heading 1 to 3, Bulleted, Numbered and Todo lists,
     Quote, Code, each with its markdown shortcut as a hint) and a row of inline formats
     (bold, italic, underline, strikethrough, inline code, link). Pointer presses keep the
@@ -202,8 +204,19 @@ playground needs: no toolbar is always there.
   left so the editor stays usable and blame's margin is never overlapped (blame names hide
   cleanly if a narrow desktop window leaves too little left margin). Under 960px (phones
   included), it opens as a modal bottom sheet over a scrim with a handle, close button, Escape
-  dismissal and focus restoration to the dock button. Two tabs, structured for a third tab
-  beside Suggestions:
+  dismissal, focus trap, inert background, and focus restoration to the dock button. Three tabs
+  (`Comments · Suggestions · AI`):
+  - **Comments** (D45): `Open` / `Resolved` filter toggle with counts; a focused new-comment
+    composer with the quoted snippet when triggered from a text selection (floating Comment
+    button, `⌘⌥M` / `Ctrl+Alt+M`, or `⌘K` → Add comment); document-ordered thread cards showing
+    the quoted snippet (clickable to scroll and highlight the anchor in the editor, or a quiet
+    "Original text removed" label when orphaned), author avatars and names (unforgeable "You"),
+    relative times, inline reply box, idempotent `+1` toggle pill with count, and `Resolve` /
+    `Reopen`; and a clean empty state ("Select text to comment"). Open comment anchors in the
+    editor carry `--comment-bg` (deeper `--comment-bg-overlap` when overlapping,
+    `--comment-bg-active` when focused via `::highlight(jot-comment-active)`); resolved threads
+    hide their highlight through `MarkStateExtension.isMarkIDShown` while keeping their anchor
+    ids.
   - **Suggestions:** pending suggestions in document order (author colour dot and name
     preserving the unforgeable "You" rule, relative time, diff summary, click to scroll and
     focus the suggestion in the note, per-item Accept and Reject through the D39 room-ordered
