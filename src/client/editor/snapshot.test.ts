@@ -598,6 +598,20 @@ describe('JOT1 portable format & snapshot URLs (D46)', () => {
       state,
       durable: true,
     });
+
+    // Loading a >7-day-old active record keeps it durable in IDB while sweeping unrelated stale ones.
+    const activePath = await stageImport(state, t0);
+    const activeId = activePath.slice('/n/'.length);
+    const abandonedPath = await stageImport(state, t0);
+    const abandonedId = abandonedPath.slice('/n/'.length);
+    clearPendingImports();
+
+    const later = t0 + STALE_IMPORT_MS + 5_000;
+    expect(await loadPendingImport(activeId, later)).toEqual({ state, durable: true });
+    // Simulate a second offline reload: activeId is STILL durable in IDB, abandonedId was swept!
+    clearPendingImports();
+    expect(await loadPendingImport(activeId, later)).toEqual({ state, durable: true });
+    expect(await loadPendingImport(abandonedId, later)).toBeNull();
   });
 
   it('formats .jot filenames and validates File/Blob inputs', async () => {

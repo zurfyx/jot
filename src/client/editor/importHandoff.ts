@@ -56,7 +56,7 @@ function openDb(): Promise<IDBDatabase | null> {
   });
 }
 
-function sweepOnDb(db: IDBDatabase, now: number): Promise<number> {
+function sweepOnDb(db: IDBDatabase, now: number, excludeId?: string): Promise<number> {
   return new Promise((resolve) => {
     let removed = 0;
     try {
@@ -70,7 +70,7 @@ function sweepOnDb(db: IDBDatabase, now: number): Promise<number> {
         }
         const record = cursor.value as Partial<StoredImport> | undefined;
         const createdAt = typeof record?.createdAt === 'number' ? record.createdAt : 0;
-        if (now - createdAt > STALE_IMPORT_MS) {
+        if (cursor.key !== excludeId && now - createdAt > STALE_IMPORT_MS) {
           cursor.delete();
           removed++;
         }
@@ -87,15 +87,19 @@ function sweepOnDb(db: IDBDatabase, now: number): Promise<number> {
 
 /**
  * Deletes any abandoned staged import records older than `STALE_IMPORT_MS`
- * (7 days) from IndexedDB. Returns the number of records removed.
+ * (7 days) from IndexedDB, optionally excluding `excludeId` so an actively
+ * loaded pending import stays durable until the room confirms it.
  */
-export async function sweepStaleImports(now: number = Date.now()): Promise<number> {
+export async function sweepStaleImports(
+  now: number = Date.now(),
+  excludeId?: string,
+): Promise<number> {
   const db = await openDb();
   if (db === null) {
     return 0;
   }
   try {
-    return await sweepOnDb(db, now);
+    return await sweepOnDb(db, now, excludeId);
   } finally {
     db.close();
   }
@@ -118,7 +122,7 @@ async function putInIdb(id: string, state: Uint8Array, now: number): Promise<boo
         resolve(false);
       }
     });
-    await sweepOnDb(db, now);
+    await sweepOnDb(db, now, id);
     return stored;
   } finally {
     db.close();
@@ -148,7 +152,7 @@ async function getFromIdb(id: string, now: number): Promise<Uint8Array | null> {
         resolve(null);
       }
     });
-    await sweepOnDb(db, now);
+    await sweepOnDb(db, now, id);
     return found;
   } finally {
     db.close();
