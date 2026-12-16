@@ -435,10 +435,10 @@ waiting, the save state, the fence and "merged".
 - `Dock.tsx`: Aa (`FormatMenu.tsx`, block types and inline formats through Lexical
   commands and `$setBlocksType`; disabled, and closed, while the note is not editable or the
   page suggests, and every action checks editability first), feature controls (icon-only
-  Suggesting pen with pending badge, icon-only Ask AI sparkle morphing the dock inline on
-  click or ⌘J/Ctrl+J, side panel toggle with badge counting open comments plus pending
-  suggestions, Blame chip when visible), ⋯ (`MoreMenu`) and `NoteInfo.tsx`. `menu.tsx` has the
-  popover behaviour (Escape, outside press, arrow keys) and the menu item primitives.
+  Suggesting pen with pending badge, speech-bubble side panel toggle with badge counting open
+  comments plus pending suggestions, icon-only neutral-ink Ask AI sparkle morphing the dock inline
+  on click or ⌘J/Ctrl+J, Blame chip when visible), ⋯ (`MoreMenu`) and `NoteInfo.tsx`. `menu.tsx`
+  has the popover behaviour (Escape, outside press, arrow keys) and the menu item primitives.
 - `features.ts`: the extension points for features. A `NoteFeature` can add a dock item
   between Aa and the side panel toggle (`dockStart`) or between the side panel toggle and ⋯
   (`dockEnd`), items at the top of ⋯ (`menuTop`), a ⋯ item after Note info that opens a panel
@@ -656,7 +656,8 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
     leaves a minute after its last request, or with the page.
   - `copy.ts`: what the field's quiet line says, from the phase, the model and the target
     ("Rewrites this block · Gemini Nano, on this device"), and the download question.
-  - `AskAI.tsx`: the dock's icon-only violet sparkle (`dockStart`), the inline morphed prompt
+  - `AskAI.tsx`: the dock's icon-only sparkle (`dockEnd`, neutral ink at rest and `--ai` while
+    busy), the inline morphed prompt
     bar (`AskInline`, `useDockMorph`, ⌘J/Ctrl+J) with a card rising above it only for download
     consent, progress, errors, target refusals or unavailability, the floating live progress
     card (`AskLiveCard`) when collapsed while running, and the surface hook that tints the

@@ -7,16 +7,21 @@ import { SCHEMA_VERSION } from '../src/shared/schema';
 import { editor, expect, freshNoteId, openNote, test } from './helpers';
 import { writeRawNote } from './raw-client';
 
-test('the dock holds Aa, icon-only pen, sparkle, panel and ⋯, and their menus act', async ({
+test('the dock holds Aa, icon-only pen, panel, sparkle and ⋯, and their menus act', async ({
   page,
 }) => {
   await openNote(page, freshNoteId());
   const dock = page.getByTestId('dock');
   await expect(dock.getByRole('button')).toHaveText(['Aa', '', '', '', '']);
+  expect(
+    await dock
+      .getByRole('button')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))),
+  ).toEqual(['Format', 'Suggesting', 'Side panel', 'Ask AI', 'More']);
   await expect(dock.getByRole('button', { name: 'Format' })).toBeVisible();
   await expect(dock.getByRole('button', { name: 'Suggesting' })).toBeVisible();
-  await expect(dock.getByRole('button', { name: 'Ask AI' })).toBeVisible();
   await expect(dock.getByRole('button', { name: 'Side panel' })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Ask AI' })).toBeVisible();
   await expect(dock.getByRole('button', { name: 'More' })).toBeVisible();
 
   await editor(page).click();

@@ -129,7 +129,8 @@ test('calmer dock: icon-only pen + tooltip + badge, icon-only sparkle (no AI tex
   const spark = dock.getByTestId('ask-ai');
   const panelToggle = dock.getByTestId('panel-toggle');
 
-  // Icon-only pen and icon-only sparkle: zero visible text at both 1440 and 390.
+  // Icon-only pen, panel, and sparkle: zero visible text at both 1440 and 390,
+  // with Side panel right beside pen and idle ✦ matching the neutral ink of other dock icons.
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(pen).toHaveText('');
@@ -137,6 +138,18 @@ test('calmer dock: icon-only pen + tooltip + badge, icon-only sparkle (no AI tex
     await expect(panelToggle).toHaveText('');
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  expect(
+    await dock
+      .getByRole('button')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))),
+  ).toEqual(['Format', 'Suggesting', 'Side panel', 'Ask AI', 'More']);
+  const [penColor, sparkColor, sparkSvgColor] = await Promise.all([
+    pen.evaluate((el) => getComputedStyle(el).color),
+    spark.evaluate((el) => getComputedStyle(el).color),
+    spark.locator('svg').evaluate((el) => getComputedStyle(el).color),
+  ]);
+  expect(sparkColor).toBe(penColor);
+  expect(sparkSvgColor).toBe(penColor);
 
   // Hovering pen shows its styled tooltip naming Suggesting + shortcut.
   await pen.hover();

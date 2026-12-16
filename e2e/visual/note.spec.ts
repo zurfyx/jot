@@ -203,11 +203,12 @@ test('focus rings: the dock and a menu opened from the keyboard', async ({ conte
   await page.keyboard.press('Tab');
   await expect(dock(page).getByTestId('suggest-toggle')).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(dock(page).getByTestId('panel-toggle')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(dock(page).getByTestId('ask-ai')).toBeFocused();
   await shootElement(dock(page), 'focus-dock');
   await page.keyboard.press('Tab');
-  await expect(dock(page).getByTestId('panel-toggle')).toBeFocused();
-  await page.keyboard.press('Tab');
+  await expect(dock(page).getByRole('button', { name: 'More' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitemcheckbox', { name: 'Show blame' })).toBeFocused();
   await page.keyboard.press('ArrowDown');

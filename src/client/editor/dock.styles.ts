@@ -32,7 +32,7 @@ export const dockButton = stylex.create({
     transitionDuration: '120ms',
     transitionTimingFunction: 'ease-out',
   },
-  /** Square icon-only dock buttons (pen, ✦, side panel, ⋯; D44). */
+  /** Square icon-only dock buttons (pen, side panel, ✦, ⋯; D44). */
   icon: {
     width: 34,
     paddingInline: 0,

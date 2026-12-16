@@ -80,7 +80,7 @@ const styles = stylex.create({
 type Open = 'format' | 'more' | 'info' | `panel:${string}`;
 
 /**
- * The calmer bottom dock (D44): Aa · pen · ✦ · panel · (Blame) · ⋯.
+ * The calmer bottom dock (D44): Aa · pen · comment · ✦ · (Blame) · ⋯.
  * Clicking ✦ (or pressing ⌘J) morphs the row inline into Ask AI's single-line
  * prompt input.
  */

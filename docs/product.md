@@ -74,7 +74,7 @@ for the near-production version of the engine.
   in the dock opens the legend: each person's share in characters; a click on a name
   fades everyone else; Hide blame. Hovering text says who wrote it and when they were
   last active (for jot AI, who asked). Deleted text is not shown (D19).
-- **Ask AI.** Clicking the dock's violet sparkle `✦` (or pressing ⌘J / Ctrl+J) morphs the
+- **Ask AI.** Clicking the dock's sparkle `✦` (or pressing ⌘J / Ctrl+J) morphs the
   dock inline into a single-line prompt for an instruction ("Make it a list", "Shorter", or
   anything; D44). It applies to the selected blocks, or the block with the caret, tinted
   while open or running; nothing is sent until the person presses Ask. A model on the device

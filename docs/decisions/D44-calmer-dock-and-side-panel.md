@@ -30,9 +30,11 @@ persistent place to review suggestions or inspect Ask AI's model and progress.
 - **Calmer bottom dock.**
   - One compact floating row: `Aa`, an icon-only Suggesting pen toggle (tinted with a plus when
     active, compact numeric badge for pending suggestions, tooltip naming Suggesting and its
-    shortcut `⌘⌥S` / `Ctrl+Alt+S`), an icon-only violet sparkle (`✦`, no "AI" text label), a
-    side panel toggle (`aria-expanded`, small indicator dot when suggestions wait or Ask AI
-    runs), transient Blame chip when blame shows, and `⋯`.
+    shortcut `⌘⌥S` / `Ctrl+Alt+S`), a speech-bubble side panel toggle right beside it
+    (`aria-expanded`, compact numeric badge counting open comments plus pending suggestions, or a
+    violet indicator dot when Ask AI runs with zero open items), an icon-only sparkle (`✦`,
+    neutral ink at rest matching the other dock icons and no "AI" text label, turning `--ai` on
+    `--ai-tint` while running), transient Blame chip when blame shows, and `⋯`.
   - Clicking `✦` (or pressing `⌘J` / `Ctrl+J`, ignoring AltGr) morphs the dock inline into a
     single-line Ask AI prompt input by animating the pill's background width while controls
     remain stationary (instant under `prefers-reduced-motion`). Escape or clicking outside
