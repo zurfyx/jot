@@ -68,7 +68,10 @@ import {
  */
 function relay() {
   const server = createYDoc();
-  type Event = { update: Uint8Array } | { seq: number } | { commit: Uint8Array; seq: number };
+  type Event =
+    | { update: Uint8Array }
+    | { seq: number }
+    | { commit: Uint8Array; seq: number; held: readonly { id: string; verdict: Verdict }[] };
   const delivered: ((doc: Y.Doc, event: Event) => void)[] = [];
   const pages: {
     doc: Y.Doc;
@@ -117,7 +120,11 @@ function relay() {
     }
     seq++;
     committed.push({ seq, verdict: request.verdict, ids: request.ids });
-    const commit = { commit: request.update, seq };
+    const commit = {
+      commit: request.update,
+      seq,
+      held: request.ids.map((id) => ({ id, verdict: request.verdict })),
+    };
     queueMicrotask(() => send(commit));
     return { request: request.request, status: DECIDED_ALLOWED, seq, held: [] };
   };
@@ -163,7 +170,7 @@ function relay() {
                   request: 0,
                   status: DECIDED_COMMIT,
                   seq: event.seq,
-                  held: [],
+                  held: event.held,
                   update: event.commit,
                 }),
               );
@@ -759,6 +766,98 @@ describe('the controller (D39)', () => {
       [2, 'rejected', null],
       [1, 'accepted', 'You'],
     ]);
+    ana.suggestions.dispose();
+    bea.suggestions.dispose();
+  });
+
+  it('reports exact remote verdicts for overlapping insert+delete and repeated substrings (D44)', async () => {
+    const net = relay();
+    const ana = page(net, 'ana');
+    const bea = page(net, 'bea');
+
+    // Repro 1: Ana suggests inserting "draft", Bea deletes that insertion under
+    // sDel, then Bea accepts sDel. Both pages must record "accepted" at #1.
+    ana.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Keep draft here.')));
+        const text = $textNodeStarting('Keep draft here.');
+        const at = text.getTextContent().indexOf('draft');
+        $addMarkID(SuggestedInsertionExtension, 'sIns', $range(text, at, at + 5));
+        $addMarkID(SuggestedDeletionExtension, 'sDel', $range($textNodeStarting('draft'), 0, 5));
+      },
+      { discrete: true },
+    );
+    writeRecords(ana.doc, ['sIns', 'sDel'], 'ana');
+    await settle();
+
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['sDel']);
+    await settle();
+    expect(bea.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 1,
+      verdict: 'accepted',
+      by: 'You',
+    });
+    expect(ana.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 1,
+      verdict: 'accepted',
+      by: null,
+    });
+    expect(ana.suggestions.decided.peek()[0]!.items.map((item) => item.id)).toEqual(['sDel']);
+
+    // Repro 2: repeated substring "Say onnononno now." with "on" -> "no"
+    // replacements: both accepting (#2) and rejecting (#3) must report the
+    // exact room verdict to the remote peer.
+    ana.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Say onnononno now.')));
+        // Mark the second "onno" (indices 9..11 = "on", 11..13 = "no") as sRep1
+        // and the first "onno" (indices 4..6 = "on", 6..8 = "no") as sRep2.
+        const text = $textNodeStarting('Say onnononno now.');
+        $addMarkID(SuggestedDeletionExtension, 'sRep1', $range(text, 9, 11));
+        $addMarkID(
+          SuggestedInsertionExtension,
+          'sRep1',
+          $range($textNodeStarting('no now.'), 0, 2),
+        );
+        const head = $textNodeStarting('Say onnon');
+        $addMarkID(SuggestedDeletionExtension, 'sRep2', $range(head, 4, 6));
+        $addMarkID(SuggestedInsertionExtension, 'sRep2', $range($textNodeStarting('non'), 0, 2));
+      },
+      { discrete: true },
+    );
+    writeRecords(ana.doc, ['sRep1', 'sRep2'], 'ana');
+    await settle();
+
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['sRep1']);
+    await settle();
+    expect(bea.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 2,
+      verdict: 'accepted',
+      by: 'You',
+    });
+    expect(ana.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 2,
+      verdict: 'accepted',
+      by: null,
+    });
+
+    await bea.suggestions.decide(VERDICT_REJECT, ['sRep2']);
+    await settle();
+    expect(bea.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 3,
+      verdict: 'rejected',
+      by: 'You',
+    });
+    expect(ana.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 3,
+      verdict: 'rejected',
+      by: null,
+    });
+
     ana.suggestions.dispose();
     bea.suggestions.dispose();
   });

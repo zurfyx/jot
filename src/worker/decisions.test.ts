@@ -344,6 +344,7 @@ describe('suggestion decisions (D39)', () => {
     await bea.until(() => bea.decided.some((a) => a.status === DECIDED_COMMIT));
     const commit = bea.decided.find((a) => a.status === DECIDED_COMMIT)!;
     expect(commit.seq).toBe(1);
+    expect(commit.held).toEqual([{ id: 's1', verdict: VERDICT_ACCEPT }]);
     expect(commit.update).toBeInstanceOf(Uint8Array);
     expect(bea.text).toBe('one ');
     // The older tab gets the update, and never a message it doesn't know.

@@ -190,8 +190,8 @@ export function Offline() {
       <H2>Work offline</H2>
       <P>
         jot makes this something you can try: ⋯ → Work offline, or a click on the status pill,
-        closes the note's socket and keeps it editable. The pill says the edits are kept ("Offline ·
-        saved on this device") until you press Reconnect; once the server has confirmed every edit,
+        closes the note's socket and keeps it editable. The pill says "Offline" (with "saved on this
+        device" in its tooltip) until you press Reconnect; once the server has confirmed every edit,
         it says "Back online · merged" for a few seconds. Open the note in two windows, take one
         offline, type in both, and reconnect.
       </P>

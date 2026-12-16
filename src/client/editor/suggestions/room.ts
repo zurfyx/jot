@@ -14,6 +14,7 @@ import {
   type DecidedAnswer,
   type DecideRequest,
   encodeDecide,
+  type HeldVerdict,
   readDecided,
 } from '../../../shared/decisions';
 import { DECIDED_COMMIT, DECIDED_SEQ, MESSAGE_DECIDED } from '../../../shared/protocol';
@@ -43,8 +44,11 @@ interface Waiting {
 }
 
 export interface DecisionHandlers {
-  /** Applies a committed decision's update to the page's document, with its room number. */
-  apply: (update: Uint8Array, seq: number) => void;
+  /**
+   * Applies a committed decision's update to the page's document, with its
+   * room number and the ids + verdict committed by the room.
+   */
+  apply: (update: Uint8Array, seq: number, held: readonly HeldVerdict[]) => void;
   /** A decision this page didn't know of landed (or one was committed): clear the history. */
   landed: () => void;
 }
@@ -80,7 +84,7 @@ export function createDecisionChannel(
     if (answer.request === 0) {
       if (answer.status === DECIDED_COMMIT && answer.update !== undefined) {
         // One callback: the decision's effect and the end of the history before it.
-        handlers.apply(answer.update, answer.seq);
+        handlers.apply(answer.update, answer.seq, answer.held);
         handlers.landed();
         learn(answer.seq);
       } else if (answer.status === DECIDED_SEQ) {

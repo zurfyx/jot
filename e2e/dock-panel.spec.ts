@@ -324,7 +324,7 @@ test('desktop side panel: Suggestions in document order, click-to-jump, real Acc
   await expect(toggle).toBeFocused();
 });
 
-test('phone (390px) bottom sheet: focus enters on open, close button and Esc close and restore focus', async ({
+test('phone (390px) bottom sheet: focus trap, inert background, blocks shortcuts, close/Esc restore focus', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -339,7 +339,27 @@ test('phone (390px) bottom sheet: focus enters on open, close button and Esc clo
   await expect(sheet).toHaveAttribute('aria-modal', 'true');
   await expect(sheet.getByTestId('panel-tab-suggestions')).toBeFocused();
 
-  // Esc closes sheet and restores focus to toggle.
+  // Shift+Tab from the first tab wraps inside the sheet (never reaches the obscured dock).
+  await page.keyboard.press('Shift+Tab');
+  await expect(sheet.getByTestId('panel-start-suggesting')).toBeFocused();
+
+  // Tab from the last focusable button wraps back to the first tab (never reaches the note).
+  await page.keyboard.press('Tab');
+  await expect(sheet.getByTestId('panel-tab-suggestions')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(sheet.getByTestId('panel-close')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(sheet.getByTestId('panel-start-suggesting')).toBeFocused();
+
+  // Dock/note shortcuts (⌘J / Ctrl+J and ⌘⌥S / Ctrl+Alt+S) are blocked while the modal sheet is open.
+  await primaryShortcut(page, 'KeyJ');
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
+  await page.keyboard.press(`${apple ? 'Meta' : 'Control'}+Alt+KeyS`);
+  await expect(page.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'false');
+
+  // Esc closes sheet, clears inert on the dock, and restores focus to toggle.
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(toggle).toBeFocused();
@@ -350,6 +370,65 @@ test('phone (390px) bottom sheet: focus enters on open, close button and Esc clo
   await sheet.getByTestId('panel-close').click();
   await expect(sheet).toHaveCount(0);
   await expect(toggle).toBeFocused();
+});
+
+test('AI tab Download consent button works on pointer click with unique IDs and single assertive live region', async ({
+  context,
+}) => {
+  const page = await withDevice(context, { mobile: true, reply: 'Short plan.' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openNote(page, freshNoteId());
+  await editor(page).click();
+  await page.keyboard.type('Long verbose plan for the quarter.');
+
+  // Open side panel AI tab alongside the morphed dock, then trigger download consent.
+  await page.getByTestId('panel-toggle').click();
+  const panel = page.getByTestId('side-panel');
+  await panel.getByTestId('panel-tab-ai').click();
+  await editor(page).getByText('Long verbose plan').click();
+  await panel.getByTestId('panel-ask-ai').click();
+  await page.getByTestId('ask-input').fill('Shorter');
+  await page.getByTestId('ask-submit').click();
+
+  await expect(panel.getByTestId('ask-consent')).toBeVisible();
+  await expect(page.getByTestId('dock').getByTestId('ask-consent')).toBeVisible();
+
+  // Unique IDs in DOM and only one assertive live region when both dock and panel show consent.
+  const domAudit = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
+    const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
+    const assertive = document.querySelectorAll('[aria-live="assertive"]').length;
+    return { dupes, assertive };
+  });
+  expect(domAudit.dupes).toEqual([]);
+  expect(domAudit.assertive).toBe(1);
+
+  // Pointer-clicking Download inside the AI tab must NOT collapse Ask AI before clicking;
+  // it must download the model and write the AI reply into the note.
+  await panel.getByTestId('ask-download').click();
+  await expect(editor(page)).toContainText('Short plan.', { timeout: 15_000 });
+});
+
+test('⌘J / Ctrl+J does not call preventDefault when Ask AI cannot open (Suggesting mode)', async ({
+  page,
+}) => {
+  await openNote(page, freshNoteId());
+  await page.getByTestId('suggest-toggle').click();
+  await expect(page.getByTestId('suggest-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const prevented = await page.evaluate(() => {
+    const apple = /Mac|iPhone|iPad/.test(navigator.platform);
+    const event = new KeyboardEvent('keydown', {
+      key: 'j',
+      code: 'KeyJ',
+      metaKey: apple,
+      ctrlKey: !apple,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(prevented).toBe(false);
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
 });
 
 test('AI tab shows real model, Change switches model, and shows live progress + Stop when running', async ({

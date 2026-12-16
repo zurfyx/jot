@@ -48,7 +48,12 @@ import {
   mergeRegister,
 } from 'lexical';
 
-import { isSuggestionId, MAX_DECISION_IDS, type Verdict } from '../../../shared/decisions';
+import {
+  type HeldVerdict,
+  isSuggestionId,
+  MAX_DECISION_IDS,
+  type Verdict,
+} from '../../../shared/decisions';
 import {
   DECIDED_ALLOWED,
   DECIDED_DENIED,
@@ -209,70 +214,16 @@ function toDecidedItem(d: SuggestionDetails): DecidedItem {
   };
 }
 
-/**
- * Infers whether a remote room-committed decision accepted or rejected its
- * suggestions by comparing the blocks' text before and after the update
- * applied. Returns 'decided' when accept and reject are indistinguishable.
- */
-function inferRemoteVerdict(
-  settled: readonly {
-    details: SuggestionDetails;
-    blockKey: string | null;
-    blockText: string | null;
-  }[],
-  afterBlocks: ReadonlyMap<string, string>,
-): 'accepted' | 'rejected' | 'decided' {
-  const byBlock = new Map<string, { before: string; after: string; items: SuggestionDetails[] }>();
-  for (const entry of settled) {
-    if (entry.blockKey === null || entry.blockText === null) {
-      continue;
-    }
-    const after = afterBlocks.get(entry.blockKey);
-    if (after === undefined) {
-      continue;
-    }
-    const group = byBlock.get(entry.blockKey);
-    if (group === undefined) {
-      byBlock.set(entry.blockKey, { before: entry.blockText, after, items: [entry.details] });
-    } else {
-      group.items.push(entry.details);
-    }
+/** Exact verdict reported by the room in DECIDED_COMMIT's `held` list. */
+function commitVerdict(held: readonly HeldVerdict[]): 'accepted' | 'rejected' | 'decided' {
+  if (held.length === 0) {
+    return 'decided';
   }
-  const votes = new Set<'accepted' | 'rejected'>();
-  for (const { before, after, items } of byBlock.values()) {
-    if (items.length === 1) {
-      const d = items[0]!;
-      if (d.kind === 'replacement') {
-        const pair = d.deletedText + d.insertedText;
-        const idx = before.indexOf(pair);
-        if (idx >= 0) {
-          const accepted = before.slice(0, idx) + d.insertedText + before.slice(idx + pair.length);
-          const rejected = before.slice(0, idx) + d.deletedText + before.slice(idx + pair.length);
-          if (accepted !== rejected) {
-            if (after === accepted) {
-              votes.add('accepted');
-              continue;
-            }
-            if (after === rejected) {
-              votes.add('rejected');
-              continue;
-            }
-          }
-        }
-      }
-    }
-    const acceptDelta = -items.reduce((sum, item) => sum + item.deletedText.length, 0);
-    const rejectDelta = -items.reduce((sum, item) => sum + item.insertedText.length, 0);
-    if (acceptDelta !== rejectDelta) {
-      const actual = after.length - before.length;
-      if (actual === acceptDelta) {
-        votes.add('accepted');
-      } else if (actual === rejectDelta) {
-        votes.add('rejected');
-      }
-    }
+  const first = held[0]!.verdict;
+  if (held.every((entry) => entry.verdict === first)) {
+    return first === VERDICT_ACCEPT ? 'accepted' : 'rejected';
   }
-  return votes.size === 1 ? [...votes][0]! : 'decided';
+  return 'decided';
 }
 
 /**
@@ -558,47 +509,25 @@ export function createSuggestions({
   };
 
   const channel: DecisionChannel = createDecisionChannel(provider, {
-    apply: (update, seq) => {
+    apply: (update, seq, held) => {
       const alreadyRecorded = decided.peek().some((entry) => entry.seq === seq);
-      const before = alreadyRecorded
-        ? []
-        : editor.getEditorState().read(() =>
-            orderedPending().map((d) => {
-              const first = d.firstKey === null ? null : $getNodeByKey(d.firstKey);
-              const block = first?.getTopLevelElement() ?? null;
-              return {
-                details: d,
-                blockKey: block?.getKey() ?? null,
-                blockText: block?.getTextContent() ?? null,
-              };
-            }),
-          );
+      const before = alreadyRecorded ? [] : orderedPending();
       Y.applyUpdate(doc, update, provider);
       if (alreadyRecorded) {
         return;
       }
-      const settled = before.filter((entry) => !inNote(entry.details.id));
-      const afterBlocks = new Map<string, string>();
-      if (settled.length > 0) {
-        editor.getEditorState().read(() => {
-          for (const entry of settled) {
-            if (entry.blockKey !== null && !afterBlocks.has(entry.blockKey)) {
-              const block = $getNodeByKey(entry.blockKey);
-              if (block !== null) {
-                afterBlocks.set(entry.blockKey, block.getTextContent());
-              }
-            }
-          }
-        });
-      }
-      const verdict =
-        settled.length > 0 ? inferRemoteVerdict(settled, afterBlocks) : ('decided' as const);
+      const byId = new Map(before.map((details) => [details.id, details]));
+      const fromHeld = held
+        .map((entry) => byId.get(entry.id))
+        .filter((details): details is SuggestionDetails => details !== undefined);
+      const settled =
+        fromHeld.length > 0 ? fromHeld : before.filter((details) => !inNote(details.id));
       recordDecided({
         seq,
-        verdict,
+        verdict: commitVerdict(held),
         by: null,
         at: Math.floor(Date.now() / 1000),
-        items: settled.map((entry) => toDecidedItem(entry.details)),
+        items: settled.map(toDecidedItem),
       });
     },
     landed: forgetHistory,
@@ -898,6 +827,9 @@ export function createSuggestions({
   };
 
   const focusIsOurs = (): boolean => {
+    if (document.querySelector('[data-side-panel="sheet"]') !== null) {
+      return false;
+    }
     const active = document.activeElement;
     if (active === null || active === document.body) {
       return true;
@@ -912,7 +844,7 @@ export function createSuggestions({
     const root = editor.getRootElement();
     return (
       (root !== null && root.contains(active)) ||
-      active.closest(`#${SUGGESTION_CARD_ID}, [data-dock], [data-side-panel]`) !== null
+      active.closest(`#${SUGGESTION_CARD_ID}, [data-dock], [data-side-panel="rail"]`) !== null
     );
   };
 

@@ -89,11 +89,13 @@ export function Dock({
   panelOpen,
   onTogglePanel,
   panelToggleRef,
+  inert = false,
 }: {
   session: NoteSession;
   panelOpen: boolean;
   onTogglePanel: (detail: number) => void;
   panelToggleRef: RefObject<HTMLButtonElement | null>;
+  inert?: boolean;
 }) {
   const dockRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
@@ -120,7 +122,7 @@ export function Dock({
   }, [editable, open, close]);
 
   return (
-    <div {...stylex.props(styles.wrap, desktopPanel && styles.wrapPanel)}>
+    <div {...stylex.props(styles.wrap, desktopPanel && styles.wrapPanel)} inert={inert}>
       <div
         ref={dockRef}
         {...stylex.props(styles.dock, morph && styles.dockMorphed)}

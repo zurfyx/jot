@@ -1222,8 +1222,11 @@ export class NoteRoom extends DurableObject<Env> {
     this.dirty = false;
     this.size = state.byteLength;
     this.pending = 0;
+    const committed = request.ids
+      .filter((id) => carried.has(id))
+      .map((id) => ({ id, verdict: request.verdict }));
     ws.send(encodeDecided(allowedAnswer(request, seq)));
-    this.broadcastCommit(request.update, seq);
+    this.broadcastCommit(request.update, seq, committed);
     this.broadcast(encodeNoteStatus(this.size, 0));
   }
 
@@ -1233,12 +1236,16 @@ export class NoteRoom extends DurableObject<Env> {
   }
 
   /**
-   * Sends a committed decision: its update and number in one message to pages
-   * that speak the messages, so a page applies both in one callback; a plain
-   * update to the others.
+   * Sends a committed decision: its update, number and committed ids + verdict
+   * in one message to pages that speak the messages, so a page applies both in
+   * one callback; a plain update to the others.
    */
-  private broadcastCommit(update: Uint8Array, seq: number): void {
-    const commit = encodeDecided({ request: 0, status: DECIDED_COMMIT, seq, held: [], update });
+  private broadcastCommit(
+    update: Uint8Array,
+    seq: number,
+    held: readonly { id: string; verdict: DecideRequest['verdict'] }[],
+  ): void {
+    const commit = encodeDecided({ request: 0, status: DECIDED_COMMIT, seq, held, update });
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_SYNC);
     syncProtocol.writeUpdate(encoder, update);

@@ -4,6 +4,7 @@ import {
   type FormEvent,
   type RefObject,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -391,13 +392,16 @@ export function AskConsent({
   autoFocus = false,
   instruction,
   showHint = true,
+  announce = true,
 }: {
   form: AskForm;
   autoFocus?: boolean;
   instruction?: string;
   showHint?: boolean;
+  announce?: boolean;
 }) {
   const { ai, consent, device, downloadRef, text, inputRef } = form;
+  const textId = useId();
   const questionShown = consent !== null;
   useEffect(() => {
     if (autoFocus && questionShown) {
@@ -413,10 +417,14 @@ export function AskConsent({
     <div
       {...stylex.props(styles.consent)}
       role="group"
-      aria-labelledby="ask-consent-text"
+      aria-labelledby={textId}
       data-testid="ask-consent"
     >
-      <p id="ask-consent-text" {...stylex.props(styles.consentText)} aria-live="assertive">
+      <p
+        id={textId}
+        {...stylex.props(styles.consentText)}
+        aria-live={announce ? 'assertive' : undefined}
+      >
         {consentLine(consent.model, consent.size)}
       </p>
       {device?.small === true && (
@@ -429,7 +437,7 @@ export function AskConsent({
           ref={downloadRef}
           type="button"
           {...stylex.props(panelButton.go)}
-          aria-describedby="ask-consent-text"
+          aria-describedby={textId}
           data-testid="ask-download"
           onClick={() => void ai.ask(promptText, { consent: consent.ask })}
         >
@@ -455,14 +463,14 @@ export function AskConsent({
 }
 
 /** What happens: target problem, download/thinking progress, or error; plus download meter. */
-export function AskMeta({ form }: { form: AskForm }) {
+export function AskMeta({ form, announce = true }: { form: AskForm; announce?: boolean }) {
   const { phase, availability, info, model, consent } = form;
   return (
     <>
       {consent === null && (
         <p
           {...stylex.props(styles.meta, phase.kind === 'error' && styles.error)}
-          aria-live="polite"
+          aria-live={announce ? 'polite' : undefined}
           data-testid="ask-meta"
         >
           {metaLine(phase, availability, info, model)}
@@ -813,17 +821,18 @@ export function useDockMorph(
         event.altKey ||
         event.shiftKey ||
         event.getModifierState('AltGraph') ||
-        event.code !== 'KeyJ'
+        event.key.toLowerCase() !== 'j'
       ) {
         return;
       }
-      if (document.querySelector('[data-command-scrim]') !== null) {
+      if (document.querySelector('[data-command-scrim], [data-side-panel="sheet"]') !== null) {
         return;
       }
-      event.preventDefault();
       if (ui.open.peek()) {
+        event.preventDefault();
         closeAsk(session, true);
       } else if (editable || busy) {
+        event.preventDefault();
         openAsk(session);
       }
     };
@@ -832,13 +841,19 @@ export function useDockMorph(
   }, [session, ui, editable, busy]);
 
   // Collapse on Escape (cancelling any running request too via AskAISurface) or outside press.
+  // Presses inside the side panel stay coordinated so AI-tab buttons (Download, Not now,
+  // Change) run without Ask AI collapsing and clearing consent on pointerdown.
   useEffect(() => {
     if (!morph) {
       return;
     }
     const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target !== null && !dockRef.current?.contains(target)) {
+      const target = event.target as Element | null;
+      if (
+        target !== null &&
+        !dockRef.current?.contains(target) &&
+        target.closest('[data-side-panel]') === null
+      ) {
         closeAsk(session, false);
       }
     };

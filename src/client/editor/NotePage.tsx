@@ -178,7 +178,9 @@ export default function NotePage({ id }: { id: string }) {
   const desktop = useMediaQuery(DESKTOP_PANEL_QUERY);
   const pageRef = useRef<HTMLDivElement>(null);
   const panelToggleRef = useRef<HTMLButtonElement>(null);
+  const returnPanelFocusRef = useRef(false);
   const desktopPanel = session !== null && panelOpen && desktop;
+  const modalSheet = session !== null && panelOpen && !desktop;
 
   useEffect(() => {
     // The session is an external system (socket, document, editor) whose
@@ -230,6 +232,9 @@ export default function NotePage({ id }: { id: string }) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[data-side-panel="sheet"]') !== null) {
+        return;
+      }
       if (
         (isMac ? event.metaKey : event.ctrlKey) &&
         event.shiftKey &&
@@ -275,11 +280,18 @@ export default function NotePage({ id }: { id: string }) {
   );
 
   const handleClosePanel = useCallback((returnFocus = false) => {
+    returnPanelFocusRef.current = returnFocus;
     setPanelOpen(false);
-    if (returnFocus) {
+  }, []);
+
+  // Restore focus to the panel toggle AFTER React commits panelOpen=false and
+  // removes `inert` from the dock (calling .focus() on an inert button is a no-op).
+  useEffect(() => {
+    if (!panelOpen && returnPanelFocusRef.current) {
+      returnPanelFocusRef.current = false;
       panelToggleRef.current?.focus();
     }
-  }, []);
+  }, [panelOpen]);
 
   return (
     // data-note-page-root: present from the first render, before a session
@@ -293,6 +305,7 @@ export default function NotePage({ id }: { id: string }) {
         <header
           {...stylex.props(styles.chrome, desktopPanel && styles.chromePanel)}
           data-own-press=""
+          inert={modalSheet}
         >
           {session && (
             <>
@@ -301,13 +314,16 @@ export default function NotePage({ id }: { id: string }) {
             </>
           )}
         </header>
-        <main {...stylex.props(styles.column)}>{session && <NoteBody session={session} />}</main>
+        <main {...stylex.props(styles.column)} inert={modalSheet}>
+          {session && <NoteBody session={session} />}
+        </main>
         {session && (
           <Dock
             session={session}
             panelOpen={panelOpen}
             onTogglePanel={handleTogglePanel}
             panelToggleRef={panelToggleRef}
+            inert={modalSheet}
           />
         )}
         {session && (
@@ -319,7 +335,6 @@ export default function NotePage({ id }: { id: string }) {
             viaKeyboard={panelViaKeyboard}
             onSelectTab={setPanelTab}
             onClose={handleClosePanel}
-            toggleRef={panelToggleRef}
           />
         )}
         {session && <CommandMenu session={session} />}

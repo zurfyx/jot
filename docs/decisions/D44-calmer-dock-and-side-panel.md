@@ -55,8 +55,11 @@ persistent place to review suggestions or inspect Ask AI's model and progress.
       and scroll to the suggestion, per-item Accept/Reject through the D39 room-ordered
       controller, confirmed Accept all / Reject all when multiple exist), a clean empty state
       with a button to switch to Suggesting, and a strictly real **Decided** list showing
-      decisions committed by the room during this session with their real `decision_seq`
-      number (`#N`) and no wire-protocol change.
+      decisions committed by the room during this session with their exact verdict and real
+      `decision_seq` number (`#N`). `NoteRoom.broadcastCommit` populates `DECIDED_COMMIT`'s
+      existing `held` list with the committed ids and their verdict (wire-compatible with
+      every existing `readDecided` decoder, which already parses `held` before `update`), so
+      remote peers show exact room verdicts without guessing from text diffs.
     - **AI:** active model summary with an inline `Change` picker reusing the live model list
       and cache/delete controls, real download consent / live progress + Stop / error /
       unavailable states, and a quick `Ask AI` trigger (`⌘J` / `Ctrl+J`). No fake collaborator
@@ -77,11 +80,12 @@ persistent place to review suggestions or inspect Ask AI's model and progress.
 
 ## Consequences
 
-- The landing page, docs, and 404 chunks stay untouched; all new chrome stays inside the lazy
-  note chunk.
+- The landing page and 404 chunks stay unchanged (0.00 kB landing JS delta); all new note UI
+  stays inside the lazy note chunk, and the lazy docs chunk reflects updated public docs copy
+  plus the raw `controller.ts` excerpt imported by `src/client/docs/sources.ts`.
 - Decisions shown under **Decided** reflect real commits observed during the open session
-  (both local commits and remote room commits), with no fabricated history and no extra
-  storage or protocol fields.
+  (both local commits and remote room commits carrying exact ids and verdicts in
+  `DECIDED_COMMIT`'s `held` field), with no fabricated history and no extra storage.
 - Existing inline review cards beside selected suggestions continue to work alongside the side
   panel, recalculating their available viewport width so they never collide with the docked
   panel.

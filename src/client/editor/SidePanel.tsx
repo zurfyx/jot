@@ -495,6 +495,9 @@ const styles = stylex.create({
     color: colors['--muted'],
     fontSize: 12,
   },
+  aiTip: {
+    paddingInline: 6,
+  },
 });
 
 /** Side panel toggle button inside the dock (D44). */
@@ -579,7 +582,6 @@ export function SidePanel({
   viaKeyboard,
   onSelectTab,
   onClose,
-  toggleRef,
 }: {
   session: NoteSession;
   open: boolean;
@@ -588,7 +590,6 @@ export function SidePanel({
   viaKeyboard: boolean;
   onSelectTab: (tab: SidePanelTab) => void;
   onClose: (returnFocus?: boolean) => void;
-  toggleRef: RefObject<HTMLButtonElement | null>;
 }) {
   const containerRef = useRef<HTMLElement>(null);
   const tabRefs = useRef<Record<SidePanelTab, HTMLButtonElement | null>>({
@@ -610,19 +611,48 @@ export function SidePanel({
     }
   }, [open, desktop, viaKeyboard]);
 
-  // Escape closes: always for the modal phone sheet; on desktop when focus is inside the panel.
+  // Escape closes (always for the modal phone sheet; on desktop when focus is inside the panel),
+  // and Tab / Shift+Tab wrap inside the modal phone sheet so focus never leaks behind the scrim.
   useEffect(() => {
     if (!open) {
       return;
     }
+    const FOCUSABLE =
+      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') {
+      if (event.key === 'Escape') {
+        if (!desktop || containerRef.current?.contains(document.activeElement)) {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose(true);
+        }
         return;
       }
-      if (!desktop || containerRef.current?.contains(document.activeElement)) {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose(true);
+      if (!desktop && event.key === 'Tab') {
+        const container = containerRef.current;
+        if (container === null) {
+          return;
+        }
+        const focusables = [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+          (element) => element.tabIndex >= 0 && element.getClientRects().length > 0,
+        );
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        const active = document.activeElement as HTMLElement | null;
+        if (active === null || !container.contains(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && active === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -635,12 +665,6 @@ export function SidePanel({
 
   const handleClose = () => {
     onClose(true);
-    // Fallback if caller doesn't restore focus synchronously.
-    requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) {
-        toggleRef.current?.focus();
-      }
-    });
   };
 
   const tabs = <TabBar session={session} tab={tab} tabRefs={tabRefs} onSelectTab={onSelectTab} />;
@@ -1123,6 +1147,7 @@ function AiTab({ session, onAskTriggered }: { session: NoteSession; onAskTrigger
   const chosen = useSignal(models.chosen);
   const form = useAskForm(session);
   const ui = askUi(session);
+  const dockOpen = useSignal(ui.open);
   const instruction = useSignal(ui.instruction);
   const suggesting = useSignal(session.suggestions.suggesting);
   const editable = useEditable(session.editor) && !suggesting;
@@ -1193,7 +1218,12 @@ function AiTab({ session, onAskTriggered }: { session: NoteSession; onAskTrigger
 
         {consent !== null && (
           <div {...stylex.props(styles.aiStatusWrap)}>
-            <AskConsent form={form} instruction={instruction} showHint={false} />
+            <AskConsent
+              form={form}
+              instruction={instruction}
+              showHint={false}
+              announce={!dockOpen}
+            />
           </div>
         )}
 
@@ -1213,7 +1243,7 @@ function AiTab({ session, onAskTriggered }: { session: NoteSession; onAskTrigger
 
         {phase.kind === 'downloading' && (
           <div {...stylex.props(styles.aiStatusWrap)} data-testid="panel-ai-progress">
-            <AskMeta form={form} />
+            <AskMeta form={form} announce={!dockOpen} />
             <div>
               <button
                 type="button"
@@ -1229,7 +1259,7 @@ function AiTab({ session, onAskTriggered }: { session: NoteSession; onAskTrigger
 
         {phase.kind === 'error' && (
           <div {...stylex.props(styles.aiStatusWrap)}>
-            <AskMeta form={form} />
+            <AskMeta form={form} announce={!dockOpen} />
             <div>
               <button
                 type="button"
@@ -1262,7 +1292,7 @@ function AiTab({ session, onAskTriggered }: { session: NoteSession; onAskTrigger
       </div>
 
       {!unavailable && (
-        <p {...stylex.props(styles.aiMuted)} style={{ paddingInline: 6 }}>
+        <p {...stylex.props(styles.aiMuted, styles.aiTip)}>
           {suggesting
             ? 'Ask AI waits for Editing mode. Switch out of Suggesting to ask jot AI.'
             : !editable
