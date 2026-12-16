@@ -23,10 +23,36 @@ describe('the discovery files', () => {
     expect(() => markdownPath('/docs/')).toThrow();
   });
 
-  it('keep notes, the API and new-note links out in robots.txt, and name the sitemap', () => {
-    expect(robotsTxt('https://jot.rovira.sh/sitemap.xml')).toBe(
-      'User-agent: *\nDisallow: /n/\nDisallow: /api/\nDisallow: /new\n\nSitemap: https://jot.rovira.sh/sitemap.xml\n',
+  /** Minimal RFC 9309 robots.txt Disallow matcher (prefix + trailing `$` anchor). */
+  function isAllowedByRobots(robots: string, pathname: string): boolean {
+    const disallows = robots
+      .split('\n')
+      .filter((line) => line.startsWith('Disallow:'))
+      .map((line) => line.slice('Disallow:'.length).trim())
+      .filter((pattern) => pattern !== '');
+    for (const pattern of disallows) {
+      if (pattern.endsWith('$')) {
+        if (pathname === pattern.slice(0, -1)) {
+          return false;
+        }
+      } else if (pathname.startsWith(pattern)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  it('keep notes, snapshots, the API and new-note links out in robots.txt without blocking /sitemap.xml', () => {
+    const text = robotsTxt('https://jot.rovira.sh/sitemap.xml');
+    expect(text).toBe(
+      'User-agent: *\nDisallow: /n/\nDisallow: /api/\nDisallow: /new\nDisallow: /s$\nDisallow: /s/\n\nSitemap: https://jot.rovira.sh/sitemap.xml\n',
     );
+    for (const allowed of ['/', '/docs', '/docs/suggestions', '/sitemap.xml', '/llms.txt']) {
+      expect(isAllowedByRobots(text, allowed), allowed).toBe(true);
+    }
+    for (const disallowed of ['/s', '/s/', '/n/abc', '/api/n/abc/ws', '/new']) {
+      expect(isAllowedByRobots(text, disallowed), disallowed).toBe(false);
+    }
   });
 
   it('list every public page in the sitemap, by its canonical URL', () => {

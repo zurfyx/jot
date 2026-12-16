@@ -140,6 +140,27 @@ export function OpenIcon({ xstyle }: IconProps) {
   );
 }
 
+export function FileIcon({ xstyle }: IconProps) {
+  return (
+    <svg {...stylex.props(xstyle)} viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M4 2.5h5.2L12.5 5.8v7.7a1 1 0 01-1 1h-7.5a1 1 0 01-1-1v-10a1 1 0 011-1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 2.5V6h3.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function LinkIcon({ xstyle }: IconProps) {
   return (
     <svg {...stylex.props(xstyle)} viewBox="0 0 16 16" aria-hidden="true">

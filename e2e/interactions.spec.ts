@@ -371,7 +371,7 @@ test('the feature tabs: Home, End, and arrows that wrap', async ({ page }) => {
 test("the landing page's tab order", async ({ page }) => {
   await page.goto('/');
   const order: string[] = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 10; i++) {
     await page.keyboard.press('Tab');
     order.push(
       await page.evaluate(() => {
@@ -394,6 +394,7 @@ test("the landing page's tab order", async ({ page }) => {
     'See the example',
     'Note link or code',
     // The paste field's Open is disabled while the field is empty.
+    'Open a .jot file',
     'Open the example',
     'Open a new note',
     expect.stringMatching(/^Live cursors/),

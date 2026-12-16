@@ -10,6 +10,7 @@ import { CommandMenu } from './CommandMenu';
 import { Dock, isMac } from './Dock';
 import { titleStyle } from './extensions';
 import { NOTE_FEATURES } from './features';
+import { clearPendingImport, loadPendingImport } from './importHandoff';
 import { RemoteCarets } from './RemoteCarets';
 import { pushLegacyCopies } from './legacy';
 import { readOnlyMessage } from './readOnly';
@@ -167,6 +168,8 @@ const styles = stylex.create({
   },
 });
 
+export { default as SnapshotPage } from './SnapshotPage';
+
 /** A note page: note `id`, shared through the relay (D23). */
 export default function NotePage({ id }: { id: string }) {
   const [session, setSession] = useState<NoteSession | null>(null);
@@ -191,13 +194,22 @@ export default function NotePage({ id }: { id: string }) {
     let cancelled = false;
     const open = async () => {
       let prepared = await prepareNote(id);
+      const staged = await loadPendingImport(id);
       if (cancelled) {
-        // Unmounted first: let go of the slot it read.
+        // Unmounted first: let go of the slot it read; durable import stays for the next open.
         prepared.loaded?.slot?.close();
         return;
       }
+      const imported =
+        staged === null
+          ? null
+          : {
+              state: staged.state,
+              durable: staged.durable,
+              onSettled: () => void clearPendingImport(id),
+            };
       try {
-        created = createNoteSession(id, prepared);
+        created = createNoteSession(id, prepared, imported);
       } catch (error) {
         if (prepared.loaded === null) {
           throw error;
@@ -211,7 +223,7 @@ export default function NotePage({ id }: { id: string }) {
         if (cancelled) {
           return;
         }
-        created = createNoteSession(id, prepared);
+        created = createNoteSession(id, prepared, imported);
       }
       stopReplace = created.onReplace(() => setGenerationKey((key) => key + 1));
       setSession(created);
@@ -378,6 +390,9 @@ function NoteBody({ session }: { session: NoteSession }) {
   const unsaved = useSignal(session.unsaved);
   const loadProblem = useSignal(session.offline.loadProblem);
   const refused = useSignal(session.refused);
+  const importPending = useSignal(session.importPending);
+  const connection = useSignal(session.connection);
+  const confirmed = useSignal(session.confirmed);
   const empty = useEmptyAndTitle(session);
   useRecentVisit(session);
   const editable = useEditable(session.editor);
@@ -473,6 +488,22 @@ function NoteBody({ session }: { session: NoteSession }) {
         >
           {localProblemText(offlineProblem)}, so edits waiting to sync are only in this tab. Keep it
           open until they sync.
+        </p>
+      )}
+      {importPending !== 'none' && !confirmed && fence === 'ok' && (
+        <p
+          {...stylex.props(styles.message, styles.notice)}
+          role="status"
+          data-own-press=""
+          data-testid="import-pending-notice"
+        >
+          {importPending === 'memory'
+            ? connection === 'offline'
+              ? 'Waiting to go online to finish importing this note. Kept in this tab only until connected; do not close or reload yet.'
+              : 'Importing note… Kept in this tab only until connected; do not close or reload yet.'
+            : connection === 'offline'
+              ? 'Waiting to go online to finish importing this note…'
+              : 'Importing note…'}
         </p>
       )}
       {cap === 'warn' && (

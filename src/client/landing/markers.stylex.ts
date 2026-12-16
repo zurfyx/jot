@@ -12,7 +12,10 @@ export const fanMarker = stylex.defineMarker();
 /** A card you can open: hovering or focusing it shows its Open button. */
 export const cardMarker = stylex.defineMarker();
 
-/** The example card: hovering or focusing it tilts the New note card in front. */
+/** The import card: hovering or focusing it tilts the New note card right. */
+export const importMarker = stylex.defineMarker();
+
+/** The example card: hovering or focusing it tilts the New note card left. */
 export const exampleMarker = stylex.defineMarker();
 
 /** A feature tab: hovering it darkens its title. */

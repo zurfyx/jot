@@ -59,6 +59,7 @@ export type Route =
   | { name: 'new' }
   | { name: 'example' }
   | { name: 'note'; id: string }
+  | { name: 'snapshot' }
   /** `slug` is '' for the docs home; the docs page checks it against its pages. */
   | { name: 'docs'; slug: string }
   | { name: 'missing' };
@@ -73,6 +74,9 @@ export function matchRoute(path: string): Route {
   }
   if (pathname === '/new' || pathname === '/new/') {
     return search.has('example') ? { name: 'example' } : { name: 'new' };
+  }
+  if (pathname === '/s' || pathname === '/s/') {
+    return { name: 'snapshot' };
   }
   const note = /^\/n\/([^/]+)\/?$/.exec(pathname);
   if (note !== null) {

@@ -176,7 +176,10 @@ playground needs: no toolbar is always there.
   - **⋯** opens Show blame (a switch), Replay demo (only in an example's own tab), Note
     info (with the size), AI model (with the model Ask AI uses, "Small"), Offline edits
     (with a count, while there are any), Local copies (with "2 notes", or "None"), Work
-    offline (a switch), Copy link (⌘⇧C), New note and Dark theme (a switch).
+    offline (a switch), then a separator and Copy link (⌘⇧C), Copy snapshot link, Export `.jot`
+    and Import `.jot`, then a separator and New note and Dark theme (a switch). When a note is
+    too large for a 16,000-character snapshot URL (or the browser lacks `CompressionStream`), a
+    notice rises above the dock with a one-click **Download `.jot` file instead** button (D46).
   - **Local copies** (D38) opens in the menu's place like Note info: "Local copies", a line
     on what is kept and for how long (90 days), "2 notes have unsynced edits on this
     device.", while there are any a warning in `--bad` ("Clearing removes them from this
@@ -284,12 +287,21 @@ styles in `section.styles.ts`, relational markers in `markers.stylex.ts`). Conte
   headline "Just start typing." with a hand-drawn violet underline under "typing."; the
   lede; "Start a new note" with its `⌘↵` (or `Ctrl ↵`) hint and "See the example" with a
   sparkle; under them, the paste field as one quiet line.
-- **Hero, right: the fan.** Three notes of one size, back to front: a recipe (static), the
-  example ("Example · live", which types on its own with avatars and named carets) and a new
-  note ("its own link", "Untitled" with a caret, "Press any key to start"). A soft glow in
-  the three author colours drifts behind them. The fan sways at rest, spreads on hover, and
-  the hovered note lifts and shows "Open ↗". The new note and the example are links; the
-  recipe is decoration.
+- **Read-only snapshot viewer (`/s#...`, D46):** the same centred 680px page and typography,
+  with a quiet `Snapshot · read-only` pill (formatted size in its tooltip) and a primary dark
+  **Edit a copy** button top right. The calm bottom dock carries the side panel toggle
+  (`Comments` and `Suggestions` tabs only, read-only with writes disabled), the transient Blame
+  chip when blame shows, and `⋯` (Show blame, Copy snapshot link, Export `.jot`, New note, Dark
+  theme). Invalid, empty, corrupt, unsupported, or oversized fragments render a centred error
+  state matching the 404 page with **Start a new note** and **Go to jot**.
+- **Hero, right: the fan.** Three interactive notes of one size, back to front: the `.jot`
+  import card (`Import · .jot`, "Open a .jot file", click to choose or drop a `.jot` backup
+  with an accent drop highlight and inline `role="alert"` error on invalid files; D46), the
+  example ("Example · live", which types on its own with avatars and named carets), and a new
+  note ("its own link", "Untitled" with a caret, "Press any key to start"). A soft glow in the
+  three author colours drifts behind them. The fan sways at rest, spreads on hover, and
+  hovering or focusing any card lifts it and shows "Open ↗" (hovering either flanking card
+  tilts the centre `New note` card away from it).
 - **"Your recent notes"** (D30), only when this browser has opened notes: the violet
   eyebrow, then rows of 60px separated by hairlines, as the questions are, in two columns
   (one under 760px), filled down the first column first, marked up as a list. A row is the

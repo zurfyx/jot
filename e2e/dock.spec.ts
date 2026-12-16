@@ -68,6 +68,9 @@ test('the dock holds Aa, icon-only pen, panel, sparkle and ⋯, and their menus 
     /Local copies/,
     'Work offline',
     /Copy link/,
+    'Copy snapshot link',
+    'Export .jot',
+    'Import .jot',
     'New note',
     'Dark theme',
   ]);

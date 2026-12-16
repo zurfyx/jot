@@ -13,6 +13,18 @@
   },
   {
     "kind": "CSSTransition",
+    "target": "[import-card]",
+    "property": "transform",
+    "duration": 800,
+    "delay": 0,
+    "easing": "cubic-bezier(0.22, 0.8, 0.2, 1)",
+    "keyframeEasing": "linear",
+    "iterations": 1,
+    "direction": "normal",
+    "fill": "backwards"
+  },
+  {
+    "kind": "CSSTransition",
     "target": "[new-note-card] > span",
     "property": "opacity",
     "duration": 250,
@@ -38,18 +50,6 @@
   {
     "kind": "CSSTransition",
     "target": "[new-note-card]",
-    "property": "transform",
-    "duration": 800,
-    "delay": 0,
-    "easing": "cubic-bezier(0.22, 0.8, 0.2, 1)",
-    "keyframeEasing": "linear",
-    "iterations": 1,
-    "direction": "normal",
-    "fill": "backwards"
-  },
-  {
-    "kind": "CSSTransition",
-    "target": "section \"Just start typing.\" > div > div > div",
     "property": "transform",
     "duration": 800,
     "delay": 0,

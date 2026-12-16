@@ -59,11 +59,12 @@ function staticGraph(entry: string): { files: Set<string>; packages: Set<string>
 const isEngine = (name: string) => /^(lexical|@lexical\/|@y\/|lib0)/.test(name);
 
 describe('chunk boundaries', () => {
-  it('keeps the docs out of the landing bundle', () => {
-    const { files } = staticGraph('/src/client/main.tsx');
+  it('keeps the docs, editor and snapshot code out of the landing bundle', () => {
+    const { files, packages } = staticGraph('/src/client/main.tsx');
     expect(files.has('/src/client/App.tsx')).toBe(true);
     expect([...files].filter((file) => file.includes('/client/docs/'))).toEqual([]);
     expect([...files].filter((file) => file.includes('/client/editor/'))).toEqual([]);
+    expect([...packages].filter(isEngine)).toEqual([]);
   });
 
   it('keeps Lexical and Yjs out of the docs, except the lazy inspector', () => {

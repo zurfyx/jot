@@ -51,10 +51,13 @@ test('robots.txt keeps notes and new notes out, and names the sitemap', async ({
     'Disallow: /n/',
     'Disallow: /api/',
     'Disallow: /new',
+    'Disallow: /s$',
+    'Disallow: /s/',
     `Sitemap: ${SITE_URL}/sitemap.xml`,
   ]) {
     expect(lines).toContain(line);
   }
+  expect(lines).not.toContain('Disallow: /s');
 });
 
 test('the sitemap is well formed and lists every public page by its canonical URL', async ({
@@ -79,6 +82,12 @@ test('the sitemap is well formed and lists every public page by its canonical UR
   expect(parsed.root).toBe('urlset');
   expect(parsed.namespace).toBe('http://www.sitemaps.org/schemas/sitemap/0.9');
   expect(parsed.locs).toEqual(PAGE_HEADS.map((head) => headTags(head).canonical));
+  expect(
+    parsed.locs.some((loc) => {
+      const pathname = new URL(loc!).pathname;
+      return pathname === '/s' || pathname.startsWith('/s/');
+    }),
+  ).toBe(false);
   // Each address is the page's own canonical, and the page is there.
   for (const loc of parsed.locs) {
     const html = await (await request.get(local(loc!))).text();

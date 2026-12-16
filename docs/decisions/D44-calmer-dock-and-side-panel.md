@@ -51,7 +51,7 @@ persistent place to review suggestions or inspect Ask AI's model and progress.
     column, top bar, dock, notices, and review-card placement so nothing overlaps blame's
     margin or the text and the editor stays usable. Under 960px (phones included), it opens as
     a modal bottom sheet over a scrim with a close button, Escape dismissal, and focus return.
-  - Two tabs in this step, structured for a third tab (Comments) beside Suggestions:
+  - Three tabs (`Comments · Suggestions · AI`, with Comments added in D45):
     - **Suggestions:** real pending suggestions sorted in document order (author colour and
       name preserving the unforgeable "You" rule, relative time, diff summary, click to focus
       and scroll to the suggestion, per-item Accept/Reject through the D39 room-ordered
@@ -76,9 +76,9 @@ persistent place to review suggestions or inspect Ask AI's model and progress.
 - Morphing the dock inline gives Ask AI room to write an instruction without adding a wide
   permanent search-bar-like button to the calm note canvas, and animating only the pill
   background avoids shifting buttons under a fast pointer.
-- A real side panel with document-ordered suggestions and session-committed room decisions
-  replaces the cramped dock chip menu while preparing the exact layout for upcoming threaded
-  comments.
+- A real 3-tab side panel (`Comments · Suggestions · AI`) replaces the cramped dock chip
+  menu and brings threaded comments, document-ordered suggestions, session-committed room
+  decisions, and on-device AI controls into one calm surface.
 
 ## Consequences
 

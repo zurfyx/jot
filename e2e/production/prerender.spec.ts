@@ -150,6 +150,8 @@ test('every path gets its real status', async ({ request }) => {
     ['/404.html', 404, null],
     ['/new', 200, null],
     ['/new?example', 200, null],
+    ['/s', 200, NOINDEX],
+    ['/s/', 200, NOINDEX],
     [`/n/${note}`, 200, NOINDEX],
     ['/n/nope', 400, NOINDEX],
     ['/n/public', 400, NOINDEX],
@@ -271,7 +273,7 @@ test("with scripts off, a note's page says notes need JavaScript, with a link ho
 }) => {
   const context = await newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  for (const path of ['/new', '/new?example', `/n/${freshNoteId()}`]) {
+  for (const path of ['/new', '/new?example', '/s', `/n/${freshNoteId()}`]) {
     await page.goto(path, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(
       'jot needs JavaScript to edit notes.',

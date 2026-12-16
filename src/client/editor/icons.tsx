@@ -259,21 +259,27 @@ const PATHS = {
       <path d="M7 6.2v3.6L10 8z" fill="currentColor" />
     </>
   ),
-  /** Side panel toggle (D44): a page with a right pane. */
-  panel: (
-    <>
-      <rect
-        x="2"
-        y="2.5"
-        width="12"
-        height="11"
-        rx="2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path d="M10 2.5v11" stroke="currentColor" strokeWidth="1.4" />
-    </>
+  /** Export .jot (D46): arrow down into a tray. */
+  download: (
+    <path
+      d="M8 2.5v7.5M5 7.2L8 10.2l3-3M3 12.5h10"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
+  /** Import .jot (D46): arrow up from a tray. */
+  upload: (
+    <path
+      d="M8 10V2.5M5 5.3L8 2.3l3 3M3 12.5h10"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   ),
   /** Comment (D45): a quiet speech bubble. */
   comment: (

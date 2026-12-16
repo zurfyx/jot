@@ -122,13 +122,18 @@ export interface ReconnectEvent {
   afterWorkOffline: boolean;
 }
 
+/** Origin of an imported `.jot` or forked snapshot applied onto a fresh note (D46). */
+export const IMPORT_ORIGIN = 'jot-import';
+
 /** One open note: the shared document, its editor and its provider. Every note is shared (D23). */
 export interface NoteSession {
   noteId: string;
+  /** True on a read-only `/s#...` snapshot viewer (D46): zero WebSocket, zero Durable Object. */
+  snapshot?: boolean;
   doc: Y.Doc;
   /** Presence. It exists before the provider does, and the provider adopts it. */
   awareness: Awareness;
-  provider: WebsocketProvider;
+  provider: WebsocketProvider | null;
   editor: LexicalEditorWithDispose;
   binding: YBinding;
   /** The binding: pending until the first sync, then active or readonly. */
@@ -182,6 +187,8 @@ export interface NoteSession {
   suggestions: Suggestions;
   /** Comment threads on `@lexical/mark` anchors in `jot-comments` (D45). */
   comments: Comments;
+  /** Pending `.jot` import / snapshot fork state: `'durable'` (IDB), `'memory'` (tab-only), or `'none'` (D46). */
+  importPending: ReadonlySignal<'none' | 'durable' | 'memory'>;
   /** The note's link. */
   link(): string;
   dispose(): void;
@@ -211,12 +218,35 @@ export const SYNCED_QUIET_MS = 3000;
  * server had not taken starts from them, at the generation they were made
  * against, and the note's verdict decides whether they sync (D38).
  */
+export interface PendingImport {
+  state: Uint8Array;
+  durable: boolean;
+  onSettled: () => void;
+}
+
 export function createNoteSession(
   id: string,
   prepared: PreparedNote = NOTHING_PREPARED,
+  imported: PendingImport | null = null,
 ): NoteSession {
   const stored =
     prepared.loaded !== null && prepared.loaded.state !== null ? prepared.loaded : null;
+  let pendingImport: Uint8Array | null =
+    stored === null && imported !== null ? imported.state : null;
+  let onImportSettled: (() => void) | null = imported !== null ? imported.onSettled : null;
+  let importApplied = false;
+  const importPending = signal<'none' | 'durable' | 'memory'>(
+    pendingImport === null ? 'none' : imported!.durable ? 'durable' : 'memory',
+  );
+  const settleImport = () => {
+    if (onImportSettled === null) {
+      return;
+    }
+    const done = onImportSettled;
+    onImportSettled = null;
+    importPending.value = 'none';
+    done();
+  };
   const doc = createYDoc(stored?.state ?? null);
   const readOnlyCause = signal<YReadOnlyCause | null>(null);
 
@@ -399,12 +429,14 @@ export function createNoteSession(
         localWrites = true;
         provider.params = socketParams();
       }
-      try {
-        for (const struct of Y.decodeUpdate(update).structs) {
-          ownClients.add(struct.id.client);
+      if (origin !== IMPORT_ORIGIN) {
+        try {
+          for (const struct of Y.decodeUpdate(update).structs) {
+            ownClients.add(struct.id.client);
+          }
+        } catch {
+          ownClients.add(doc.clientID);
         }
-      } catch {
-        ownClients.add(doc.clientID);
       }
     }
     if (measureTimer === null) {
@@ -415,20 +447,23 @@ export function createNoteSession(
     }
     // Edits after the first sync wait for the server's confirmation; the
     // people registry's own writes (blame) and the suggestions' records (D39)
-    // are not edits.
+    // are not edits. An imported snapshot is marked edited so the pill reports
+    // "Saving…" until the new room confirms it (D46).
     if (
       origin !== provider &&
-      everSynced.peek() &&
+      (everSynced.peek() || origin === IMPORT_ORIGIN) &&
       origin !== REGISTRY_ORIGIN &&
       origin !== SUGGESTIONS_ORIGIN
     ) {
       edited.value = true;
-      if (confirmed.peek()) {
-        inFlight++;
-      } else {
-        pendingEdits.value++;
-        if (synced.peek()) {
-          sinceSync++;
+      if (everSynced.peek()) {
+        if (confirmed.peek()) {
+          inFlight++;
+        } else {
+          pendingEdits.value++;
+          if (synced.peek()) {
+            sinceSync++;
+          }
         }
       }
     }
@@ -609,6 +644,9 @@ export function createNoteSession(
     inFlight = unconfirmed.length > 0 ? sinceSync : 0;
     sinceSync = 0;
     pendingEdits.value = 0;
+    if (unconfirmed.length === 0 && !rejected.peek() && (importApplied || stored !== null)) {
+      settleImport();
+    }
     measure();
     if (offlineSpell !== null) {
       const event: ReconnectEvent = { afterWorkOffline: offlineSpell.manual };
@@ -685,6 +723,21 @@ export function createNoteSession(
     if (offered !== null && generation === null) {
       generation = offered;
       provider.params = socketParams();
+    }
+    // An imported `.jot` or forked snapshot (D46) applies onto the pristine
+    // room via Y.applyUpdate so original client IDs and clocks stay untouched
+    // and the provider syncs it cleanly to the new Durable Object. The durable
+    // IndexedDB record stays until the room confirms the update (or if the
+    // room already received remote content, it clears without overwriting).
+    if (pendingImport !== null) {
+      const state = pendingImport;
+      pendingImport = null;
+      if (doc.store.clients.size === 0) {
+        importApplied = true;
+        Y.applyUpdate(doc, state, IMPORT_ORIGIN);
+      } else {
+        settleImport();
+      }
     }
     // A no-op after the first time. The binding's content-hashed seed keeps
     // two clients opening an empty note at once from doubling it. Before
@@ -774,6 +827,9 @@ export function createNoteSession(
   const onSyncStatus = () => {
     if (provider.unconfirmedUpdates.length === 0) {
       inFlight = 0;
+      if (confirmed.peek() && !rejected.peek() && (importApplied || stored !== null)) {
+        settleImport();
+      }
     }
     refreshUnsaved();
     confirmToStore();
@@ -802,7 +858,11 @@ export function createNoteSession(
   // Also while a write to this device is still on its way (each update is its
   // own IndexedDB transaction): normally a few milliseconds after a keystroke,
   // longer on a busy device, and leaving in that window would lose it.
-  const atRisk = computed(() => save.unsaved.value && (!onDevice.value || writingLocally.value));
+  const atRisk = computed(
+    () =>
+      (save.unsaved.value && (!onDevice.value || writingLocally.value)) ||
+      importPending.value === 'memory',
+  );
   const stopGuard = guardLeave(window, atRisk);
 
   // Connect in a task, so React Strict Mode's mount, unmount, mount opens one
@@ -907,6 +967,7 @@ export function createNoteSession(
     },
     suggestions,
     comments,
+    importPending,
     generation: () => generation,
     onBeforeHandoff(listener) {
       beforeHandoffListeners.add(listener);

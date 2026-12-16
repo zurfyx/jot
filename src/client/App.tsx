@@ -5,13 +5,14 @@ import { useExampleId } from './examples';
 import { syncHead } from './syncHead';
 import { useHydratedMark } from './hydrated';
 import { Landing } from './landing/Landing';
-import { loadNotePage } from './loadNote';
+import { loadNotePage, loadSnapshotPage } from './loadNote';
 import { newNotePath } from './notes';
 import NotFound from './NotFound';
 import { matchRoute, redirect, useLocationPath } from './router';
 
-// The editor, Lexical and Yjs load only on a note page, so the landing page stays light.
+// The editor, Lexical and Yjs load only on a note or snapshot page, so the landing page stays light.
 const NotePage = lazy(loadNotePage);
+const SnapshotPage = lazy(loadSnapshotPage);
 // The docs are their own chunk too; their live inspector loads Lexical only on its page.
 const DocsPage = lazy(() => import('./docs/DocsPage'));
 
@@ -26,14 +27,19 @@ export function App() {
   // A note's page is live once App has rendered (it is never prerendered). The
   // prerendered pages, the landing page, the docs and the 404 page, mark
   // themselves once their own boundary has hydrated (D31).
-  useHydratedMark(route.name === 'note' || route.name === 'new' || route.name === 'example');
+  const isClientShell =
+    route.name === 'note' ||
+    route.name === 'new' ||
+    route.name === 'example' ||
+    route.name === 'snapshot';
+  useHydratedMark(isClientShell);
 
   useEffect(() => {
     // A note's head has none of a public page's tags (D31); its page sets the title.
-    if (route.name === 'note' || route.name === 'new' || route.name === 'example') {
+    if (isClientShell) {
       syncHead('note');
     }
-  }, [route.name]);
+  }, [isClientShell]);
 
   useEffect(() => {
     // Malformed note links go home (the Worker already answers 400 for a
@@ -76,6 +82,13 @@ export function App() {
     return (
       <Suspense fallback={null}>
         <NotePage key={route.id} id={route.id} />
+      </Suspense>
+    );
+  }
+  if (route.name === 'snapshot') {
+    return (
+      <Suspense fallback={null}>
+        <SnapshotPage />
       </Suspense>
     );
   }
