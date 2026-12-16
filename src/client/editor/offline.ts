@@ -30,9 +30,15 @@ import {
 import * as Y from '@y/y';
 
 import { jotNodesExtension } from '../../shared/nodes';
+import { NOTE_MAX_BYTES } from '../../shared/limits';
 import { LEFTOVERS_ROOT } from '../../shared/protocol';
 import { SCHEMA_VERSION } from '../../shared/schema';
-import { docClientClock, localPersonId, recordOwnClientClock } from './blame/registry';
+import {
+  docClientClock,
+  localPersonId,
+  ownClientClocks,
+  recordOwnClientClock,
+} from './blame/registry';
 import { hasUnrecoveredComments, recoverOfflineComments } from './comments/store';
 
 /**
@@ -438,6 +444,14 @@ export function recordWritten(doc: Y.Doc, captures: readonly YOfflineCapture[]):
  * (not written, and holding something the note lacks); one the note holds in
  * full is deleted once nothing rests on it.
  */
+/** Copies internal symbol tags (e.g. `@lexical/y/offline`'s update token) onto a cloned capture. */
+function copyCaptureSymbols<T extends object>(from: object, to: T): T {
+  for (const sym of Object.getOwnPropertySymbols(from)) {
+    (to as Record<symbol, unknown>)[sym] = (from as Record<symbol, unknown>)[sym];
+  }
+  return to;
+}
+
 export async function recoverIntoNote(input: {
   doc: Y.Doc;
   binding: YOfflineBinding;
@@ -446,8 +460,10 @@ export async function recoverIntoNote(input: {
   epoch: string;
   session: YOfflineSession;
   mayWrite: boolean;
+  /** Tests only: override the 2 MB cap used when staging offline comment recovery. */
+  maxBytes?: number;
 }): Promise<YOfflineResult<YOfflineRecovered[]>> {
-  const { doc, store, key } = input;
+  const { doc, store, key, maxBytes = NOTE_MAX_BYTES } = input;
   const serverHolds = () =>
     !input.session.ended && input.session.epoch === input.epoch && !input.session.hasUnsyncedEdits;
   const written = writtenCaptures(doc);
@@ -458,7 +474,8 @@ export async function recoverIntoNote(input: {
   }
   const failedDeletes = new Set<string>();
   for (const capture of before.value) {
-    if (written.has(capture.id) && serverHolds()) {
+    // Delete a text-receipted capture only when no unrecovered comments remain on it.
+    if (written.has(capture.id) && !hasUnrecoveredComments(capture, doc) && serverHolds()) {
       const deleted = await store.deleteCapture(key, capture.id);
       if (!deleted.ok) {
         failedDeletes.add(capture.id);
@@ -490,8 +507,12 @@ export async function recoverIntoNote(input: {
       unrecoveredComments.add(capture.id);
       return { recovered: 0, unrecovered: true };
     }
-    const outcome = recoverOfflineComments(capture, doc, localPersonId());
-    if (outcome.recovered > 0) {
+    const outcome = recoverOfflineComments(capture, doc, {
+      localPerson: localPersonId(),
+      ownClocks: ownClientClocks(),
+      maxBytes,
+    });
+    if (outcome.wroteLocal) {
       recordOwnClientClock(doc.clientID, docClientClock(doc));
     }
     if (outcome.hadUnrecovered) {
@@ -540,6 +561,8 @@ export async function recoverIntoNote(input: {
         ) => {
           wrote = false;
           activeCapture = null;
+          // Once text leftovers for `captureId` are recorded in `doc`, never
+          // claim it for text replay again (pending comments are retried below).
           if (writtenCaptures(doc).has(captureId)) {
             return { ok: true as const, value: false };
           }
@@ -560,11 +583,23 @@ export async function recoverIntoNote(input: {
           seenCaptures.set(capture.id, capture);
           let toStore = capture;
           let recoveredHere = false;
-          if (toStore.resolved !== undefined && !writtenCaptures(doc).has(toStore.id)) {
+          // Always record that text/leftovers were written into `doc` BEFORE
+          // attempting comment recovery, so a cap-blocked comment retry on a
+          // later open never re-inserts the same leftovers.
+          if (wrote && toStore.resolved !== undefined && toStore.id === activeCapture) {
+            recordWritten(doc, [toStore]);
+          }
+          if (toStore.resolved !== undefined && hasUnrecoveredComments(toStore, doc)) {
             const comments = recoverCommentsFor(toStore);
             if (comments.unrecovered) {
-              // Never mark a capture resolved while offline comments could not be written.
-              toStore = { ...toStore, claimed: false, resolved: undefined };
+              // Text is receipted in `doc`, while comments could not fit: keep
+              // the capture unresolved and unclaimed so retries attempt only
+              // comments and Offline edits can still export it.
+              toStore = copyCaptureSymbols(capture, {
+                ...toStore,
+                claimed: false,
+                resolved: undefined,
+              });
               seenCaptures.set(toStore.id, toStore);
               wrote = false;
               if (toStore.id === activeCapture) {
@@ -574,18 +609,14 @@ export async function recoverIntoNote(input: {
             }
             if (comments.recovered > 0) {
               recoveredHere = true;
-              toStore = {
+              toStore = copyCaptureSymbols(capture, {
                 ...toStore,
                 resolved: { ...toStore.resolved, vector: Y.encodeStateVector(doc) },
-              };
+              });
               seenCaptures.set(toStore.id, toStore);
             }
           }
-          if (
-            (wrote || recoveredHere) &&
-            toStore.resolved !== undefined &&
-            (toStore.id === activeCapture || recoveredHere)
-          ) {
+          if (recoveredHere && toStore.resolved !== undefined) {
             recordWritten(doc, [toStore]);
           }
           wrote = false;
@@ -601,11 +632,7 @@ export async function recoverIntoNote(input: {
       if (name === 'deleteCapture') {
         return async (captureKey: string, captureId: string) => {
           const capture = seenCaptures.get(captureId);
-          if (
-            capture !== undefined &&
-            !writtenCaptures(doc).has(captureId) &&
-            hasUnrecoveredComments(capture, doc)
-          ) {
+          if (capture !== undefined && hasUnrecoveredComments(capture, doc)) {
             const comments = recoverCommentsFor(capture);
             if (comments.unrecovered) {
               // Keep the unresolved capture exportable in Offline edits.
@@ -653,7 +680,12 @@ export async function recoverIntoNote(input: {
     return result;
   }
   for (const captureId of skippedWritten) {
-    if (serverHolds() && !failedDeletes.has(captureId)) {
+    const capture = seenCaptures.get(captureId);
+    if (
+      serverHolds() &&
+      !failedDeletes.has(captureId) &&
+      (capture === undefined || !hasUnrecoveredComments(capture, doc))
+    ) {
       await store.deleteCapture(key, captureId);
     }
   }
@@ -680,6 +712,32 @@ export async function recoverIntoNote(input: {
       continue;
     }
     if (writtenAfter.has(entry.capture.id)) {
+      // Text leftovers are already in `doc`: retry only any pending comments.
+      if (hasUnrecoveredComments(entry.capture, doc)) {
+        const comments = recoverCommentsFor(entry.capture);
+        if (comments.unrecovered) {
+          kept.push({
+            capture: entry.capture,
+            report: {
+              ok: false as const,
+              error: { code: 'failed' as const, message: 'offline comments waiting' },
+            },
+            replay: null,
+          });
+          keptIds.add(entry.capture.id);
+          continue;
+        }
+        if (comments.recovered > 0) {
+          recordWritten(doc, [entry.capture]);
+          const resolved: YOfflineCapture = {
+            ...entry.capture,
+            claimed: true,
+            resolved: { at: Date.now(), inserted: [], vector: Y.encodeStateVector(doc) },
+          };
+          await store.putCapture(resolved);
+          continue;
+        }
+      }
       if (serverHolds() && !failedDeletes.has(entry.capture.id)) {
         await store.deleteCapture(key, entry.capture.id);
       }

@@ -130,9 +130,9 @@ function rememberClientId(clientID: number): void {
  * written by this browser and must not be attributed to "You" (D45).
  */
 export function ownClientClocks(): Map<number, number> {
+  const out = new Map<number, number>();
   try {
     const raw = localStorage.getItem(CLIENT_CLOCKS_KEY);
-    const out = new Map<number, number>();
     if (raw !== null) {
       const parsed: unknown = JSON.parse(raw);
       if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
@@ -150,10 +150,17 @@ export function ownClientClocks(): Map<number, number> {
         }
       }
     }
-    return out;
   } catch {
-    return new Map(pageClientClocks);
+    // Unreadable: fall through to in-memory page bounds below.
   }
+  // Always merge in-memory fallback bounds (e.g. when getItem succeeds but setItem throws QuotaExceededError).
+  for (const [clientID, clock] of pageClientClocks) {
+    const prev = out.get(clientID) ?? 0;
+    if (clock > prev) {
+      out.set(clientID, clock);
+    }
+  }
+  return out;
 }
 
 /** Records that this browser locally wrote up to exclusive clock `nextClock` under `clientID`. */

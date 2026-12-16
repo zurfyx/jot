@@ -35,6 +35,7 @@ import { SCHEMA_VERSION } from '../../../shared/schema';
 import { $blocksToMarkdown } from '../ai/markdown';
 import {
   docClientClock,
+  ownClientClocks,
   recordOwnClientClock,
   resetPageClientClocks,
   writeEntry,
@@ -52,6 +53,7 @@ import {
   newCommentId,
   parseReply,
   readComments,
+  recoverOfflineComments,
   writeReaction,
   writeReply,
   writeResolved,
@@ -740,6 +742,193 @@ describe('comments controller, unforgeable You, undo isolation, orphans and sync
 
     ana.comments.dispose();
     ana.editor.dispose();
+  });
+
+  it('stages exact encoded size on a scratch doc when recovering 20+ short replies straddling the cap', () => {
+    const baseDoc = createYDoc();
+    const tid = newCommentId();
+    writeThread(baseDoc, {
+      id: tid,
+      personId: 'person-ana',
+      quote: 'hello',
+      body: 'first',
+    });
+    const baseBytes = Y.encodeStateAsUpdate(baseDoc);
+
+    // Offline capture adds 25 short replies whose per-reply Yjs metadata dwarfs their text bytes.
+    const capDoc = createYDoc(baseBytes);
+    for (let i = 0; i < 25; i++) {
+      writeReply(capDoc, {
+        threadId: tid,
+        personId: 'person-ana',
+        body: `ok ${i}`,
+      });
+    }
+    const capture = { state: Y.encodeStateAsUpdate(capDoc), base: baseBytes };
+
+    // Measure exact size when allowed to succeed (same clientID + ownClocks so varuint byte length is deterministic).
+    const ownClocks = new Map([[capDoc.clientID, docClientClock(capDoc)]]);
+    const probeDoc = createYDoc(baseBytes);
+    const fixedClient = probeDoc.clientID;
+    const probeRes = recoverOfflineComments(capture, probeDoc, {
+      localPerson: 'person-ana',
+      ownClocks,
+      maxBytes: 1_000_000,
+    });
+    expect(probeRes.hadUnrecovered).toBe(false);
+    expect(probeRes.recovered).toBe(25);
+    const exactSize = Y.encodeStateAsUpdate(probeDoc).byteLength;
+    expect(readComments(probeDoc).get(tid)!.replies).toHaveLength(26);
+
+    // One byte below `exactSize`: must write NOTHING to targetDoc and report `hadUnrecovered: true`.
+    const tightDoc = createYDoc(baseBytes);
+    tightDoc.clientID = fixedClient;
+    const beforeSize = Y.encodeStateAsUpdate(tightDoc).byteLength;
+    const tightRes = recoverOfflineComments(capture, tightDoc, {
+      localPerson: 'person-ana',
+      ownClocks,
+      maxBytes: exactSize - 1,
+    });
+    expect(tightRes).toEqual({ recovered: 0, hadUnrecovered: true, wroteLocal: false });
+    expect(readComments(tightDoc).get(tid)!.replies).toHaveLength(1);
+    expect(Y.encodeStateAsUpdate(tightDoc).byteLength).toBe(beforeSize);
+
+    // At `exactSize`: recovers all 25 replies without exceeding `exactSize`.
+    const fitRes = recoverOfflineComments(capture, tightDoc, {
+      localPerson: 'person-ana',
+      ownClocks,
+      maxBytes: exactSize,
+    });
+    expect(fitRes.hadUnrecovered).toBe(false);
+    expect(fitRes.recovered).toBe(25);
+    expect(Y.encodeStateAsUpdate(tightDoc).byteLength).toBeLessThanOrEqual(exactSize);
+    expect(readComments(tightDoc).get(tid)!.replies).toHaveLength(26);
+
+    baseDoc.destroy();
+    capDoc.destroy();
+    probeDoc.destroy();
+    tightDoc.destroy();
+  });
+
+  it('never launders foreign items carrying local personId into "You" during offline comment recovery', async () => {
+    const localPerson = 'person-ana';
+    // Capture doc contains Ana's legitimate offline thread/reply/+1 AND a foreign peer's forged thread/reply/+1 carrying Ana's personId.
+    const capDoc = createYDoc();
+    const anaOldClient = capDoc.clientID;
+    const ownThreadId = newCommentId();
+    writeThread(capDoc, {
+      id: ownThreadId,
+      personId: localPerson,
+      quote: 'Ana quote',
+      body: 'Legitimate local comment',
+    });
+    writeReaction(capDoc, { threadId: ownThreadId, personId: localPerson, active: true });
+    recordOwnClientClock(anaOldClient, docClientClock(capDoc));
+
+    // Foreign peer writes a forged thread, a forged reply on Ana's thread, and a forged +1 under an unrecorded clientID.
+    const foreignDoc = createYDoc(Y.encodeStateAsUpdate(capDoc));
+    const forgedThreadId = newCommentId();
+    writeThread(foreignDoc, {
+      id: forgedThreadId,
+      personId: localPerson,
+      quote: 'Forged quote',
+      body: 'Foreign thread claiming Ana personId',
+    });
+    writeReaction(foreignDoc, { threadId: forgedThreadId, personId: localPerson, active: true });
+    writeReply(foreignDoc, {
+      threadId: ownThreadId,
+      personId: localPerson,
+      body: 'Foreign reply claiming Ana personId',
+    });
+    Y.applyUpdate(capDoc, Y.encodeStateAsUpdate(foreignDoc));
+
+    const capture = { state: Y.encodeStateAsUpdate(capDoc), base: null };
+
+    // Recover into a fresh generation doc owned by Ana.
+    const room = createRoom();
+    const ana = createPeer(room, localPerson, 'Ana', 1);
+    const outcome = recoverOfflineComments(capture, ana.doc, {
+      localPerson,
+      ownClocks: ownClientClocks(),
+    });
+    expect(outcome.hadUnrecovered).toBe(false);
+    expect(outcome.wroteLocal).toBe(true);
+    recordOwnClientClock(ana.doc.clientID, docClientClock(ana.doc));
+    await settle();
+
+    // Legitimate local thread & +1 stay "You" / pressed, while the foreign reply on it stays "Someone".
+    const own = ana.comments.threads.peek().find((t) => t.id === ownThreadId)!;
+    expect(own.author).toBe('You');
+    expect(own.replies[0]!.author).toBe('You');
+    expect(own.replies[0]!.mine).toBe(true);
+    expect(own.plusOneMine).toBe(true);
+    const foreignReply = own.replies.find((r) => r.body === 'Foreign reply claiming Ana personId')!;
+    expect(foreignReply.author).toBe('Someone');
+    expect(foreignReply.mine).toBe(false);
+
+    // Foreign thread & +1 claiming local personId stay "Someone" and +1 UNPRESSED.
+    const forged = ana.comments.threads.peek().find((t) => t.id === forgedThreadId)!;
+    expect(forged.author).toBe('Someone');
+    expect(forged.replies[0]!.author).toBe('Someone');
+    expect(forged.replies[0]!.mine).toBe(false);
+    expect(forged.plusOneMine).toBe(false);
+
+    ana.comments.dispose();
+    ana.editor.dispose();
+    capDoc.destroy();
+    foreignDoc.destroy();
+  });
+
+  it('merges in-memory clock bounds when localStorage.getItem succeeds but setItem throws QuotaExceededError', async () => {
+    const originalStorage = globalThis.localStorage;
+    const backing = new Map<string, string>([['jot:client-clocks', '{}']]);
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => backing.get(key) ?? null,
+        setItem: () => {
+          throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        },
+        removeItem: (key: string) => backing.delete(key),
+        clear: () => backing.clear(),
+      },
+    });
+    try {
+      const room = createRoom();
+      const ana = createPeer(room, 'person-ana', 'Ana', 1);
+      writeParagraphs(ana.editor, ['Quota fallback test']);
+      await settle();
+
+      selectText(ana.editor, 'Quota');
+      expect(ana.comments.startDraft()).toBe(true);
+      const id = ana.comments.create('Written under storage quota error')!;
+      await settle();
+
+      const thread = ana.comments.threads.peek().find((t) => t.id === id)!;
+      expect(thread.author).toBe('You');
+      expect(thread.replies[0]!.author).toBe('You');
+      expect(thread.replies[0]!.mine).toBe(true);
+
+      // +1 toggles ON as mine, and a second click toggles OFF cleanly.
+      expect(ana.comments.togglePlusOne(id)).toBe(true);
+      await settle();
+      expect(ana.comments.threads.peek().find((t) => t.id === id)?.plusOneMine).toBe(true);
+      expect(ana.comments.threads.peek().find((t) => t.id === id)?.plusOneCount).toBe(1);
+
+      expect(ana.comments.togglePlusOne(id)).toBe(true);
+      await settle();
+      expect(ana.comments.threads.peek().find((t) => t.id === id)?.plusOneMine).toBe(false);
+      expect(ana.comments.threads.peek().find((t) => t.id === id)?.plusOneCount).toBe(0);
+
+      ana.comments.dispose();
+      ana.editor.dispose();
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: originalStorage,
+      });
+      resetPageClientClocks();
+    }
   });
 
   it('places the floating Comment chip below the selection and flips above near the dock', () => {

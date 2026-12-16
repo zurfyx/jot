@@ -1998,4 +1998,151 @@ describe('failed preflight and receipt races during recovery (D38, J-009)', () =
 
     store!.close();
   });
+
+  it('never repeats offline text leftovers across repeated reopens when comments cannot fit under cap (D34, D45)', async () => {
+    const globals = idb();
+    const { store } = await offlineStore(globals);
+    expect(store).not.toBeNull();
+    const keyCap = `${ID}-cap-repeat`;
+
+    const base = createYDoc();
+    const pBase = bound(base);
+    pBase.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Base line')));
+      },
+      { discrete: true },
+    );
+    const seedBytes = Y.encodeStateAsUpdate(base);
+    pBase.editor.dispose();
+    base.destroy();
+
+    // Offline edit adds a new paragraph AND a comment thread with a large body.
+    const offDoc = createYDoc(seedBytes);
+    const offPage = bound(offDoc);
+    const offSession = attachYOfflineSession({
+      binding: offPage.collab,
+      key: keyCap,
+      epoch: 'g0:first',
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store: store!, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+    await markSynced(offSession, 'g0:first');
+    offPage.editor.update(
+      () => {
+        $getRoot().append($createParagraphNode().append($createTextNode('Unique offline para')));
+      },
+      { discrete: true },
+    );
+    const threadId = newCommentId();
+    writeThread(offDoc, {
+      id: threadId,
+      personId: 'person-ana',
+      quote: 'Unique offline para',
+      body: 'Offline comment body '.repeat(60),
+    });
+    await offSession.flush();
+    offSession.dispose();
+    offPage.editor.dispose();
+    offDoc.destroy();
+
+    // Server moved to generation g1 with a different base text.
+    const server = createYDoc();
+    const pServer = bound(server);
+    pServer.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('New gen base')));
+      },
+      { discrete: true },
+    );
+    pServer.editor.dispose();
+
+    // Cap sits just above the leftovers write but strictly below the comment thread size.
+    const tightCap = Y.encodeStateAsUpdate(server).byteLength + 1200;
+
+    // Reopen 3 times while comments still exceed `tightCap`.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const doc = createYDoc(Y.encodeStateAsUpdate(server));
+      const page = bound(doc);
+      const session = attachYOfflineSession({
+        binding: page.collab,
+        key: keyCap,
+        epoch: 'g1:second',
+        loaded: null,
+        offline: { stage: OFFLINE_STAGE, store: store!, persist: 'unsynced' },
+        stopSync: () => {},
+        onError: () => {},
+      });
+      await markSynced(session, 'g1:second');
+      const res = await recoverIntoNote({
+        doc,
+        binding: page.collab,
+        store: store!,
+        key: keyCap,
+        epoch: 'g1:second',
+        session,
+        mayWrite: true,
+        maxBytes: tightCap,
+      });
+      expect(res.ok).toBe(true);
+      // Capture stays unresolved & exportable while comments do not fit.
+      expect(res.ok && shownCaptures(res.value)).toHaveLength(1);
+      expect(readComments(doc).size).toBe(0);
+      // Sync live doc back to server (simulating the leftovers write syncing between opens).
+      Y.applyUpdate(server, Y.encodeStateAsUpdate(doc));
+      const occurrences =
+        page.editor
+          .getEditorState()
+          .read(() => $getRoot().getTextContent())
+          .split('Unique offline para').length - 1;
+      expect(occurrences, `attempt ${attempt} must keep leftovers once`).toBe(1);
+      session.dispose();
+      page.editor.dispose();
+      doc.destroy();
+    }
+
+    // 4th open once room opens up: comments recover cleanly, text STILL appears exactly once.
+    const finalDoc = createYDoc(Y.encodeStateAsUpdate(server));
+    const finalPage = bound(finalDoc);
+    const finalSession = attachYOfflineSession({
+      binding: finalPage.collab,
+      key: keyCap,
+      epoch: 'g1:second',
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store: store!, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+    await markSynced(finalSession, 'g1:second');
+    const finalRes = await recoverIntoNote({
+      doc: finalDoc,
+      binding: finalPage.collab,
+      store: store!,
+      key: keyCap,
+      epoch: 'g1:second',
+      session: finalSession,
+      mayWrite: true,
+    });
+    expect(finalRes.ok).toBe(true);
+    expect(finalRes.ok && shownCaptures(finalRes.value)).toHaveLength(0);
+    expect(readComments(finalDoc).get(threadId)?.quote).toBe('Unique offline para');
+    const finalCount =
+      finalPage.editor
+        .getEditorState()
+        .read(() => $getRoot().getTextContent())
+        .split('Unique offline para').length - 1;
+    expect(finalCount).toBe(1);
+
+    finalSession.dispose();
+    finalPage.editor.dispose();
+    finalDoc.destroy();
+    server.destroy();
+    store!.close();
+  });
 });

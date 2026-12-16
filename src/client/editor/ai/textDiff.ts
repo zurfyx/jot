@@ -1,12 +1,10 @@
 /**
- * A rewrite of a text node as exact splices. jot AI writes a reply into the
- * old text nodes, and `@lexical/y` records `spliceText` with its offsets, so
- * each change lands where it was made: a peer's concurrent typing inside a
- * word the rewrite kept stays in that word. `setTextContent` is recorded as
- * before and after only, and the binding diffs those as one stretch from the
- * first change to the last, so typing between two changes lost its place.
+ * Word-level diffing for jot AI block rewrites. jot AI writes a reply into the
+ * old text nodes by character offset, and `@lexical/y` records `spliceText`
+ * with its offsets, so each change lands where it was made: a peer's concurrent
+ * typing inside a word the rewrite kept stays in that word and `@lexical/mark`
+ * comment anchors stay attached to the words they marked.
  */
-import type { TextNode } from 'lexical';
 
 /** Characters `start` to `end` of the old text become `text`. */
 export interface Hunk {
@@ -120,17 +118,4 @@ export function diffWords(before: string, after: string): Hunk[] {
     hunks.push(pending);
   }
   return hunks;
-}
-
-/**
- * Sets `node`'s text to `text` with one `spliceText` per hunk of the word
- * diff, right to left (so each hunk's offsets hold), leaving the words both
- * texts share untouched. Does nothing when the text is already `text`.
- */
-export function $applyTextDiff(node: TextNode, text: string): void {
-  const hunks = diffWords(node.getTextContent(), text);
-  for (let k = hunks.length - 1; k >= 0; k--) {
-    const { start, end, text: inserted } = hunks[k]!;
-    node.spliceText(start, end - start, inserted, false);
-  }
 }

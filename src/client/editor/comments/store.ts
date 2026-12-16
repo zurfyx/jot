@@ -497,8 +497,8 @@ interface PendingThreadRecovery {
   thread: CommentThreadRecord;
   createThread: boolean;
   newReplies: CommentReplyRecord[];
-  addReactions: string[];
-  removeReactions: string[];
+  addReactions: CommentReactionRecord[];
+  removeReactions: CommentReactionRecord[];
   setResolved: boolean | null;
 }
 
@@ -525,19 +525,22 @@ function computeCommentRecovery(
     const baseReplyIds = new Set(base?.replies.map((r) => r.id) ?? []);
     const curReplyIds = new Set(current?.replies.map((r) => r.id) ?? []);
     const baseReactions = new Set(base?.reactions.map((r) => r.personId) ?? []);
-    const capReactions = new Set(thread.reactions.map((r) => r.personId));
+    const capReactionByPerson = new Map(thread.reactions.map((r) => [r.personId, r]));
     const curReactions = new Set(current?.reactions.map((r) => r.personId) ?? []);
 
     const newReplies = thread.replies.filter(
       (r) => !curReplyIds.has(r.id) && (base === undefined || !baseReplyIds.has(r.id)),
     );
-    const addReactions = [...capReactions].filter(
-      (pid) => !curReactions.has(pid) && (base === undefined || !baseReactions.has(pid)),
+    const addReactions = thread.reactions.filter(
+      (r) =>
+        !curReactions.has(r.personId) && (base === undefined || !baseReactions.has(r.personId)),
     );
     const removeReactions =
       base === undefined
         ? []
-        : [...baseReactions].filter((pid) => !capReactions.has(pid) && curReactions.has(pid));
+        : base.reactions.filter(
+            (r) => !capReactionByPerson.has(r.personId) && curReactions.has(r.personId),
+          );
     const resolveDelta = base === undefined ? thread.resolved : thread.resolved !== base.resolved;
     const setResolved =
       resolveDelta &&
@@ -557,7 +560,7 @@ function computeCommentRecovery(
           thread,
           createThread: true,
           newReplies: [...thread.replies],
-          addReactions: [...capReactions],
+          addReactions: [...thread.reactions],
           removeReactions: [],
           setResolved: thread.resolved ? true : null,
         });
@@ -612,48 +615,81 @@ export function hasUnrecoveredComments(
   }
 }
 
+export interface RecoverOfflineCommentsOptions {
+  localPerson?: string;
+  /** Locally recorded `(clientID -> exclusive maxClock)` bounds for verifying own items. */
+  ownClocks?: ReadonlyMap<number, number>;
+  /** Exact encoded state byte ceiling (defaults to `NOTE_MAX_BYTES`, matching `NoteRoom`). */
+  maxBytes?: number;
+}
+
 export interface OfflineCommentRecovery {
   /** Number of threads/replies/reactions/resolutions recovered into `targetDoc`. */
   recovered: number;
-  /** True when at least one offline comment change could not fit under D05 cap. */
+  /** True when the staged comment state exceeded `maxBytes` (nothing written to `targetDoc`). */
   hadUnrecovered: boolean;
+  /** True when at least one verified-local item was written under `targetDoc.clientID`. */
+  wroteLocal: boolean;
 }
 
 /**
  * Replays un-synced `jot-comments` changes from a D34 offline capture into a
- * live note's new generation (D45): new threads (re-attaching to surviving
- * `markIds` anchors or landing as orphaned threads with their saved quote),
- * offline replies, `+1` reactions, and resolution flips. Respects D05 cap room;
- * any item that does not fit leaves `hadUnrecovered: true` so the capture stays
- * unresolved and exportable in Offline edits.
+ * live note's new generation (D45):
+ * - Stages every mutation on a scratch `Y.Doc` cloned from `targetDoc` and
+ *   checks the exact encoded state size (`<= maxBytes`, matching `NoteRoom`)
+ *   BEFORE touching `targetDoc`; if it would exceed the cap, writes nothing and
+ *   reports `hadUnrecovered: true`.
+ * - Verifies original `(clientID, clock)` bounds against `ownClocks` before
+ *   replaying: verified-local items write under `targetDoc.clientID`, while
+ *   foreign items write through an ephemeral unrecorded client id so foreign
+ *   records carrying `localPerson` are never laundered into `"You"`.
  */
 export function recoverOfflineComments(
   capture: { state: Uint8Array; base: Uint8Array | null },
   targetDoc: Y.Doc,
-  localPerson?: string,
+  options: RecoverOfflineCommentsOptions = {},
 ): OfflineCommentRecovery {
   const captureDoc = readStateDoc(capture.state);
   if (captureDoc === null) {
-    return { recovered: 0, hadUnrecovered: false };
+    return { recovered: 0, hadUnrecovered: false, wroteLocal: false };
   }
   const baseDoc = capture.base !== null ? readStateDoc(capture.base) : null;
+  let scratchMine: Y.Doc | null = null;
+  let scratchForeign: Y.Doc | null = null;
   try {
     const captureThreads = readComments(captureDoc);
     if (captureThreads.size === 0) {
-      return { recovered: 0, hadUnrecovered: false };
+      return { recovered: 0, hadUnrecovered: false, wroteLocal: false };
     }
     const baseThreads = baseDoc !== null ? readComments(baseDoc) : null;
     const currentThreads = readComments(targetDoc);
     const pending = computeCommentRecovery(captureThreads, baseThreads, currentThreads);
     if (pending.length === 0) {
-      return { recovered: 0, hadUnrecovered: false };
+      return { recovered: 0, hadUnrecovered: false, wroteLocal: false };
     }
 
-    let currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
-    let recovered = 0;
-    let hadUnrecovered = false;
+    const { localPerson, ownClocks, maxBytes = NOTE_MAX_BYTES } = options;
+    const isOwn = (personId: string, client: number, clock: number): boolean => {
+      if (
+        localPerson === undefined ||
+        ownClocks === undefined ||
+        personId !== localPerson ||
+        clock < 0
+      ) {
+        return false;
+      }
+      const bound = ownClocks.get(client);
+      return bound !== undefined && clock < bound;
+    };
 
-    // Copy missing remote `jot-people` entries so recovered non-local authors keep their name/color.
+    // Pick a fresh unrecorded clientID for foreign items (never equals targetDoc.clientID or any own client).
+    let foreignClientId = new Y.Doc().clientID;
+    while (foreignClientId === targetDoc.clientID || ownClocks?.has(foreignClientId)) {
+      foreignClientId = new Y.Doc().clientID;
+    }
+
+    // Collect deterministic timestamps/people once so staging and commit write identical Yjs structs.
+    const fallbackUnixSec = Math.floor(Date.now() / 1000);
     const neededPeople = new Set<string>();
     for (const item of pending) {
       neededPeople.add(item.thread.personId);
@@ -663,13 +699,14 @@ export function recoverOfflineComments(
       for (const r of item.newReplies) {
         neededPeople.add(r.personId);
       }
-      for (const pid of item.addReactions) {
-        neededPeople.add(pid);
+      for (const rx of item.addReactions) {
+        neededPeople.add(rx.personId);
       }
     }
     if (localPerson !== undefined) {
       neededPeople.delete(localPerson);
     }
+    const peopleToCopy: { cid: number; entry: NonNullable<ReturnType<typeof parseEntry>> }[] = [];
     try {
       const targetPeople = targetDoc.get(PEOPLE_ROOT);
       for (const [key, value] of captureDoc.get(PEOPLE_ROOT).attrEntries() as Iterable<
@@ -682,123 +719,157 @@ export function recoverOfflineComments(
           Number.isSafeInteger(cid) &&
           cid >= 0 &&
           neededPeople.has(entry.personId) &&
-          !targetPeople.hasAttr(String(cid)) &&
-          hasCommentRoom(currentBytes, entry.name)
+          !targetPeople.hasAttr(String(cid))
         ) {
-          writeEntry(targetDoc, cid, entry);
-          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+          peopleToCopy.push({ cid, entry });
         }
       }
     } catch {
       // Never let registry copy block comment recovery.
     }
 
-    const root = commentsRoot(targetDoc);
-    for (const item of pending) {
-      const { thread } = item;
-      if (item.createThread) {
-        const payload =
-          thread.quote + item.newReplies.map((r) => r.body).join('') + thread.personId;
-        if (!hasCommentRoom(currentBytes, payload)) {
-          hadUnrecovered = true;
-          continue;
+    const applyTo = (
+      mineDoc: Y.Doc,
+      foreignDoc: Y.Doc,
+    ): { recovered: number; wroteLocal: boolean } => {
+      let wroteLocal = false;
+      let recovered = 0;
+
+      const writeMine = (fn: (doc: Y.Doc) => void) => {
+        wroteLocal = true;
+        fn(mineDoc);
+      };
+      const writeForeign = (fn: (doc: Y.Doc) => void) => {
+        const toForeign = Y.encodeStateAsUpdate(mineDoc, Y.encodeStateVector(foreignDoc));
+        if (toForeign.byteLength > 2) {
+          Y.applyUpdate(foreignDoc, toForeign);
         }
-        const unixSec = thread.at > 0 ? thread.at : Math.floor(Date.now() / 1000);
-        targetDoc.transact(() => {
-          if (root.hasAttr(thread.id)) {
-            return;
-          }
-          const node = new Y.Node();
-          root.setAttr(thread.id, node);
-          node.setAttr('p', thread.personId);
-          node.setAttr('t', unixSec);
-          node.setAttr('q', thread.quote);
-          const replies = new Y.Node();
-          node.setAttr('replies', replies);
-          if (item.newReplies.length > 0) {
-            replies.push(
-              item.newReplies.map((r) => ({
-                id: r.id,
-                p: r.personId,
-                t: r.at > 0 ? r.at : unixSec,
-                b: r.body,
-              })),
-            );
-          }
-          const reactions = new Y.Node();
-          node.setAttr('reactions', reactions);
-          for (const pid of item.addReactions) {
-            reactions.setAttr(pid, 1);
-          }
-          if (thread.resolved) {
-            node.setAttr('r', thread.resolvedAt > 0 ? thread.resolvedAt : unixSec);
-            if (thread.resolvedBy !== null) {
-              node.setAttr('rb', thread.resolvedBy);
-            }
-          }
-        }, COMMENTS_ORIGIN);
-        recovered++;
-        currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
-        continue;
+        fn(foreignDoc);
+        const back = Y.encodeStateAsUpdate(foreignDoc, Y.encodeStateVector(mineDoc));
+        if (back.byteLength > 2) {
+          Y.applyUpdate(mineDoc, back, COMMENTS_ORIGIN);
+        }
+      };
+      const writeAttributed = (mine: boolean, fn: (doc: Y.Doc) => void) => {
+        if (mine) {
+          writeMine(fn);
+        } else {
+          writeForeign(fn);
+        }
+      };
+
+      for (const { cid, entry } of peopleToCopy) {
+        writeForeign((d) => writeEntry(d, cid, entry));
       }
 
-      for (const reply of item.newReplies) {
-        if (!hasCommentRoom(currentBytes, reply.body)) {
-          hadUnrecovered = true;
-          continue;
-        }
-        const ok = writeReply(targetDoc, {
-          threadId: thread.id,
-          personId: reply.personId,
-          body: reply.body,
-          replyId: reply.id,
-          now: reply.at > 0 ? reply.at * 1000 : Date.now(),
-        });
-        if (ok) {
+      for (const item of pending) {
+        const { thread } = item;
+        const unixSec = thread.at > 0 ? thread.at : fallbackUnixSec;
+        if (item.createThread) {
+          const threadMine = isOwn(thread.personId, thread.client, thread.clock);
+          writeAttributed(threadMine, (d) => {
+            const root = commentsRoot(d);
+            if (root.hasAttr(thread.id)) {
+              return;
+            }
+            d.transact(() => {
+              const node = new Y.Node();
+              root.setAttr(thread.id, node);
+              node.setAttr('p', thread.personId);
+              node.setAttr('t', unixSec);
+              node.setAttr('q', thread.quote);
+              node.setAttr('replies', new Y.Node());
+              node.setAttr('reactions', new Y.Node());
+            }, COMMENTS_ORIGIN);
+          });
           recovered++;
-          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+        }
+
+        for (const reply of item.newReplies) {
+          const replyMine = isOwn(reply.personId, reply.client, reply.clock);
+          writeAttributed(replyMine, (d) => {
+            writeReply(d, {
+              threadId: thread.id,
+              personId: reply.personId,
+              body: reply.body,
+              replyId: reply.id,
+              now: reply.at > 0 ? reply.at * 1000 : unixSec * 1000,
+            });
+          });
+          recovered++;
+        }
+
+        for (const rx of item.addReactions) {
+          const rxMine = isOwn(rx.personId, rx.client, rx.clock);
+          writeAttributed(rxMine, (d) => {
+            writeReaction(d, { threadId: thread.id, personId: rx.personId, active: true });
+          });
+          recovered++;
+        }
+
+        for (const rx of item.removeReactions) {
+          const rxMine = isOwn(rx.personId, rx.client, rx.clock);
+          writeAttributed(rxMine, (d) => {
+            writeReaction(d, { threadId: thread.id, personId: rx.personId, active: false });
+          });
+          recovered++;
+        }
+
+        if (item.setResolved !== null) {
+          const rbPerson = thread.resolvedBy ?? thread.personId;
+          const rbClient = thread.resolvedBy !== null ? thread.resolvedByClient : thread.client;
+          const rbClock = thread.resolvedBy !== null ? thread.resolvedByClock : thread.clock;
+          const rbMine = isOwn(rbPerson, rbClient, rbClock);
+          writeAttributed(rbMine, (d) => {
+            writeResolved(d, {
+              threadId: thread.id,
+              resolved: item.setResolved!,
+              personId: rbPerson,
+              now: thread.resolvedAt > 0 ? thread.resolvedAt * 1000 : unixSec * 1000,
+            });
+          });
+          recovered++;
         }
       }
-      for (const pid of item.addReactions) {
-        if (!hasCommentRoom(currentBytes, pid)) {
-          hadUnrecovered = true;
-          continue;
-        }
-        if (writeReaction(targetDoc, { threadId: thread.id, personId: pid, active: true })) {
-          recovered++;
-          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
-        }
-      }
-      for (const pid of item.removeReactions) {
-        if (!hasCommentRoom(currentBytes, pid)) {
-          hadUnrecovered = true;
-          continue;
-        }
-        if (writeReaction(targetDoc, { threadId: thread.id, personId: pid, active: false })) {
-          recovered++;
-          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
-        }
-      }
-      if (item.setResolved !== null) {
-        if (!hasCommentRoom(currentBytes, thread.resolvedBy ?? thread.personId)) {
-          hadUnrecovered = true;
-          continue;
-        }
-        const ok = writeResolved(targetDoc, {
-          threadId: thread.id,
-          resolved: item.setResolved,
-          personId: thread.resolvedBy ?? thread.personId,
-          now: thread.resolvedAt > 0 ? thread.resolvedAt * 1000 : Date.now(),
-        });
-        if (ok) {
-          recovered++;
-          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
-        }
-      }
+
+      return { recovered, wroteLocal };
+    };
+
+    // Phase 1: Stage on scratch docs cloned from `targetDoc` and measure exact
+    // encoded size (`<= maxBytes`, matching NoteRoom) BEFORE touching `targetDoc`.
+    // Set `scratchMine.clientID` AFTER applying `liveState` so Yjs does not
+    // treat `targetDoc`'s own existing items as a client-id collision.
+    const liveState = Y.encodeStateAsUpdate(targetDoc);
+    scratchMine = new Y.Doc({ gc: false });
+    Y.applyUpdate(scratchMine, liveState);
+    scratchMine.clientID = targetDoc.clientID;
+    scratchForeign = new Y.Doc({ gc: false });
+    Y.applyUpdate(scratchForeign, liveState);
+    scratchForeign.clientID = foreignClientId;
+
+    applyTo(scratchMine, scratchForeign);
+    if (Y.encodeStateAsUpdate(scratchMine).byteLength > maxBytes) {
+      return { recovered: 0, hadUnrecovered: true, wroteLocal: false };
     }
 
-    return { recovered, hadUnrecovered };
+    // Phase 2: Commit directly on `targetDoc` (local writes run under `targetDoc.clientID`
+    // with zero Yjs clientID collision; foreign writes arrive via a fresh `liveForeign` doc).
+    const liveForeign = new Y.Doc({ gc: false });
+    Y.applyUpdate(liveForeign, liveState);
+    liveForeign.clientID = foreignClientId;
+    try {
+      const outcome = applyTo(targetDoc, liveForeign);
+      return {
+        recovered: outcome.recovered,
+        hadUnrecovered: false,
+        wroteLocal: outcome.wroteLocal,
+      };
+    } finally {
+      liveForeign.destroy();
+    }
   } finally {
+    scratchMine?.destroy();
+    scratchForeign?.destroy();
     captureDoc.destroy();
     baseDoc?.destroy();
   }

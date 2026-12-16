@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { jotEditorExtension } from '../extensions';
 import { $replaceBlocks } from './markdown';
-import { $applyTextDiff, diffWords, type Hunk } from './textDiff';
+import { diffWords, type Hunk } from './textDiff';
 import { SCHEMA_VERSION } from '../../../shared/schema';
 
 /** A small seeded generator (mulberry32), so a failure replays. */
@@ -141,14 +141,6 @@ function createClient(name: string, from?: Y.Doc) {
   return { doc, editor };
 }
 
-function plainEditor(): LexicalEditor {
-  const editor = buildEditorFromExtensions(
-    defineExtension({ name: 'test/text-diff', dependencies: [jotEditorExtension] }),
-  );
-  cleanups.push(() => editor.dispose());
-  return editor;
-}
-
 const firstText = () => ($getRoot().getFirstChild() as ElementNode).getFirstChild() as TextNode;
 const rootText = (editor: LexicalEditor) =>
   editor.getEditorState().read(() => $getRoot().getTextContent());
@@ -216,47 +208,6 @@ describe('diffWords', () => {
   });
 });
 
-describe('$applyTextDiff', () => {
-  it('sets the text node to the target for random pairs', () => {
-    const editor = plainEditor();
-    const next = random(7);
-    for (let round = 0; round < 300; round++) {
-      const before = sentence(next) || 'x';
-      const after = (next() < 0.7 ? edited(before, next) : sentence(next)) || 'y';
-      const result = update(editor, () => {
-        const node = $createTextNode(before);
-        $getRoot().clear().append($createParagraphNode().append(node));
-        const key = node.getKey();
-        $applyTextDiff(node, after);
-        return { text: node.getTextContent(), same: firstText().getKey() === key };
-      });
-      expect(result.text, JSON.stringify({ before, after })).toBe(after);
-      expect(result.same).toBe(true);
-    }
-  });
-
-  it('keeps the identity of untouched words under @lexical/y', () => {
-    const page = createClient('page');
-    update(page.editor, () =>
-      $getRoot()
-        .clear()
-        .append($createParagraphNode().append($createTextNode('alpha beta gamma delta'))),
-    );
-    const ai = createClient('ai', page.doc);
-    const key = update(ai.editor, () => {
-      const node = firstText();
-      $applyTextDiff(node, 'ALPHA beta gamma DELTA');
-      return node.getKey();
-    });
-    expect(update(ai.editor, () => firstText().getKey())).toBe(key);
-    sync(page.doc, ai.doc);
-    expect(rootText(page.editor)).toBe('ALPHA beta gamma DELTA');
-    // jot AI's client holds the two words it wrote, and nothing else: " beta
-    // gamma " is still the page's.
-    expect(liveInserts(page.doc, ai.doc.clientID)).toBe('ALPHA'.length + 'DELTA'.length);
-  });
-});
-
 describe('a rewrite racing a peer', () => {
   it("keeps the peer's typing inside a word the rewrite kept, where it was typed", () => {
     const page = createClient('page');
@@ -282,5 +233,6 @@ describe('a rewrite racing a peer', () => {
     sync(page.doc, ai.doc);
     expect(rootText(page.editor)).toBe('ALPHA beXta GAMMA');
     expect(rootText(ai.editor)).toBe('ALPHA beXta GAMMA');
+    expect(liveInserts(page.doc, ai.doc.clientID)).toBe('ALPHA'.length + 'GAMMA'.length);
   });
 });
