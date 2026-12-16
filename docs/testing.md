@@ -305,18 +305,23 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
 - comments (`editor/comments/comments.test.ts`, D45): `c`-prefixed 22-char base64url ids
   distinct from suggestion `s` ids; defensive parsing skips malformed threads/replies/reactions,
   clamps future timestamps to unknown (`0`), and enforces quote (200 chars) and body (2000
-  chars) caps; unforgeable `"You"` checks both `personId` and Yjs client id on thread authors,
-  replies, resolvers and `+1` reactions (a stranger's forged `personId` reads as `"Someone"` and
-  never `"You"`); `+1` reactions in `{ [personId]: 1 }` are strictly idempotent on retries and
-  removed on toggle; overlapping `markIds` merge on the same `TextNode` without reparenting and
-  sync across peers; `Resolve` / `Reopen` toggles `MarkStateExtension.isMarkIDShown` while
+  chars) caps; reserving `"You"` (a peer named `"You"` reads as `"Someone"`) and checking locally
+  recorded `(clientID, maxClock)` bounds on thread authors, replies, resolvers and `+1` reactions
+  (rejecting both forged `personId` under another client id and higher-clock items appended under
+  a retired client id); `+1` reactions in `{ [personId]: 1 }` are strictly idempotent on retries
+  and removed on toggle; overlapping `markIds` merge on the same `TextNode` without reparenting
+  and sync across peers; `Resolve` / `Reopen` toggles `MarkStateExtension.isMarkIDShown` while
   keeping anchors intact; comment anchor + thread writes use `COMMENTS_ORIGIN` and stay isolated
-  from text `UndoManager`; deleting commented text orphans the thread with its saved quote while
-  keeping it visible, replyable and resolvable, and undoing restores the anchor; `readYState`,
-  accepted view, copyable text, Markdown exports and schema-2 editors without
+  from text `UndoManager`; quoting across a pending Suggesting replacement omits pending
+  deletions instead of concatenating both texts; deleting commented text orphans the thread with
+  its saved quote while keeping it visible, replyable and resolvable, and undoing restores the
+  anchor; D34 recovery replays offline new comments and reply-only edits across a generation
+  change and retains unresolved exportable captures when read-only or at cap; `readYState`,
+  accepted view, copyable text, Ask AI Markdown export/rewrite (coalescing split inline-code
+  runs and preserving `markIds` by character offset), and schema-2 editors without
   `MarkStateExtension` read and preserve `markIds` cleanly with zero warnings; cap/read-only
-  bounds refuse writes cleanly; and `placeSelectionChip` avoids the top bar, dock, side panel
-  and Suggesting's review card;
+  bounds refuse writes cleanly; and `placeSelectionChip` places below the selection and flips
+  above near the dock;
 - the build's `_headers` rules (D33, `scripts/headers.test.ts`): a content-hashed name is
   told from any other; each text file gets its type and each hashed asset a year's
   `immutable` caching, file by file, with no pattern, nothing for HTML and nothing for a
@@ -513,18 +518,25 @@ Worker and Durable Objects, over real WebSockets.
   Download consent working on pointer click with unique DOM ids and a single assertive live
   region, `⌘J` leaving default untouched when Ask AI cannot open in Suggesting mode, and live
   progress with Stop;
-- comments (`comments.spec.ts`, D45): selecting text shows the floating Comment chip clear of
-  Suggesting's review card and Ask AI and hides on collapse/blur/Suggesting refusal; creating a
-  thread via chip, `⌘⌥M` / `Ctrl+Alt+M` (AltGr ignored, blocked when modal sheet open) and
-  `⌘K` → Add comment; two-window live sync of anchor highlight, thread, inline reply, idempotent
-  `+1` toggle, and `Resolve` / `Reopen` (hiding and restoring the document highlight, and
-  updating the `Open` / `Resolved` filter and dock panel toggle badge counting open comments +
-  pending suggestions); two-way navigation (clicking highlighted text opens that thread;
-  clicking a thread jumps to its anchor); deleting commented text orphans the thread with
-  "Original text removed" while keeping it replyable and resolvable; offline comment creation
-  merges cleanly on reconnect; read-only and full notes disable comment writes cleanly; and
-  `/docs/comments` renders with its snippet, prerendered HTML, `.md`, `sitemap.xml`, `llms.txt`
-  and OG card;
+- comments (`comments.spec.ts`, D45): selecting text shows the floating Comment chip below the
+  selection and hides on collapse, blur (including moving focus to the dock), menus, dialogs,
+  Ask AI, Suggesting's review card and Suggesting refusal; dismissing the side panel or 390px
+  sheet clears an unfinished new-thread draft so the Comment chip reappears; IME composing Enter
+  does not submit new comments or replies; creating a thread via chip, `⌘⌥M` / `Ctrl+Alt+M`
+  (AltGr ignored, blocked when modal sheet open) and `⌘K` → Add comment (returning editor focus
+  when the caret is collapsed); two-window live sync of anchor highlight, thread, inline reply
+  (preserving unfinished reply text across concurrent resolution), idempotent `+1` toggle, and
+  `Resolve` / `Reopen` (hiding and restoring the document highlight, updating `Open` / `Resolved`
+  filter and dock panel toggle badge counting open comments + pending suggestions); two-way
+  navigation (clicking highlighted text opens that thread and switches filters back to `Open`
+  even when the same thread was already focused; clicking a thread jumps to its anchor);
+  deleting commented text orphans the thread with "Original text removed" while keeping it
+  replyable and resolvable; offline comment creation merges cleanly on reconnect; Ask AI on
+  partially commented inline code keeps valid Markdown and preserves the anchor on the commented
+  word; and read-only and full notes disable comment writes cleanly (`/docs/comments` rendering
+  is covered in `docs.spec.ts`, and its prerendered HTML, `.md`, `sitemap.xml`, `llms.txt` and
+  OG card are checked in `production/discovery.spec.ts`, `production/prerender.spec.ts` and
+  `scripts/og.test.ts`);
 - Note info shows a size matching the pill, the 2 MB meter, both people (the first with
   "(you)" and "editing"), and the 90-day line;
 - Work offline in two windows (from ⋯ and from the pill): each side's edits stay on that

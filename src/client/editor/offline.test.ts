@@ -21,10 +21,18 @@ import {
 } from 'lexical';
 import { $createCodeNode } from '@lexical/code-core';
 import { $createListItemNode, $createListNode } from '@lexical/list';
+import { $addMarkID } from '@lexical/mark';
 import { $createHeadingNode } from '@lexical/rich-text';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SCHEMA_VERSION } from '../../shared/schema';
+import {
+  COMMENTS_ORIGIN,
+  newCommentId,
+  readComments,
+  writeReply,
+  writeThread,
+} from './comments/store';
 import { jotEditorExtension } from './extensions';
 import { shownCaptures } from './recovery/Recovery';
 import {
@@ -1797,5 +1805,197 @@ describe('failed preflight and receipt races during recovery (D38, J-009)', () =
       store!.close();
       server.destroy();
     }
+  });
+
+  it('recovers offline new comments and reply-only edits across a generation change, and keeps captures unresolved on read-only notes (D34, D45)', async () => {
+    const globals = idb();
+    const { store } = await offlineStore(globals);
+    expect(store).not.toBeNull();
+
+    // Case 1: New comment created offline -> close tab -> generation changes -> reopen.
+    const base1 = createYDoc();
+    const pBase1 = bound(base1);
+    pBase1.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Original note')));
+      },
+      { discrete: true },
+    );
+    const seedBytes = Y.encodeStateAsUpdate(base1);
+    pBase1.editor.dispose();
+    base1.destroy();
+
+    const offDoc = createYDoc(seedBytes);
+    const offPage = bound(offDoc);
+    const offSession = attach(offPage, store!, 'g0:first');
+    await markSynced(offSession, 'g0:first');
+    const newThreadId = newCommentId();
+    offDoc.transact(() => {
+      offPage.editor.update(
+        () => {
+          const text = ($getRoot().getFirstChild() as ElementNode).getFirstChild()! as ReturnType<
+            typeof $createTextNode
+          >;
+          $addMarkID(newThreadId, text.select(0, 8));
+        },
+        { discrete: true },
+      );
+      writeThread(offDoc, {
+        id: newThreadId,
+        personId: 'person-ana',
+        quote: 'Original',
+        body: 'Created offline before generation bump',
+      });
+    }, COMMENTS_ORIGIN);
+    await offSession.flush();
+    offSession.dispose();
+    offPage.editor.dispose();
+    offDoc.destroy();
+
+    // Reopen on generation g1 (read-only first: capture must NOT be marked resolved or deleted).
+    const serverG1 = createYDoc(seedBytes);
+    const roDoc = createYDoc(Y.encodeStateAsUpdate(serverG1));
+    const roPage = bound(roDoc);
+    const roSession = attach(roPage, store!, 'g1:second');
+    await markSynced(roSession, 'g1:second');
+    const roResult = await recoverIntoNote({
+      doc: roDoc,
+      binding: roPage.collab,
+      store: store!,
+      key: ID,
+      epoch: 'g1:second',
+      session: roSession,
+      mayWrite: false,
+    });
+    expect(roResult.ok).toBe(true);
+    expect(roResult.ok && shownCaptures(roResult.value)).toHaveLength(1);
+    expect(readComments(roDoc).size).toBe(0);
+    roSession.dispose();
+    roPage.editor.dispose();
+    roDoc.destroy();
+
+    // Reopen on generation g1 (editable: comment thread is recovered into jot-comments).
+    const rwDoc = createYDoc(Y.encodeStateAsUpdate(serverG1));
+    const rwPage = bound(rwDoc);
+    const rwSession = attach(rwPage, store!, 'g1:second');
+    await markSynced(rwSession, 'g1:second');
+    const rwResult = await recoverIntoNote({
+      doc: rwDoc,
+      binding: rwPage.collab,
+      store: store!,
+      key: ID,
+      epoch: 'g1:second',
+      session: rwSession,
+      mayWrite: true,
+    });
+    expect(rwResult.ok).toBe(true);
+    const recoveredNew = readComments(rwDoc).get(newThreadId);
+    expect(recoveredNew).toBeDefined();
+    expect(recoveredNew!.quote).toBe('Original');
+    expect(recoveredNew!.replies[0]!.body).toBe('Created offline before generation bump');
+    rwSession.dispose();
+    rwPage.editor.dispose();
+    rwDoc.destroy();
+    serverG1.destroy();
+
+    // Case 2: Reply-only offline edit (zero lexical-y edits!) -> close tab -> generation changes -> reopen.
+    const key2 = `${ID}-reply`;
+    const seededWithThread = createYDoc(seedBytes);
+    const existingThreadId = newCommentId();
+    writeThread(seededWithThread, {
+      id: existingThreadId,
+      personId: 'person-ana',
+      quote: 'Original',
+      body: 'Initial synced comment',
+    });
+    const seedWithThreadBytes = Y.encodeStateAsUpdate(seededWithThread);
+    seededWithThread.destroy();
+
+    const replyOffDoc = createYDoc(seedWithThreadBytes);
+    const replyOffPage = bound(replyOffDoc);
+    const replyOffSession = attachYOfflineSession({
+      binding: replyOffPage.collab,
+      key: key2,
+      epoch: 'g0:first',
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store: store!, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+    await markSynced(replyOffSession, 'g0:first');
+    writeReply(replyOffDoc, {
+      threadId: existingThreadId,
+      personId: 'person-ana',
+      body: 'Offline reply only',
+    });
+    await replyOffSession.flush();
+    replyOffSession.dispose();
+    replyOffPage.editor.dispose();
+    replyOffDoc.destroy();
+
+    // Read-only open on g1: reply-only capture must NOT be deleted and must stay shown in Offline edits.
+    const roReplyDoc = createYDoc(seedWithThreadBytes);
+    const roReplyPage = bound(roReplyDoc);
+    const roReplySession = attachYOfflineSession({
+      binding: roReplyPage.collab,
+      key: key2,
+      epoch: 'g1:second',
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store: store!, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+    await markSynced(roReplySession, 'g1:second');
+    const roReplyRes = await recoverIntoNote({
+      doc: roReplyDoc,
+      binding: roReplyPage.collab,
+      store: store!,
+      key: key2,
+      epoch: 'g1:second',
+      session: roReplySession,
+      mayWrite: false,
+    });
+    expect(roReplyRes.ok).toBe(true);
+    expect(roReplyRes.ok && shownCaptures(roReplyRes.value)).toHaveLength(1);
+    expect(readComments(roReplyDoc).get(existingThreadId)!.replies).toHaveLength(1);
+    roReplySession.dispose();
+    roReplyPage.editor.dispose();
+    roReplyDoc.destroy();
+
+    // Editable open on g1: offline reply is recovered into the existing thread.
+    const rwReplyDoc = createYDoc(seedWithThreadBytes);
+    const rwReplyPage = bound(rwReplyDoc);
+    const rwReplySession = attachYOfflineSession({
+      binding: rwReplyPage.collab,
+      key: key2,
+      epoch: 'g1:second',
+      loaded: null,
+      offline: { stage: OFFLINE_STAGE, store: store!, persist: 'unsynced' },
+      stopSync: () => {},
+      onError: () => {},
+    });
+    await markSynced(rwReplySession, 'g1:second');
+    const rwReplyRes = await recoverIntoNote({
+      doc: rwReplyDoc,
+      binding: rwReplyPage.collab,
+      store: store!,
+      key: key2,
+      epoch: 'g1:second',
+      session: rwReplySession,
+      mayWrite: true,
+    });
+    expect(rwReplyRes.ok).toBe(true);
+    const repliesAfter = readComments(rwReplyDoc).get(existingThreadId)!.replies;
+    expect(repliesAfter.map((r) => r.body)).toEqual([
+      'Initial synced comment',
+      'Offline reply only',
+    ]);
+    rwReplySession.dispose();
+    rwReplyPage.editor.dispose();
+    rwReplyDoc.destroy();
+
+    store!.close();
   });
 });

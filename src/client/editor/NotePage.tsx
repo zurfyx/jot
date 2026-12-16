@@ -275,6 +275,7 @@ export default function NotePage({ id }: { id: string }) {
     (detail: number) => {
       setPanelOpen((wasOpen) => {
         if (wasOpen) {
+          session?.comments.cancelDraft();
           return false;
         }
         setPanelViaKeyboard(detail === 0);
@@ -296,10 +297,14 @@ export default function NotePage({ id }: { id: string }) {
     [session],
   );
 
-  const handleClosePanel = useCallback((returnFocus = false) => {
-    returnPanelFocusRef.current = returnFocus;
-    setPanelOpen(false);
-  }, []);
+  const handleClosePanel = useCallback(
+    (returnFocus = false) => {
+      session?.comments.cancelDraft();
+      returnPanelFocusRef.current = returnFocus;
+      setPanelOpen(false);
+    },
+    [session],
+  );
 
   // Restore focus to the panel toggle AFTER React commits panelOpen=false and
   // removes `inert` from the dock (calling .focus() on an inert button is a no-op).

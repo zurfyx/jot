@@ -107,6 +107,7 @@ export function CommandMenu({ session }: { session: NoteSession }) {
             session.comments.say(
               session.cap.peek() === 'full' ? 'This note is full.' : 'This note is read only.',
             );
+            session.editor.focus();
             return;
           }
           if (session.comments.startDraft()) {
@@ -120,7 +121,7 @@ export function CommandMenu({ session }: { session: NoteSession }) {
             return;
           }
           session.comments.say('Select text to comment first.');
-          session.comments.requestOpen('panel');
+          session.editor.focus();
         },
       },
       {

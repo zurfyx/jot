@@ -358,11 +358,13 @@ export function Comments() {
       <Ul>
         <Li>
           <B>Untrusted input.</B> Every field is validated defensively on read: malformed threads or
-          replies are skipped, bodies are capped at 2,000 characters and quotes at 200, and future
-          timestamps read as unknown. Like <DocLink slug="blame">blame</DocLink> and{' '}
+          replies are skipped, bodies are capped at 2,000 characters and quotes at 200, future
+          timestamps read as unknown, and the name "You" is reserved. Like{' '}
+          <DocLink slug="blame">blame</DocLink> and{' '}
           <DocLink slug="suggestions">suggestions</DocLink>, an entry reads as "You" only when its
-          person id matches this browser and its Yjs item was written by one of this browser's own
-          client ids.
+          person id matches this browser and its Yjs item sits under a locally recorded{' '}
+          <C>(clientID, maxClock)</C> bound (blocking peers reusing a retired client id at higher
+          clocks, within D02's non-cryptographic model).
         </Li>
         <Li>
           <B>Size and schema.</B> Comments count towards the note's{' '}

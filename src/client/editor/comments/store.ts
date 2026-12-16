@@ -18,7 +18,8 @@
 import * as Y from '@y/y';
 
 import { NOTE_MAX_BYTES } from '../../../shared/limits';
-import { COMMENTS_ROOT } from '../../../shared/protocol';
+import { COMMENTS_ROOT, PEOPLE_ROOT } from '../../../shared/protocol';
+import { parseEntry, writeEntry } from '../blame/registry';
 
 /** Origin for all comment writes so Lexical's UndoManager never tracks them. */
 export const COMMENTS_ORIGIN = 'jot-comments';
@@ -49,12 +50,16 @@ export interface CommentReplyRecord {
   body: string;
   /** Yjs client id that inserted this reply item. */
   client: number;
+  /** Yjs clock of this reply item. */
+  clock: number;
 }
 
 export interface CommentReactionRecord {
   personId: string;
   /** Yjs client id that wrote this `+1` attribute. */
   client: number;
+  /** Yjs clock of this `+1` attribute item. */
+  clock: number;
 }
 
 export interface CommentThreadRecord {
@@ -70,8 +75,12 @@ export interface CommentThreadRecord {
   resolvedBy: string | null;
   /** Yjs client id that wrote the thread's `p` attribute. */
   client: number;
+  /** Yjs clock of the thread's `p` attribute item. */
+  clock: number;
   /** Yjs client id that wrote `rb`, or -1. */
   resolvedByClient: number;
+  /** Yjs clock of `rb`, or -1. */
+  resolvedByClock: number;
   replies: readonly CommentReplyRecord[];
   reactions: readonly CommentReactionRecord[];
 }
@@ -147,6 +156,7 @@ export function parseReply(
   value: unknown,
   client = -1,
   now: number = Date.now(),
+  clock = -1,
 ): CommentReplyRecord | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null;
@@ -164,7 +174,7 @@ export function parseReply(
     return null;
   }
   const latest = Math.floor(now / 1000) + COMMENT_TIME_ALLOWANCE_S;
-  return { id, personId, at: parseTimestamp(t, latest), body, client };
+  return { id, personId, at: parseTimestamp(t, latest), body, client, clock };
 }
 
 function readReplies(node: unknown, now: number): CommentReplyRecord[] {
@@ -177,8 +187,9 @@ function readReplies(node: unknown, now: number): CommentReplyRecord[] {
     if (item.deleted) {
       continue;
     }
-    for (const raw of item.content.getContent()) {
-      const reply = parseReply(raw, item.id.client, now);
+    const entries = item.content.getContent();
+    for (let i = 0; i < entries.length; i++) {
+      const reply = parseReply(entries[i], item.id.client, now, item.id.clock + i);
       if (reply !== null && !seen.has(reply.id)) {
         seen.add(reply.id);
         out.push(reply);
@@ -204,7 +215,7 @@ function readReactions(node: unknown): CommentReactionRecord[] {
     if (node.getAttr(key) !== 1) {
       continue;
     }
-    out.push({ personId, client: item.id.client });
+    out.push({ personId, client: item.id.client, clock: item.id.clock });
   }
   return out;
 }
@@ -232,6 +243,7 @@ function parseThreadNode(id: string, node: Y.Node, now: number): CommentThreadRe
 
   let resolvedBy: string | null = null;
   let resolvedByClient = -1;
+  let resolvedByClock = -1;
   if (resolved) {
     const rbItem = node._map.get('rb');
     if (rbItem !== undefined && !rbItem.deleted) {
@@ -239,6 +251,7 @@ function parseThreadNode(id: string, node: Y.Node, now: number): CommentThreadRe
       if (rb !== null) {
         resolvedBy = rb;
         resolvedByClient = rbItem.id.client;
+        resolvedByClock = rbItem.id.clock;
       }
     }
   }
@@ -252,7 +265,9 @@ function parseThreadNode(id: string, node: Y.Node, now: number): CommentThreadRe
     resolvedAt,
     resolvedBy,
     client: personItem.id.client,
+    clock: personItem.id.clock,
     resolvedByClient,
+    resolvedByClock,
     replies: readReplies(node.getAttr('replies'), now),
     reactions: readReactions(node.getAttr('reactions')),
   };
@@ -285,21 +300,20 @@ export function readComments(
   return threads;
 }
 
+export interface WriteThreadInput {
+  id: string;
+  personId: string;
+  quote: string;
+  body: string;
+  replyId?: string;
+  now?: number;
+}
+
 /**
  * Writes a new comment thread under `COMMENTS_ORIGIN`. Idempotent if `id`
  * already exists. Returns true when written.
  */
-export function writeThread(
-  doc: Y.Doc,
-  input: {
-    id: string;
-    personId: string;
-    quote: string;
-    body: string;
-    replyId?: string;
-    now?: number;
-  },
-): boolean {
+export function writeThread(doc: Y.Doc, input: WriteThreadInput): boolean {
   if (!isCommentId(input.id)) {
     return false;
   }
@@ -333,17 +347,16 @@ export function writeThread(
   return true;
 }
 
+export interface WriteReplyInput {
+  threadId: string;
+  personId: string;
+  body: string;
+  replyId?: string;
+  now?: number;
+}
+
 /** Appends a reply to an existing thread under `COMMENTS_ORIGIN`. Returns true when written. */
-export function writeReply(
-  doc: Y.Doc,
-  input: {
-    threadId: string;
-    personId: string;
-    body: string;
-    replyId?: string;
-    now?: number;
-  },
-): boolean {
+export function writeReply(doc: Y.Doc, input: WriteReplyInput): boolean {
   if (!isCommentId(input.threadId)) {
     return false;
   }
@@ -478,4 +491,315 @@ export function observeComments(doc: Y.Doc, listener: () => void): () => void {
   const onChange = () => listener();
   root.observeDeep(onChange);
   return () => root.unobserveDeep(onChange);
+}
+
+interface PendingThreadRecovery {
+  thread: CommentThreadRecord;
+  createThread: boolean;
+  newReplies: CommentReplyRecord[];
+  addReactions: string[];
+  removeReactions: string[];
+  setResolved: boolean | null;
+}
+
+function readStateDoc(bytes: Uint8Array): Y.Doc | null {
+  const doc = new Y.Doc({ gc: false });
+  try {
+    Y.applyUpdate(doc, bytes);
+    return doc;
+  } catch {
+    doc.destroy();
+    return null;
+  }
+}
+
+function computeCommentRecovery(
+  captureThreads: Map<string, CommentThreadRecord>,
+  baseThreads: Map<string, CommentThreadRecord> | null,
+  currentThreads: Map<string, CommentThreadRecord>,
+): PendingThreadRecovery[] {
+  const pending: PendingThreadRecovery[] = [];
+  for (const thread of captureThreads.values()) {
+    const base = baseThreads?.get(thread.id);
+    const current = currentThreads.get(thread.id);
+    const baseReplyIds = new Set(base?.replies.map((r) => r.id) ?? []);
+    const curReplyIds = new Set(current?.replies.map((r) => r.id) ?? []);
+    const baseReactions = new Set(base?.reactions.map((r) => r.personId) ?? []);
+    const capReactions = new Set(thread.reactions.map((r) => r.personId));
+    const curReactions = new Set(current?.reactions.map((r) => r.personId) ?? []);
+
+    const newReplies = thread.replies.filter(
+      (r) => !curReplyIds.has(r.id) && (base === undefined || !baseReplyIds.has(r.id)),
+    );
+    const addReactions = [...capReactions].filter(
+      (pid) => !curReactions.has(pid) && (base === undefined || !baseReactions.has(pid)),
+    );
+    const removeReactions =
+      base === undefined
+        ? []
+        : [...baseReactions].filter((pid) => !capReactions.has(pid) && curReactions.has(pid));
+    const resolveDelta = base === undefined ? thread.resolved : thread.resolved !== base.resolved;
+    const setResolved =
+      resolveDelta &&
+      (current === undefined ? thread.resolved : current.resolved !== thread.resolved)
+        ? thread.resolved
+        : null;
+
+    if (current === undefined) {
+      const changedSinceBase =
+        base === undefined ||
+        newReplies.length > 0 ||
+        addReactions.length > 0 ||
+        removeReactions.length > 0 ||
+        resolveDelta;
+      if (changedSinceBase) {
+        pending.push({
+          thread,
+          createThread: true,
+          newReplies: [...thread.replies],
+          addReactions: [...capReactions],
+          removeReactions: [],
+          setResolved: thread.resolved ? true : null,
+        });
+      }
+      continue;
+    }
+
+    if (
+      newReplies.length > 0 ||
+      addReactions.length > 0 ||
+      removeReactions.length > 0 ||
+      setResolved !== null
+    ) {
+      pending.push({
+        thread,
+        createThread: false,
+        newReplies,
+        addReactions,
+        removeReactions,
+        setResolved,
+      });
+    }
+  }
+  return pending;
+}
+
+/**
+ * True when an offline capture holds `jot-comments` threads, replies, reactions
+ * or resolution changes relative to its base that `targetDoc` does not yet hold
+ * (D34, D45). Never throws.
+ */
+export function hasUnrecoveredComments(
+  capture: { state: Uint8Array; base: Uint8Array | null },
+  targetDoc: Y.Doc,
+): boolean {
+  const captureDoc = readStateDoc(capture.state);
+  if (captureDoc === null) {
+    return false;
+  }
+  const baseDoc = capture.base !== null ? readStateDoc(capture.base) : null;
+  try {
+    const captureThreads = readComments(captureDoc);
+    if (captureThreads.size === 0) {
+      return false;
+    }
+    const baseThreads = baseDoc !== null ? readComments(baseDoc) : null;
+    const currentThreads = readComments(targetDoc);
+    return computeCommentRecovery(captureThreads, baseThreads, currentThreads).length > 0;
+  } finally {
+    captureDoc.destroy();
+    baseDoc?.destroy();
+  }
+}
+
+export interface OfflineCommentRecovery {
+  /** Number of threads/replies/reactions/resolutions recovered into `targetDoc`. */
+  recovered: number;
+  /** True when at least one offline comment change could not fit under D05 cap. */
+  hadUnrecovered: boolean;
+}
+
+/**
+ * Replays un-synced `jot-comments` changes from a D34 offline capture into a
+ * live note's new generation (D45): new threads (re-attaching to surviving
+ * `markIds` anchors or landing as orphaned threads with their saved quote),
+ * offline replies, `+1` reactions, and resolution flips. Respects D05 cap room;
+ * any item that does not fit leaves `hadUnrecovered: true` so the capture stays
+ * unresolved and exportable in Offline edits.
+ */
+export function recoverOfflineComments(
+  capture: { state: Uint8Array; base: Uint8Array | null },
+  targetDoc: Y.Doc,
+  localPerson?: string,
+): OfflineCommentRecovery {
+  const captureDoc = readStateDoc(capture.state);
+  if (captureDoc === null) {
+    return { recovered: 0, hadUnrecovered: false };
+  }
+  const baseDoc = capture.base !== null ? readStateDoc(capture.base) : null;
+  try {
+    const captureThreads = readComments(captureDoc);
+    if (captureThreads.size === 0) {
+      return { recovered: 0, hadUnrecovered: false };
+    }
+    const baseThreads = baseDoc !== null ? readComments(baseDoc) : null;
+    const currentThreads = readComments(targetDoc);
+    const pending = computeCommentRecovery(captureThreads, baseThreads, currentThreads);
+    if (pending.length === 0) {
+      return { recovered: 0, hadUnrecovered: false };
+    }
+
+    let currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+    let recovered = 0;
+    let hadUnrecovered = false;
+
+    // Copy missing remote `jot-people` entries so recovered non-local authors keep their name/color.
+    const neededPeople = new Set<string>();
+    for (const item of pending) {
+      neededPeople.add(item.thread.personId);
+      if (item.thread.resolvedBy !== null) {
+        neededPeople.add(item.thread.resolvedBy);
+      }
+      for (const r of item.newReplies) {
+        neededPeople.add(r.personId);
+      }
+      for (const pid of item.addReactions) {
+        neededPeople.add(pid);
+      }
+    }
+    if (localPerson !== undefined) {
+      neededPeople.delete(localPerson);
+    }
+    try {
+      const targetPeople = targetDoc.get(PEOPLE_ROOT);
+      for (const [key, value] of captureDoc.get(PEOPLE_ROOT).attrEntries() as Iterable<
+        [unknown, unknown]
+      >) {
+        const cid = Number(key);
+        const entry = parseEntry(value);
+        if (
+          entry !== null &&
+          Number.isSafeInteger(cid) &&
+          cid >= 0 &&
+          neededPeople.has(entry.personId) &&
+          !targetPeople.hasAttr(String(cid)) &&
+          hasCommentRoom(currentBytes, entry.name)
+        ) {
+          writeEntry(targetDoc, cid, entry);
+          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+        }
+      }
+    } catch {
+      // Never let registry copy block comment recovery.
+    }
+
+    const root = commentsRoot(targetDoc);
+    for (const item of pending) {
+      const { thread } = item;
+      if (item.createThread) {
+        const payload =
+          thread.quote + item.newReplies.map((r) => r.body).join('') + thread.personId;
+        if (!hasCommentRoom(currentBytes, payload)) {
+          hadUnrecovered = true;
+          continue;
+        }
+        const unixSec = thread.at > 0 ? thread.at : Math.floor(Date.now() / 1000);
+        targetDoc.transact(() => {
+          if (root.hasAttr(thread.id)) {
+            return;
+          }
+          const node = new Y.Node();
+          root.setAttr(thread.id, node);
+          node.setAttr('p', thread.personId);
+          node.setAttr('t', unixSec);
+          node.setAttr('q', thread.quote);
+          const replies = new Y.Node();
+          node.setAttr('replies', replies);
+          if (item.newReplies.length > 0) {
+            replies.push(
+              item.newReplies.map((r) => ({
+                id: r.id,
+                p: r.personId,
+                t: r.at > 0 ? r.at : unixSec,
+                b: r.body,
+              })),
+            );
+          }
+          const reactions = new Y.Node();
+          node.setAttr('reactions', reactions);
+          for (const pid of item.addReactions) {
+            reactions.setAttr(pid, 1);
+          }
+          if (thread.resolved) {
+            node.setAttr('r', thread.resolvedAt > 0 ? thread.resolvedAt : unixSec);
+            if (thread.resolvedBy !== null) {
+              node.setAttr('rb', thread.resolvedBy);
+            }
+          }
+        }, COMMENTS_ORIGIN);
+        recovered++;
+        currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+        continue;
+      }
+
+      for (const reply of item.newReplies) {
+        if (!hasCommentRoom(currentBytes, reply.body)) {
+          hadUnrecovered = true;
+          continue;
+        }
+        const ok = writeReply(targetDoc, {
+          threadId: thread.id,
+          personId: reply.personId,
+          body: reply.body,
+          replyId: reply.id,
+          now: reply.at > 0 ? reply.at * 1000 : Date.now(),
+        });
+        if (ok) {
+          recovered++;
+          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+        }
+      }
+      for (const pid of item.addReactions) {
+        if (!hasCommentRoom(currentBytes, pid)) {
+          hadUnrecovered = true;
+          continue;
+        }
+        if (writeReaction(targetDoc, { threadId: thread.id, personId: pid, active: true })) {
+          recovered++;
+          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+        }
+      }
+      for (const pid of item.removeReactions) {
+        if (!hasCommentRoom(currentBytes, pid)) {
+          hadUnrecovered = true;
+          continue;
+        }
+        if (writeReaction(targetDoc, { threadId: thread.id, personId: pid, active: false })) {
+          recovered++;
+          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+        }
+      }
+      if (item.setResolved !== null) {
+        if (!hasCommentRoom(currentBytes, thread.resolvedBy ?? thread.personId)) {
+          hadUnrecovered = true;
+          continue;
+        }
+        const ok = writeResolved(targetDoc, {
+          threadId: thread.id,
+          resolved: item.setResolved,
+          personId: thread.resolvedBy ?? thread.personId,
+          now: thread.resolvedAt > 0 ? thread.resolvedAt * 1000 : Date.now(),
+        });
+        if (ok) {
+          recovered++;
+          currentBytes = Y.encodeStateAsUpdate(targetDoc).byteLength;
+        }
+      }
+    }
+
+    return { recovered, hadUnrecovered };
+  } finally {
+    captureDoc.destroy();
+    baseDoc?.destroy();
+  }
 }

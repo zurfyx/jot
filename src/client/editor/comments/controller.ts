@@ -6,7 +6,12 @@
  * `Ctrl+Alt+M`.
  */
 import { getExtensionDependencyFromEditor, type ReadonlySignal, signal } from '@lexical/extension';
-import { $addMarkID, $getMarkIDsAtSelection, MarkStateExtension } from '@lexical/mark';
+import {
+  $addMarkID,
+  $getMarkIDsAtSelection,
+  $getSuggestionPreviewTextContent,
+  MarkStateExtension,
+} from '@lexical/mark';
 import { type YBinding, type YCursor, YCollabExtension } from '@lexical/y';
 import type * as Y from '@y/y';
 import {
@@ -23,8 +28,10 @@ import { PEOPLE_ROOT } from '../../../shared/protocol';
 import {
   localIdentity,
   localPersonId,
+  ownClientClocks,
   ownClientIds,
   readRegistry,
+  recordOwnClientClock,
   type Registry,
   writeLocalEntry,
 } from '../blame/registry';
@@ -90,6 +97,8 @@ export interface Comments {
   threads: ReadonlySignal<readonly CommentThreadView[]>;
   openCount: ReadonlySignal<number>;
   focusedId: ReadonlySignal<string | null>;
+  /** Increments on every explicit thread-focus request, even for the same id. */
+  focusSeq: ReadonlySignal<number>;
   draft: ReadonlySignal<CommentDraft | null>;
   notice: ReadonlySignal<CommentNotice | null>;
   revision: ReadonlySignal<number>;
@@ -167,6 +176,7 @@ export function createComments({
   const threads = signal<readonly CommentThreadView[]>([]);
   const openCount = signal(0);
   const focusedId = signal<string | null>(null);
+  const focusSeq = signal(0);
   const draft = signal<CommentDraft | null>(null);
   const notice = signal<CommentNotice | null>(null);
   const revision = signal(0);
@@ -177,16 +187,35 @@ export function createComments({
     notice.value = { seq: ++noticeSeq, text };
   };
 
-  const isOwnClient = (client: number): boolean =>
-    client === doc.clientID || ownClientIds().has(client);
+  // Track exact local clock bounds written by this browser under `doc.clientID`
+  // so another peer reusing a retired client id at higher clocks fails the "You" check (D45).
+  const onAfterTransaction = (tr: Y.Transaction) => {
+    if (tr.local && tr.insertSet.clients.has(doc.clientID)) {
+      const nextClock = tr.afterState.get(doc.clientID);
+      if (nextClock !== undefined && nextClock > 0) {
+        recordOwnClientClock(doc.clientID, nextClock);
+      }
+    }
+  };
+  doc.on('afterTransaction', onAfterTransaction);
 
-  const isMine = (pid: string, client: number): boolean => pid === personId && isOwnClient(client);
+  const isOwnClientClock = (client: number, clock: number): boolean => {
+    if (clock < 0) {
+      return false;
+    }
+    const bound = ownClientClocks().get(client);
+    return bound !== undefined && clock < bound;
+  };
+
+  const isMine = (pid: string, client: number, clock: number): boolean =>
+    pid === personId && isOwnClientClock(client, clock);
 
   const resolveAuthor = (
     pid: string,
     client: number,
+    clock: number,
   ): { name: string; avatarName: string; color: number | null; mine: boolean } => {
-    if (isMine(pid, client)) {
+    if (isMine(pid, client, clock)) {
       const myName = registry.people.get(personId)?.name ?? user().name;
       return {
         name: 'You',
@@ -200,7 +229,9 @@ export function createComments({
       return { name: 'Someone', avatarName: 'Someone', color: null, mine: false };
     }
     const person = registry.people.get(pid);
-    const label = person?.name ?? 'Someone';
+    const raw = person?.name?.trim() ?? '';
+    // Reserve "You" strictly for verified local items so a peer named "You" cannot spoof it.
+    const label = raw === '' || raw.toLowerCase() === 'you' ? 'Someone' : raw;
     return { name: label, avatarName: label, color: person?.color ?? null, mine: false };
   };
 
@@ -259,13 +290,13 @@ export function createComments({
             .filter((node): node is LexicalNode => node !== null && node.isAttached()),
         );
         const first = nodes[0] ?? null;
-        const threadAuthor = resolveAuthor(record.personId, record.client);
+        const threadAuthor = resolveAuthor(record.personId, record.client, record.clock);
         const resolvedBy =
           record.resolved && record.resolvedBy !== null
-            ? resolveAuthor(record.resolvedBy, record.resolvedByClient).name
+            ? resolveAuthor(record.resolvedBy, record.resolvedByClient, record.resolvedByClock).name
             : null;
         const replies: CommentReplyView[] = record.replies.map((reply) => {
-          const author = resolveAuthor(reply.personId, reply.client);
+          const author = resolveAuthor(reply.personId, reply.client, reply.clock);
           return {
             id: reply.id,
             author: author.name,
@@ -279,7 +310,7 @@ export function createComments({
         let plusOneMine = false;
         const plusOneNames: string[] = [];
         for (const reaction of record.reactions) {
-          const author = resolveAuthor(reaction.personId, reaction.client);
+          const author = resolveAuthor(reaction.personId, reaction.client, reaction.clock);
           if (author.mine) {
             plusOneMine = true;
           }
@@ -355,6 +386,9 @@ export function createComments({
 
   const setFocused = (id: string | null) => {
     focusedId.value = id;
+    if (id !== null) {
+      focusSeq.value++;
+    }
   };
 
   const startDraft = (): boolean => {
@@ -366,7 +400,10 @@ export function createComments({
       if (!$isRangeSelection(selection) || selection.isCollapsed()) {
         return '';
       }
-      return normalizeQuote(selection.getTextContent());
+      // Omit pending-deletion runs over a Suggesting replacement ("Q4", not "Q3Q4");
+      // fall back to raw text if only a pending deletion is selected.
+      const preview = normalizeQuote($getSuggestionPreviewTextContent(undefined, selection));
+      return preview || normalizeQuote(selection.getTextContent());
     });
     if (quote === '') {
       return false;
@@ -436,6 +473,7 @@ export function createComments({
     }
     draft.value = null;
     focusedId.value = id;
+    focusSeq.value++;
     rebuild();
     return id;
   };
@@ -505,6 +543,7 @@ export function createComments({
       return false;
     }
     focusedId.value = id;
+    focusSeq.value++;
     const element = editor.getElementByKey(firstKey);
     if (element !== null && typeof element.scrollIntoView === 'function') {
       const reduced =
@@ -601,6 +640,7 @@ export function createComments({
     threads,
     openCount,
     focusedId,
+    focusSeq,
     draft,
     notice,
     revision,
@@ -623,6 +663,7 @@ export function createComments({
     say,
     dispose: () => {
       disposed = true;
+      doc.off('afterTransaction', onAfterTransaction);
       target?.removeEventListener('keydown', onKeyDown as EventListener, true);
       openListeners.clear();
       stopComments();

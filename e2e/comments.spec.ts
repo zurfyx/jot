@@ -5,6 +5,7 @@ import * as Y from '@y/y';
 import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
 
 import { SCHEMA_VERSION } from '../src/shared/schema';
+import { withFakeModel, type ModelLog } from './fakes';
 import { editor, expect, freshNoteId, openNote, test } from './helpers';
 import { writeRawNote } from './raw-client';
 
@@ -495,4 +496,143 @@ test('read-only and full notes disable comment writes cleanly', async ({ page, b
   await expect(panel.getByTestId('comment-resolve').first()).toBeDisabled();
   await expect(panel.getByTestId('comment-plus-one').first()).toBeDisabled();
   await expect(panel.getByTestId('comment-reply-form')).toHaveCount(0);
+});
+
+test('Ask AI on partially commented inline code preserves valid Markdown and keeps anchor on the commented word', async ({
+  context,
+}) => {
+  const page = await withFakeModel(context, {
+    availability: 'available',
+    reply: 'Execute `npm install` today',
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openNote(page, freshNoteId());
+
+  await editor(page).click();
+  await page.keyboard.type('Run `npm install` now');
+  await expect(editor(page).locator('code')).toHaveText('npm install');
+
+  // Comment only on "install" inside `npm install`.
+  await selectEditorText(page, 'install');
+  await page.getByTestId('selection-comment').click();
+  await page.getByTestId('comment-composer-input').fill('Pin package version?');
+  await page.getByTestId('comment-composer-submit').click();
+  await expect(editor(page).locator('[data-lexical-mark-ids]')).toHaveText('install');
+
+  // Place caret in the paragraph and run Ask AI.
+  await editor(page).getByText('Run').click();
+  await page.getByRole('button', { name: 'Ask AI' }).click();
+  await page.getByTestId('ask-input').fill('rephrase');
+  await page.keyboard.press('Enter');
+
+  await expect(editor(page)).toContainText('Execute npm install today');
+  await expect(editor(page)).not.toContainText('``');
+  await expect(editor(page).locator('code')).toHaveText(['npm ', 'install']);
+  await expect(editor(page).locator('[data-lexical-mark-ids]')).toHaveText('install');
+
+  const log = await page.evaluate(() => (window as unknown as { __ai: ModelLog }).__ai);
+  expect(log.prompts[0]).toContain('Run `npm install` now');
+  expect(log.prompts[0]).not.toContain('``');
+});
+
+test('review regressions: IME Enter, dismissed composer at 1440 & 390, blur to dock, concurrent reply draft, same anchor under wrong filter, ⌘K collapsed caret', async ({
+  context,
+  otherContext,
+}) => {
+  const id = freshNoteId();
+  const ana = await namedPage(context, 'Ana', 1);
+  const bea = await namedPage(otherContext, 'Bea', 3);
+  await ana.setViewportSize({ width: 1440, height: 900 });
+  await bea.setViewportSize({ width: 1440, height: 900 });
+  await openNote(ana, id);
+  await openNote(bea, id);
+
+  await editor(ana).click();
+  await ana.keyboard.type('Alpha beta gamma line.');
+  await expect(editor(bea)).toContainText('Alpha beta gamma line.');
+
+  // 1. Blur from editor to dock keeps the floating Comment chip hidden.
+  await selectEditorText(ana, 'Alpha');
+  await expect(ana.getByTestId('selection-comment')).toBeVisible();
+  await ana.getByTestId('panel-toggle').focus();
+  await expect(ana.getByTestId('selection-comment')).toHaveCount(0);
+
+  // 2. Dismissing composer via panel close at 1440px clears stale draft so Comment chip works again.
+  await selectEditorText(ana, 'Alpha');
+  await ana.getByTestId('selection-comment').click();
+  await expect(ana.getByTestId('comment-composer')).toBeVisible();
+  await ana.getByTestId('panel-close').click();
+  await selectEditorText(ana, 'beta');
+  await expect(ana.getByTestId('selection-comment')).toBeVisible();
+
+  // 3. Same on 390px modal sheet: closing sheet clears stale draft so Comment chip works again.
+  await ana.setViewportSize({ width: 390, height: 844 });
+  await selectEditorText(ana, 'beta');
+  await ana.getByTestId('selection-comment').click();
+  await expect(ana.getByTestId('comment-composer')).toBeVisible();
+  await ana.getByTestId('panel-close').click();
+  await selectEditorText(ana, 'gamma');
+  await expect(ana.getByTestId('selection-comment')).toBeVisible();
+  await ana.setViewportSize({ width: 1440, height: 900 });
+
+  // 4. IME Enter does not submit unfinished new comment or reply.
+  await selectEditorText(ana, 'Alpha');
+  await ana.getByTestId('selection-comment').click();
+  const composerInput = ana.getByTestId('comment-composer-input');
+  await composerInput.fill('日本語');
+  await composerInput.evaluate((el) => {
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'isComposing', { value: true });
+    Object.defineProperty(ev, 'keyCode', { value: 229 });
+    el.dispatchEvent(ev);
+  });
+  await expect(ana.getByTestId('comment-composer')).toBeVisible();
+  await expect(ana.getByTestId('comment-thread')).toHaveCount(0);
+
+  // Submit the real comment now.
+  await ana.getByTestId('comment-composer-submit').click();
+  const anaPanel = ana.getByTestId('side-panel');
+  await expect(anaPanel.getByTestId('comment-thread')).toHaveCount(1);
+  await expect(bea.locator('[data-lexical-mark-ids]')).toContainText('Alpha');
+
+  // IME Enter on reply input must not submit either.
+  const replyInput = anaPanel.getByTestId('comment-reply-input').first();
+  await replyInput.fill('Unfinished reply');
+  await replyInput.evaluate((el) => {
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'isComposing', { value: true });
+    Object.defineProperty(ev, 'keyCode', { value: 229 });
+    el.dispatchEvent(ev);
+  });
+  await expect(anaPanel.getByTestId('comment-message')).toHaveCount(1);
+
+  // 5. Clicking the same anchor while viewing Resolved switches filter back to Open!
+  await anaPanel.getByTestId('comments-filter-resolved').click();
+  await expect(anaPanel.getByTestId('comment-thread')).toHaveCount(0);
+  await editor(ana).locator('[data-lexical-mark-ids]').first().click();
+  await expect(anaPanel.getByTestId('comments-filter-open')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(anaPanel.getByTestId('comment-thread')).toHaveCount(1);
+  // And the unfinished reply text is STILL preserved across filter switches!
+  await expect(anaPanel.getByTestId('comment-reply-input').first()).toHaveValue('Unfinished reply');
+
+  // 6. Concurrent resolution by Bea preserves Ana's unfinished reply when Ana checks Resolved!
+  await bea.getByTestId('panel-toggle').click();
+  await bea.getByTestId('comment-resolve').first().click();
+  await expect(anaPanel.getByTestId('comment-thread')).toHaveCount(0);
+  await anaPanel.getByTestId('comments-filter-resolved').click();
+  await expect(anaPanel.getByTestId('comment-thread')).toHaveCount(1);
+  await expect(anaPanel.getByTestId('comment-reply-input').first()).toHaveValue('Unfinished reply');
+
+  // 7. ⌘K -> Add comment with collapsed caret returns focus to the editor (never <body>).
+  await anaPanel.getByTestId('panel-close').click();
+  await editor(ana).getByText('gamma').click();
+  await ana.keyboard.press('End');
+  await ana.keyboard.press('ControlOrMeta+k');
+  await ana.keyboard.type('Add comment');
+  await ana.keyboard.press('Enter');
+  await expect(ana.getByTestId('comment-status')).toContainText('Select text to comment first.');
+  await expect(editor(ana)).toBeFocused();
 });

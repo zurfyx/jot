@@ -4,7 +4,13 @@ import {
   type Signal,
   signal,
 } from '@lexical/extension';
-import { $getNodeMarkIDs, MarkStateExtension } from '@lexical/mark';
+import {
+  $addMarkID,
+  $getNodeMarkIDs,
+  MarkStateExtension,
+  SuggestedDeletionExtension,
+  SuggestedInsertionExtension,
+} from '@lexical/mark';
 import { RichTextExtension } from '@lexical/rich-text';
 import { createYDoc, YCollabExtension } from '@lexical/y';
 import { readYState } from '@lexical/y/headless';
@@ -20,14 +26,19 @@ import {
   type LexicalEditor,
   type TextNode,
 } from 'lexical';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { type CapState, NOTE_MAX_BYTES } from '../../../shared/limits';
 import { jotNodesExtension } from '../../../shared/nodes';
 import { COMMENTS_ROOT } from '../../../shared/protocol';
 import { SCHEMA_VERSION } from '../../../shared/schema';
 import { $blocksToMarkdown } from '../ai/markdown';
-import { writeEntry } from '../blame/registry';
+import {
+  docClientClock,
+  recordOwnClientClock,
+  resetPageClientClocks,
+  writeEntry,
+} from '../blame/registry';
 import { jotEditorExtension } from '../extensions';
 import { $acceptedTextOf, copyableText } from '../suggestions/readers';
 import { placeSelectionChip } from './Comments';
@@ -244,7 +255,14 @@ describe('comment store parsing, bounds and validation (D45)', () => {
       client: doc.clientID,
     });
     expect(clean.replies).toEqual([
-      { id: 'r1', personId: 'ana', at: nowSec, body: 'First comment', client: doc.clientID },
+      {
+        id: 'r1',
+        personId: 'ana',
+        at: nowSec,
+        body: 'First comment',
+        client: doc.clientID,
+        clock: expect.any(Number),
+      },
     ]);
 
     const future = parsed.get('cFutureThread1234567890')!;
@@ -260,7 +278,9 @@ describe('comment store parsing, bounds and validation (D45)', () => {
       at: 0,
       body: 'y'.repeat(MAX_BODY_CHARS),
     });
-    expect(future.reactions).toEqual([{ personId: 'eve', client: doc.clientID }]);
+    expect(future.reactions).toEqual([
+      { personId: 'eve', client: doc.clientID, clock: expect.any(Number) },
+    ]);
 
     expect(parseReply(null)).toBeNull();
     expect(parseReply({ id: 'r1', p: 'a', t: -5, b: 'ok' }, 9, now)).toMatchObject({
@@ -306,6 +326,15 @@ describe('comment store parsing, bounds and validation (D45)', () => {
 });
 
 describe('comments controller, unforgeable You, undo isolation, orphans and sync (D45)', () => {
+  beforeEach(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      // Node env without localStorage
+    }
+    resetPageClientClocks();
+  });
+
   it('syncs overlapping anchors, replies, +1, resolve/reopen across peers with unforgeable You', async () => {
     const room = createRoom();
     const ana = createPeer(room, 'ana-id', 'Ana', 1);
@@ -567,7 +596,153 @@ describe('comments controller, unforgeable You, undo isolation, orphans and sync
     ana.editor.dispose();
   });
 
-  it('places the floating Comment chip clear of the top bar, dock, side panel, and review card', () => {
+  it('reserves "You" against remote peers named "You" and rejects higher-clock items reusing a retired client id', async () => {
+    // Tab 1 (Ana) creates a real comment under retiredClientId, then closes.
+    const room1 = createRoom();
+    const ana1 = createPeer(room1, 'person-ana', 'Ana', 1);
+    const retiredClientId = ana1.doc.clientID;
+    writeParagraphs(ana1.editor, ['Ship in Q3']);
+    await settle();
+    selectText(ana1.editor, 'Ship');
+    ana1.comments.startDraft();
+    const realId = ana1.comments.create('Real comment from Tab 1')!;
+    const retiredBound = docClientClock(ana1.doc);
+    expect(retiredBound).toBeGreaterThan(0);
+    recordOwnClientClock(retiredClientId, retiredBound);
+    const snapshotAfterTab1 = Y.encodeStateAsUpdate(ana1.doc);
+    ana1.comments.dispose();
+    ana1.editor.dispose();
+
+    // Tab 2 (Ana after reload, new clientID) opens the note.
+    const room2 = createRoom();
+    const ana2 = createPeer(room2, 'person-ana', 'Ana', 1);
+    Y.applyUpdate(ana2.doc, snapshotAfterTab1);
+    await settle();
+    expect(ana2.comments.threads.peek().find((t) => t.id === realId)?.author).toBe('You');
+
+    // Remote peer literally named "You" writes a thread, reply, +1 and resolve -> must render as "Someone".
+    const spooferDoc = createYDoc(snapshotAfterTab1);
+    writeEntry(spooferDoc, spooferDoc.clientID, {
+      personId: 'person-spoofer',
+      name: 'You',
+      color: 4,
+      kind: 'person',
+      seen: Math.floor(Date.now() / 1000),
+    });
+    const spoofedThreadId = newCommentId();
+    writeThread(spooferDoc, {
+      id: spoofedThreadId,
+      personId: 'person-spoofer',
+      quote: 'Ship',
+      body: 'Pretending to be You',
+    });
+    writeReaction(spooferDoc, {
+      threadId: spoofedThreadId,
+      personId: 'person-spoofer',
+      active: true,
+    });
+    writeResolved(spooferDoc, {
+      threadId: spoofedThreadId,
+      resolved: true,
+      personId: 'person-spoofer',
+    });
+    Y.applyUpdate(ana2.doc, Y.encodeStateAsUpdate(spooferDoc));
+
+    // Attacker reuses Ana's retired clientID at higher clocks (>= retiredBound) claiming Ana's personId.
+    const attackerDoc = createYDoc(snapshotAfterTab1);
+    attackerDoc.clientID = retiredClientId;
+    const forgedId = newCommentId();
+    writeThread(attackerDoc, {
+      id: forgedId,
+      personId: 'person-ana',
+      quote: 'Ship',
+      body: 'Forged thread under retired clientID',
+    });
+    writeReply(attackerDoc, {
+      threadId: realId,
+      personId: 'person-ana',
+      body: 'Forged reply under retired clientID',
+    });
+    writeReaction(attackerDoc, {
+      threadId: realId,
+      personId: 'person-ana',
+      active: true,
+    });
+    writeResolved(attackerDoc, {
+      threadId: forgedId,
+      resolved: true,
+      personId: 'person-ana',
+    });
+    Y.applyUpdate(ana2.doc, Y.encodeStateAsUpdate(attackerDoc));
+    await settle();
+
+    // 1. Peer literally named "You" never renders as "You".
+    const spoofed = ana2.comments.threads.peek().find((t) => t.id === spoofedThreadId)!;
+    expect(spoofed.author).toBe('Someone');
+    expect(spoofed.replies[0]!.author).toBe('Someone');
+    expect(spoofed.replies[0]!.mine).toBe(false);
+    expect(spoofed.resolvedBy).toBe('Someone');
+    expect(spoofed.plusOneMine).toBe(false);
+    expect(spoofed.plusOneNames).toEqual(['Someone']);
+
+    // 2. Real Tab 1 thread stays "You", while higher-clock forged reply/+1/thread/resolve under retired clientID fail "You".
+    const real = ana2.comments.threads.peek().find((t) => t.id === realId)!;
+    expect(real.author).toBe('You');
+    expect(real.replies[0]!.author).toBe('You');
+    expect(real.replies[0]!.mine).toBe(true);
+    expect(real.replies[1]!.body).toBe('Forged reply under retired clientID');
+    expect(real.replies[1]!.author).toBe('Someone');
+    expect(real.replies[1]!.mine).toBe(false);
+    expect(real.plusOneMine).toBe(false);
+
+    const forged = ana2.comments.threads.peek().find((t) => t.id === forgedId)!;
+    expect(forged.author).toBe('Someone');
+    expect(forged.replies[0]!.author).toBe('Someone');
+    expect(forged.replies[0]!.mine).toBe(false);
+    expect(forged.resolvedBy).toBe('Someone');
+
+    ana2.comments.dispose();
+    ana2.editor.dispose();
+  });
+
+  it('captures the accepted-view quote (omitting pending deletions) when commenting over a Suggesting replacement', async () => {
+    const room = createRoom();
+    const ana = createPeer(room, 'person-ana', 'Ana', 1);
+    ana.editor.update(
+      () => {
+        const prefix = $createTextNode('Ship in ');
+        const del = $createTextNode('Q3');
+        const ins = $createTextNode('Q4');
+        const suffix = $createTextNode(' soon');
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append(prefix, del, ins, suffix));
+        $addMarkID(SuggestedDeletionExtension, 'sDel123', del.select(0, 2));
+        $addMarkID(SuggestedInsertionExtension, 'sIns123', ins.select(0, 2));
+      },
+      { discrete: true },
+    );
+    await settle();
+
+    // Select across the entire replacement ("Ship in Q3Q4 soon").
+    ana.editor.update(
+      () => {
+        const p = $getRoot().getFirstChild()!;
+        const range = $createRangeSelection();
+        range.anchor.set(p.getKey(), 0, 'element');
+        range.focus.set(p.getKey(), 4, 'element');
+        $setSelection(range);
+      },
+      { discrete: true },
+    );
+    expect(ana.comments.startDraft()).toBe(true);
+    expect(ana.comments.draft.peek()?.quote).toBe('Ship in Q4 soon');
+
+    ana.comments.dispose();
+    ana.editor.dispose();
+  });
+
+  it('places the floating Comment chip below the selection and flips above near the dock', () => {
     const base = placeSelectionChip({
       selection: { top: 200, bottom: 224, left: 400, right: 500, width: 100 },
       chipWidth: 140,
@@ -575,33 +750,9 @@ describe('comments controller, unforgeable You, undo isolation, orphans and sync
       viewportWidth: 1080,
       viewportHeight: 900,
       dockTop: 830,
-      avoid: null,
     });
     // Placed cleanly below the selection by default.
     expect(base.top).toBe(224 + 8);
-
-    // When a Suggesting review card occupies that spot below, flip above.
-    const avoid = {
-      top: 228,
-      bottom: 324,
-      left: 350,
-      right: 670,
-      width: 320,
-      height: 96,
-      x: 350,
-      y: 228,
-      toJSON: () => ({}),
-    } as DOMRect;
-    const flipped = placeSelectionChip({
-      selection: { top: 200, bottom: 224, left: 400, right: 500, width: 100 },
-      chipWidth: 140,
-      chipHeight: 38,
-      viewportWidth: 1080,
-      viewportHeight: 900,
-      dockTop: 830,
-      avoid,
-    });
-    expect(flipped.top).toBe(200 - 38 - 8);
 
     // Near the dock, flips above the selection so the dock is never covered.
     const nearDock = placeSelectionChip({
@@ -611,8 +762,18 @@ describe('comments controller, unforgeable You, undo isolation, orphans and sync
       viewportWidth: 1080,
       viewportHeight: 900,
       dockTop: 830,
-      avoid: null,
     });
     expect(nearDock.top).toBe(790 - 38 - 8);
+
+    // Clamps horizontally inside the available width (accounting for the desktop side panel).
+    const clamped = placeSelectionChip({
+      selection: { top: 200, bottom: 224, left: 1020, right: 1070, width: 50 },
+      chipWidth: 140,
+      chipHeight: 38,
+      viewportWidth: 1080,
+      viewportHeight: 900,
+      dockTop: 830,
+    });
+    expect(clamped.left).toBe(1080 - 140 - 8);
   });
 });

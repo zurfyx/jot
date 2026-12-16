@@ -460,11 +460,12 @@ waiting, the save state, the fence and "merged".
     retaining anchors for reopen), sorts anchored threads in document order with orphaned
     threads flagged when all anchor leaves vanish, gates writes on editability and cap room,
     and binds `⌘⌥M` / `Ctrl+Alt+M` (AltGr-safe, blocked while the modal sheet or ⌘K is open).
-  - `Comments.tsx`: `CommentsSurface` (floating selection "Comment" button placed clear of the
-    top bar, dock, side panel and Suggesting review card; hides on collapse, blur, Ask AI and
-    Suggesting refusal; editor mark click -> open thread; `::highlight(jot-comment-active)` for
-    the focused thread; status notices) and `CommentsTab` rendered first inside `SidePanel.tsx`
-    (`Comments · Suggestions · AI`).
+  - `Comments.tsx`: `CommentsSurface` (floating selection "Comment" button placed below the
+    selection and flipping above near the dock; hides on collapse, blur, menus, dialogs, modal
+    sheet, Ask AI, Suggesting's review card and refusals; editor mark click -> open thread;
+    `::highlight(jot-comment-active)` for the focused thread; status notices) and `CommentsTab`
+    rendered first inside `SidePanel.tsx` (`Comments · Suggestions · AI`), keeping unfinished
+    reply drafts keyed by thread id across filter switches and concurrent resolution.
 - `blame/` (D19), all in the browser:
   - `registry.ts`: the `jot-people` root. `trackLocalPerson` writes this tab's entry
     (person id, name, colour, kind, last seen) on its first local edit, an insert or a

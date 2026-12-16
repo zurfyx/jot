@@ -86,6 +86,8 @@ describe('the code blocks', () => {
     expect(SNIPPETS.contentMap.code).toContain('createContentAttribute');
     expect(SNIPPETS.computeBlame.code).toContain('createAttributionsRenderer');
     expect(SNIPPETS.computeDecision.code).toContain('editYState(');
+    expect(SNIPPETS.writeThread.code).toContain('doc.transact(');
+    expect(SNIPPETS.writeThread.code).toContain('COMMENTS_ORIGIN');
     expect(SNIPPETS.prepareNote.code).toContain("writers: 'gone'");
     expect(SNIPPETS.roomUpdate.href).toMatch(/room\.ts#L\d+-L\d+$/);
     expect(SNIPPETS.quickStart.href).toBe(sourceUrl('src/docs/snippets/quick-start.ts'));

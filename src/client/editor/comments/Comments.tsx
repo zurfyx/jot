@@ -54,14 +54,7 @@ interface ChipBox {
   left: number;
 }
 
-function overlaps(
-  a: { top: number; bottom: number; left: number; right: number },
-  b: DOMRect,
-): boolean {
-  return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
-}
-
-/** Places the floating Comment chip clear of the top bar, dock, side panel, and Suggesting card. */
+/** Places the floating Comment chip below the selection (flipping above near the dock). */
 export function placeSelectionChip({
   selection,
   chipWidth,
@@ -69,7 +62,6 @@ export function placeSelectionChip({
   viewportWidth,
   viewportHeight,
   dockTop,
-  avoid,
 }: {
   selection: { top: number; bottom: number; left: number; right: number; width: number };
   chipWidth: number;
@@ -77,11 +69,12 @@ export function placeSelectionChip({
   viewportWidth: number;
   viewportHeight: number;
   dockTop: number;
-  avoid: DOMRect | null;
 }): ChipBox {
   const maxLeft = Math.max(EDGE, viewportWidth - chipWidth - EDGE);
-  const clampLeft = (x: number) => Math.max(EDGE, Math.min(x, maxLeft));
-  const centeredLeft = clampLeft(selection.left + selection.width / 2 - chipWidth / 2);
+  const centeredLeft = Math.max(
+    EDGE,
+    Math.min(selection.left + selection.width / 2 - chipWidth / 2, maxLeft),
+  );
   const bottomLimit = Math.min(viewportHeight - EDGE, dockTop - GAP);
 
   const aboveTop = selection.top - chipHeight - GAP;
@@ -90,43 +83,14 @@ export function placeSelectionChip({
   const fitsAbove = aboveTop >= TOP_BAR;
   const fitsBelow = belowTop + chipHeight <= bottomLimit;
 
-  const boxAt = (top: number, left: number) => ({
-    top,
-    bottom: top + chipHeight,
-    left,
-    right: left + chipWidth,
-  });
-
-  const candidates: ChipBox[] = [];
   // Prefer below the selection: clear of the previous line (e.g. a title) and
   // clear of native touch callouts that appear above selected text on phones.
-  if (fitsBelow) {
-    candidates.push({ top: belowTop, left: centeredLeft });
-  }
-  if (fitsAbove) {
-    candidates.push({ top: aboveTop, left: centeredLeft });
-  }
-  if (avoid !== null) {
-    // Also try shifting horizontally away from a review card beside the selection.
-    const leftOfCard = clampLeft(avoid.left - chipWidth - GAP);
-    const rightOfCard = clampLeft(avoid.right + GAP);
-    for (const top of [belowTop, aboveTop]) {
-      if (top >= TOP_BAR && top + chipHeight <= bottomLimit) {
-        candidates.push({ top, left: leftOfCard }, { top, left: rightOfCard });
-      }
-    }
-  }
-  for (const candidate of candidates) {
-    if (avoid === null || !overlaps(boxAt(candidate.top, candidate.left), avoid)) {
-      return candidate;
-    }
-  }
-  const fallbackTop = fitsBelow
+  const top = fitsBelow
     ? belowTop
     : fitsAbove
       ? aboveTop
       : Math.max(TOP_BAR, Math.min(belowTop, bottomLimit - chipHeight));
-  return { top: fallbackTop, left: centeredLeft };
+  return { top, left: centeredLeft };
 }
 
 const fadeIn = stylex.keyframes({ from: { opacity: 0 } });
@@ -236,25 +200,30 @@ export function CommentsSurface({ session }: { session: NoteSession }) {
       setChipPos(null);
       return;
     }
-    // Step out of the way whenever a dock menu, dialog, modal sheet, Ask AI, or
-    // Suggesting review card is open (⌘⌥M and ⌘K → Add comment still work).
+    // Step out of the way whenever a dock menu, dialog, modal sheet, or
+    // Suggesting review card is open (Ask AI is gated by `canComment`; ⌘⌥M and
+    // ⌘K → Add comment still work).
     if (
       document.querySelector(
-        `[data-side-panel="sheet"], [data-command-scrim], [role="menu"], [role="dialog"], [data-testid="ask-panel"], #${SUGGESTION_CARD_ID}`,
+        `[data-side-panel="sheet"], [data-command-scrim], [role="menu"], [role="dialog"], #${SUGGESTION_CARD_ID}`,
       ) !== null
     ) {
       setChipPos(null);
       return;
     }
     const root = editor.getRootElement();
-    const sel = window.getSelection();
+    const active = document.activeElement;
+    // Keep the chip hidden whenever focus is outside the editor (e.g. blurred to the dock).
     if (
       root === null ||
-      sel === null ||
-      sel.isCollapsed ||
-      sel.rangeCount === 0 ||
-      sel.toString().trim() === ''
+      active === null ||
+      (!root.contains(active) && !(chipRef.current?.contains(active) ?? false))
     ) {
+      setChipPos(null);
+      return;
+    }
+    const sel = window.getSelection();
+    if (sel === null || sel.isCollapsed || sel.rangeCount === 0 || sel.toString().trim() === '') {
       setChipPos(null);
       return;
     }
@@ -269,8 +238,6 @@ export function CommentsSurface({ session }: { session: NoteSession }) {
       return;
     }
     const dockRect = document.querySelector('[data-dock]')?.getBoundingClientRect();
-    const cardEl = document.getElementById(SUGGESTION_CARD_ID);
-    const avoid = cardEl !== null ? cardEl.getBoundingClientRect() : null;
     const chipWidth = chipRef.current?.offsetWidth ?? 138;
     const chipHeight = chipRef.current?.offsetHeight ?? 38;
     const availableWidth = document.documentElement.clientWidth - (desktopPanel ? PANEL_WIDTH : 0);
@@ -281,7 +248,6 @@ export function CommentsSurface({ session }: { session: NoteSession }) {
       viewportWidth: availableWidth,
       viewportHeight: window.innerHeight,
       dockTop: dockRect?.top ?? window.innerHeight,
-      avoid,
     });
     setChipPos((prev) =>
       prev !== null && Math.abs(prev.top - next.top) < 1 && Math.abs(prev.left - next.left) < 1
@@ -810,16 +776,20 @@ export function CommentsTab({
   const threads = useSignal(comments.threads);
   const draft = useSignal(comments.draft);
   const focusedId = useSignal(comments.focusedId);
+  const focusSeq = useSignal(comments.focusSeq);
   const editable = useEditable(session.editor);
   const cap = useSignal(session.cap);
   const canWrite = editable && cap !== 'full';
 
   const [filter, setFilter] = useState<'open' | 'resolved'>('open');
-  const [seenFocused, setSeenFocused] = useState<string | null>(focusedId);
+  const [seenFocusSeq, setSeenFocusSeq] = useState(focusSeq);
+  // Keep unfinished replies keyed by thread id above the filtered list so
+  // concurrent resolution/reopen never discards a reply in progress.
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const threadRefs = useRef<Map<string, HTMLLIElement>>(new Map());
 
-  if (seenFocused !== focusedId) {
-    setSeenFocused(focusedId);
+  if (seenFocusSeq !== focusSeq) {
+    setSeenFocusSeq(focusSeq);
     if (focusedId !== null) {
       const target = threads.find((t) => t.id === focusedId);
       if (target !== undefined) {
@@ -849,7 +819,7 @@ export function CommentsTab({
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       element.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' });
     }
-  }, [focusedId, activeFilter]);
+  }, [focusedId, focusSeq, activeFilter]);
 
   return (
     <section {...stylex.props(tabStyles.section)} data-testid="panel-comments-section">
@@ -925,6 +895,20 @@ export function CommentsTab({
                   threadRefs.current.set(thread.id, el);
                 }
               }}
+              replyText={replyDrafts[thread.id] ?? ''}
+              onReplyTextChange={(value) =>
+                setReplyDrafts((prev) => {
+                  if (value === '') {
+                    if (!(thread.id in prev)) {
+                      return prev;
+                    }
+                    const next = { ...prev };
+                    delete next[thread.id];
+                    return next;
+                  }
+                  return { ...prev, [thread.id]: value };
+                })
+              }
               onFocus={() => comments.setFocused(thread.id)}
               onJump={() => {
                 comments.jumpToAnchor(thread.id);
@@ -970,6 +954,9 @@ function CommentComposer({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -1036,6 +1023,8 @@ function CommentThreadCard({
   focused,
   canWrite,
   desktop,
+  replyText,
+  onReplyTextChange,
   setRef,
   onFocus,
   onJump,
@@ -1047,6 +1036,8 @@ function CommentThreadCard({
   focused: boolean;
   canWrite: boolean;
   desktop: boolean;
+  replyText: string;
+  onReplyTextChange: (value: string) => void;
   setRef: (element: HTMLLIElement | null) => void;
   onFocus: () => void;
   onJump: () => void;
@@ -1054,7 +1045,6 @@ function CommentThreadCard({
   onTogglePlusOne: () => void;
   onResolve: (resolved: boolean) => void;
 }) {
-  const [replyText, setReplyText] = useState('');
   const [replyFocused, setReplyFocused] = useState(false);
 
   const submitReply = (event: FormEvent) => {
@@ -1063,7 +1053,7 @@ function CommentThreadCard({
       return;
     }
     if (onReply(replyText)) {
-      setReplyText('');
+      onReplyTextChange('');
     }
   };
 
@@ -1183,7 +1173,15 @@ function CommentThreadCard({
             placeholder="Reply…"
             aria-label="Reply"
             data-testid="comment-reply-input"
-            onChange={(event) => setReplyText(event.target.value)}
+            onChange={(event) => onReplyTextChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                (event.nativeEvent.isComposing || event.keyCode === 229)
+              ) {
+                event.preventDefault();
+              }
+            }}
             onFocus={() => {
               setReplyFocused(true);
               onFocus();

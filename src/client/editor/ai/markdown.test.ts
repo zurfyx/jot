@@ -2,6 +2,7 @@ import { buildEditorFromExtensions } from '@lexical/extension';
 import { $createCodeNode } from '@lexical/code-core';
 import { $isLinkNode } from '@lexical/link';
 import { $createListItemNode, $createListNode, $isListNode, type ListNode } from '@lexical/list';
+import { $addMarkID, $getNodeMarkIDs, MarkStateExtension } from '@lexical/mark';
 import { $createHeadingNode } from '@lexical/rich-text';
 import { $createTableNodeWithDimensions } from '@lexical/table';
 import {
@@ -284,5 +285,55 @@ describe('Ask AI Markdown', () => {
     // A fence inside the reply stays.
     expect(cleanReply('Intro\n\n```\ncode\n```')).toBe('Intro\n\n```\ncode\n```');
     expect(cleanReply('x'.repeat(MAX_REPLY + 10))).toHaveLength(MAX_REPLY);
+  });
+
+  it('coalesces split inline-code runs when exporting Markdown and preserves comment anchors across Ask AI rewrites', () => {
+    const editor = createEditor();
+    const commentId = 'cInlineCodeComment12345';
+    update(editor, () => {
+      const prefix = $createTextNode('Run ');
+      const code = $createTextNode('npm install').toggleFormat('code');
+      const suffix = $createTextNode(' now');
+      const paragraph = $createParagraphNode().append(prefix, code, suffix);
+      $getRoot().clear().append(paragraph);
+
+      // Comment on just "install" inside `npm install` (splits the inline-code TextNode).
+      const range = code.select(4, 11);
+      $addMarkID(commentId, range);
+    });
+
+    // Export inside read-only `getEditorState().read()` (where no active editor is bound, as Ask AI calls it).
+    const exported = editor.getEditorState().read(() => $blocksToMarkdown([children()[0]!]));
+
+    const result = update(editor, () => {
+      const paragraph = children()[0]!;
+      // Unchanged reply must keep exact inline code and keep the anchor on "install".
+      $replaceBlocks([paragraph], exported);
+      const afterUnchanged = paragraph.getAllTextNodes().map((node) => ({
+        text: node.getTextContent(),
+        code: node.hasFormat('code'),
+        marks: $getNodeMarkIDs(MarkStateExtension, node),
+      }));
+      const exportedAfterUnchanged = $blocksToMarkdown([paragraph]);
+
+      // Rewriting words outside the anchor must keep the anchor locked to "install".
+      $replaceBlocks([paragraph], 'Execute `npm install` today');
+      const afterEdit = paragraph.getAllTextNodes().map((node) => ({
+        text: node.getTextContent(),
+        code: node.hasFormat('code'),
+        marks: $getNodeMarkIDs(MarkStateExtension, node),
+      }));
+      return { exported, exportedAfterUnchanged, afterUnchanged, afterEdit };
+    });
+
+    expect(result.exported).toBe('Run `npm install` now');
+    expect(result.exportedAfterUnchanged).toBe('Run `npm install` now');
+    expect(result.afterUnchanged.filter((n) => n.marks.includes(commentId))).toEqual([
+      { text: 'install', code: true, marks: [commentId] },
+    ]);
+    expect(result.afterEdit.map((n) => n.text).join('')).toBe('Execute npm install today');
+    expect(result.afterEdit.filter((n) => n.marks.includes(commentId))).toEqual([
+      { text: 'install', code: true, marks: [commentId] },
+    ]);
   });
 });

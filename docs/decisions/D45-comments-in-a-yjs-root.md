@@ -42,9 +42,15 @@ collaborative document stops being the right home for application state.
     retrying or double-tapping keeps count 1; tapping again removes the key).
   - **Trust and validation (D19, D39).** Every field is parsed defensively on read: malformed
     records are skipped without crashing, timestamps more than five minutes in the future read
-    as unknown (`0`), and an author, reply, resolver or `+1` reads as `"You"` only when the
-    person id matches this browser AND the Yjs item's writer `client` belongs to this browser's
-    own client ids.
+    as unknown (`0`), the display name `"You"` is reserved (remote peers named `"You"` render as
+    `"Someone"`), and an author, reply, resolver or `+1` reads as `"You"` only when the person
+    id matches this browser AND the Yjs item's `(client, clock)` falls strictly below the
+    maximum clock this browser locally wrote under that client id (so a stranger reusing a
+    publicly visible retired client id at higher clocks fails the check). Under D02 there are no
+    accounts or cryptographic signatures, so this is a best-effort client-side guard rather than
+    cryptographic authorship: a malicious peer who tampers with existing Yjs state or rewrites
+    below a previously recorded bound in a forked state cannot be stopped without server-verified
+    identities.
   - **Undo isolation.** Creating a comment wraps both `$addMarkID` and the `jot-comments`
     thread write in one `doc.transact(..., COMMENTS_ORIGIN)` transaction; replies, reactions,
     and resolve/reopen also use `COMMENTS_ORIGIN`. `@lexical/y`'s `UndoManager` tracks only the
@@ -52,7 +58,12 @@ collaborative document stops being the right home for application state.
   - **Orphaned anchors and D34 recovery.** If commented text is deleted (or becomes D34
     leftovers), the thread stays visible in the Comments tab with its saved quote and a quiet
     "Original text removed" label, and remains replyable, reactable, and resolvable. Undoing
-    the deletion restores the leaves and un-orphans the thread automatically.
+    the deletion restores the leaves and un-orphans the thread automatically. Across a D34
+    generation change, `recoverIntoNote` replays un-synced `jot-comments` threads, replies,
+    reactions and resolution flips into the new generation (re-attaching to surviving `markIds`
+    anchors or landing as orphaned threads with their saved quote), and never marks a capture
+    resolved or deletes it while un-recovered comment data remains (e.g. on a read-only or full
+    note).
   - **Cap and read-only bounds (D05).** Comment writes check `editor.isEditable()`, `cap`, and
     byte headroom against `NOTE_MAX_BYTES` before writing, and disable comment actions cleanly
     when a note is read only or full.
@@ -75,7 +86,9 @@ collaborative document stops being the right home for application state.
 
 - Comments count toward a note's 2 MB cap and expire with the note after 90 days (D05, D06).
 - Because anyone with the link can write to the Yjs document (D02), jot makes no promise of
-  per-comment ownership or moderation: defensive parsing prevents crashes, future-timestamp
-  clamping prevents ordering abuse, and client-id verification keeps `"You"` unforgeable.
+  per-comment ownership, cryptographic attribution, or moderation: defensive parsing prevents
+  crashes, future-timestamp clamping prevents ordering abuse, reserving `"You"` and checking
+  locally recorded `(clientID, maxClock)` bounds block casual spoofing and retired-client-id
+  append forgery within D02's non-cryptographic model.
 - `/docs/comments` teaches both the `@lexical/mark` anchor pattern and the two-tier storage
   boundary directly to Lexical developers.

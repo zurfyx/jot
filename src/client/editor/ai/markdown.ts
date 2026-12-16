@@ -5,6 +5,7 @@
  * page's editor and jot AI's own editor both use them, on the same blocks
  * (found through a Yjs cursor, so in each editor's own node keys).
  */
+import { buildEditorFromExtensions } from '@lexical/extension';
 import {
   $getNodeMarkIDs,
   SuggestedDeletionExtension,
@@ -12,6 +13,7 @@ import {
 } from '@lexical/mark';
 import {
   $convertSelectionToMarkdownString,
+  $convertToMarkdownString,
   $generateNodesFromMarkdownString,
 } from '@lexical/markdown';
 import { $isLinkNode } from '@lexical/link';
@@ -23,15 +25,20 @@ import {
   $isElementNode,
   $isRootNode,
   $isTextNode,
+  defineExtension,
   type ElementNode,
+  type LexicalEditor,
   type LexicalNode,
   type PointType,
+  type SerializedLexicalNode,
+  type SerializedTextNode,
   type TextNode,
 } from 'lexical';
 
 import { normalizeLinkUrl } from '../../../shared/links';
+import { jotNodesExtension } from '../../../shared/nodes';
 import { MARKDOWN_TRANSFORMERS } from '../extensions';
-import { $applyTextDiff } from './textDiff';
+import { diffWords } from './textDiff';
 
 /**
  * A hard ceiling on the passage, in characters. The real limit is the model's
@@ -144,12 +151,108 @@ function $holdsSuggestion(block: ElementNode): boolean {
   return false;
 }
 
+function $sameTextStyle(a: TextNode, b: TextNode): boolean {
+  return (
+    a.getType() === 'text' &&
+    b.getType() === 'text' &&
+    a.getFormat() === b.getFormat() &&
+    a.getStyle() === b.getStyle() &&
+    a.getDetail() === b.getDetail() &&
+    a.getMode() === b.getMode()
+  );
+}
+
+/** True when any inline-code run is split across adjacent equivalent text nodes (e.g. by a comment mark). */
+function $hasSplitInlineCode(node: LexicalNode): boolean {
+  if (!$isElementNode(node)) {
+    return false;
+  }
+  const children = node.getChildren();
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i]!;
+    const next = children[i + 1];
+    if (
+      $isTextNode(child) &&
+      next !== undefined &&
+      $isTextNode(next) &&
+      child.hasFormat('code') &&
+      $sameTextStyle(child, next)
+    ) {
+      return true;
+    }
+    if ($hasSplitInlineCode(child)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Serializes `node`, coalescing adjacent format-equivalent text runs (ignoring NodeState like `markIds`). */
+function $exportCoalesced(node: LexicalNode): SerializedLexicalNode {
+  const json = node.getLatest().exportJSON() as SerializedLexicalNode & {
+    children?: SerializedLexicalNode[];
+    $?: unknown;
+  };
+  delete json.$;
+  if ($isElementNode(node)) {
+    const out: SerializedLexicalNode[] = [];
+    for (const child of node.getChildren()) {
+      const serialized = $exportCoalesced(child);
+      const prev = out[out.length - 1];
+      if (
+        prev !== undefined &&
+        prev.type === 'text' &&
+        serialized.type === 'text' &&
+        (prev as SerializedTextNode).format === (serialized as SerializedTextNode).format &&
+        (prev as SerializedTextNode).style === (serialized as SerializedTextNode).style &&
+        (prev as SerializedTextNode).detail === (serialized as SerializedTextNode).detail &&
+        (prev as SerializedTextNode).mode === (serialized as SerializedTextNode).mode
+      ) {
+        (prev as SerializedTextNode).text += (serialized as SerializedTextNode).text;
+      } else {
+        out.push(serialized);
+      }
+    }
+    json.children = out;
+  }
+  return json;
+}
+
+let coalescingEditor: LexicalEditor | null = null;
+
+function markdownExportEditor(): LexicalEditor {
+  if (coalescingEditor === null) {
+    coalescingEditor = buildEditorFromExtensions(
+      defineExtension({ name: 'jot/ai-markdown-export', dependencies: [jotNodesExtension] }),
+    );
+  }
+  return coalescingEditor;
+}
+
 /** The blocks as Markdown, whole (the selection inside them doesn't matter). */
 export function $blocksToMarkdown(blocks: readonly ElementNode[]): string {
   const first = blocks[0];
   const last = blocks[blocks.length - 1];
   if (first === undefined || last === undefined) {
     return '';
+  }
+  if (blocks.some($hasSplitInlineCode)) {
+    // `@lexical/markdown` fences each inline-code TextNode separately; coalesce
+    // adjacent equivalent runs (split by `markIds`) in a cached headless editor
+    // so `` `npm install` `` never exports as `` `npm ``install` ``, even when
+    // called inside `editorState.read()` where no active editor is bound.
+    const serialized = {
+      root: {
+        type: 'root',
+        version: 1,
+        direction: null,
+        format: '',
+        indent: 0,
+        children: blocks.map($exportCoalesced),
+      },
+    };
+    const temp = markdownExportEditor().parseEditorState(JSON.stringify(serialized));
+    return temp.read(() => $convertToMarkdownString(MARKDOWN_TRANSFORMERS).trim());
   }
   // A selection over the blocks, start to end, only to export them: it is
   // never set on the editor.
@@ -286,35 +389,113 @@ function $canRewrite(old: ElementNode, fresh: ElementNode): boolean {
 }
 
 /**
- * Writes parsed block `fresh` into old block `old`, which it then equals: the
- * old text nodes take the new text, formats and styles (extra new ones are
- * appended, extra old ones removed). The new text goes in as exact splices,
- * one per changed run of words ($applyTextDiff). Why: @lexical/y keeps the
- * identity of the characters a splice leaves, so blame keeps crediting their
- * writer and a peer's concurrent edit inside them stays where it was made; a
- * text set whole is recorded as before and after only, so the binding guesses
- * one changed stretch from the first change to the last, and a block made
- * again holds only new text, so jot AI would be credited with the whole
- * passage.
+ * Writes parsed block `fresh` into old block `old` by character offset:
+ * word-level diff hunks (`diffWords`) splice directly into the covering old
+ * text nodes (preserving character identities for blame, concurrent peer
+ * edits, and `@lexical/mark` comment anchors even when comments split one
+ * formatted run across multiple text nodes), then format/style/detail/mode
+ * align with `fresh` by splitting only at format boundaries.
  */
 function $rewrite(old: ElementNode, fresh: ElementNode): void {
   const olds = plainTextChildren(old)!;
   const freshes = plainTextChildren(fresh)!;
   old.setFormat(fresh.getFormatType());
   old.setIndent(fresh.getIndent());
-  freshes.forEach((text, i) => {
-    const target = olds[i];
-    if (target === undefined) {
-      old.append(text);
-      return;
+
+  const oldText = olds.map((node) => node.getTextContent()).join('');
+  const newText = freshes.map((node) => node.getTextContent()).join('');
+  const hunks = diffWords(oldText, newText);
+
+  if (hunks.length > 0) {
+    const offsets: { start: number; end: number }[] = [];
+    let pos = 0;
+    for (const node of olds) {
+      const len = node.getTextContentSize();
+      offsets.push({ start: pos, end: pos + len });
+      pos += len;
     }
-    $applyTextDiff(target, text.getTextContent());
-    target.setFormat(text.getFormat());
-    target.setStyle(text.getStyle());
-    target.setDetail(text.getDetail());
-    target.setMode(text.getMode());
-  });
-  for (const extra of olds.slice(freshes.length)) {
-    extra.remove();
+    for (let h = hunks.length - 1; h >= 0; h--) {
+      const { start, end, text: inserted } = hunks[h]!;
+      if (start === end) {
+        let idx = olds.findIndex((_, i) => start >= offsets[i]!.start && start <= offsets[i]!.end);
+        if (idx < 0) {
+          idx = olds.length - 1;
+        }
+        const target = olds[idx]!;
+        target.spliceText(start - offsets[idx]!.start, 0, inserted, false);
+      } else {
+        let insertedDone = false;
+        for (let i = olds.length - 1; i >= 0; i--) {
+          const seg = offsets[i]!;
+          if (seg.end <= start || seg.start >= end) {
+            continue;
+          }
+          const localStart = Math.max(0, start - seg.start);
+          const localEnd = Math.min(seg.end - seg.start, end - seg.start);
+          const delCount = localEnd - localStart;
+          const isFirst = seg.start <= start;
+          const textToInsert = isFirst && !insertedDone ? inserted : '';
+          if (isFirst) {
+            insertedDone = true;
+          }
+          const node = olds[i]!;
+          if (delCount === node.getTextContentSize() && textToInsert === '') {
+            node.remove();
+          } else {
+            node.spliceText(localStart, delCount, textToInsert, false);
+          }
+        }
+      }
+    }
+  }
+
+  // Align formats, styles, details and modes to `freshes` by character offset;
+  // `splitText` clones `markIds` NodeState cleanly onto both halves.
+  let freshIdx = 0;
+  let freshOffset = 0;
+  let current = old.getFirstChild();
+  while (current !== null && freshIdx < freshes.length) {
+    if (!$isTextNode(current)) {
+      current = current.getNextSibling();
+      continue;
+    }
+    const freshNode = freshes[freshIdx]!;
+    const freshRemaining = freshNode.getTextContentSize() - freshOffset;
+    if (freshRemaining <= 0) {
+      freshIdx++;
+      freshOffset = 0;
+      continue;
+    }
+    const curLen = current.getTextContentSize();
+    if (curLen === 0) {
+      const next = current.getNextSibling();
+      current.remove();
+      current = next;
+      continue;
+    }
+    let slice: TextNode = current;
+    if (curLen > freshRemaining) {
+      const [left] = current.splitText(freshRemaining);
+      slice = left!;
+    }
+    const sliceLen = slice.getTextContentSize();
+    if (slice.getFormat() !== freshNode.getFormat()) {
+      slice.setFormat(freshNode.getFormat());
+    }
+    if (slice.getStyle() !== freshNode.getStyle()) {
+      slice.setStyle(freshNode.getStyle());
+    }
+    if (slice.getDetail() !== freshNode.getDetail()) {
+      slice.setDetail(freshNode.getDetail());
+    }
+    if (slice.getMode() !== freshNode.getMode()) {
+      slice.setMode(freshNode.getMode());
+    }
+    freshOffset += sliceLen;
+    if (freshOffset >= freshNode.getTextContentSize()) {
+      freshIdx++;
+      freshOffset = 0;
+    }
+    current = slice.getNextSibling();
   }
 }

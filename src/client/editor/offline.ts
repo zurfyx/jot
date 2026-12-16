@@ -32,6 +32,8 @@ import * as Y from '@y/y';
 import { jotNodesExtension } from '../../shared/nodes';
 import { LEFTOVERS_ROOT } from '../../shared/protocol';
 import { SCHEMA_VERSION } from '../../shared/schema';
+import { docClientClock, localPersonId, recordOwnClientClock } from './blame/registry';
+import { hasUnrecoveredComments, recoverOfflineComments } from './comments/store';
 
 /**
  * Always `replay` where the browser has a store (D38: no flag). A note's
@@ -474,12 +476,41 @@ export async function recoverIntoNote(input: {
   let wrote = false;
   let activeCapture: string | null = null;
   const skippedWritten = new Set<string>();
+  const seenCaptures = new Map<string, YOfflineCapture>(
+    before.value.map((capture) => [capture.id, capture]),
+  );
+  const unrecoveredComments = new Set<string>();
+  const recoverCommentsFor = (
+    capture: YOfflineCapture,
+  ): { recovered: number; unrecovered: boolean } => {
+    if (!hasUnrecoveredComments(capture, doc)) {
+      return { recovered: 0, unrecovered: false };
+    }
+    if (!mayWrite) {
+      unrecoveredComments.add(capture.id);
+      return { recovered: 0, unrecovered: true };
+    }
+    const outcome = recoverOfflineComments(capture, doc, localPersonId());
+    if (outcome.recovered > 0) {
+      recordOwnClientClock(doc.clientID, docClientClock(doc));
+    }
+    if (outcome.hadUnrecovered) {
+      unrecoveredComments.add(capture.id);
+      return { recovered: outcome.recovered, unrecovered: true };
+    }
+    return { recovered: outcome.recovered, unrecovered: false };
+  };
   const wrap = OFFLINE_LEFTOVERS.wrap;
   const watched = new Proxy(store, {
     get(target, name, receiver) {
       if (name === 'captures') {
         return async (captureKey: string) => {
           const listed = await target.captures(captureKey);
+          if (listed.ok) {
+            for (const each of listed.value) {
+              seenCaptures.set(each.id, each);
+            }
+          }
           if (activeCapture === null) {
             return listed;
           }
@@ -526,17 +557,73 @@ export async function recoverIntoNote(input: {
       }
       if (name === 'putCapture') {
         return (capture: YOfflineCapture) => {
-          if (wrote && capture.resolved !== undefined && capture.id === activeCapture) {
-            recordWritten(doc, [capture]);
+          seenCaptures.set(capture.id, capture);
+          let toStore = capture;
+          let recoveredHere = false;
+          if (toStore.resolved !== undefined && !writtenCaptures(doc).has(toStore.id)) {
+            const comments = recoverCommentsFor(toStore);
+            if (comments.unrecovered) {
+              // Never mark a capture resolved while offline comments could not be written.
+              toStore = { ...toStore, claimed: false, resolved: undefined };
+              seenCaptures.set(toStore.id, toStore);
+              wrote = false;
+              if (toStore.id === activeCapture) {
+                activeCapture = null;
+              }
+              return target.putCapture(toStore);
+            }
+            if (comments.recovered > 0) {
+              recoveredHere = true;
+              toStore = {
+                ...toStore,
+                resolved: { ...toStore.resolved, vector: Y.encodeStateVector(doc) },
+              };
+              seenCaptures.set(toStore.id, toStore);
+            }
+          }
+          if (
+            (wrote || recoveredHere) &&
+            toStore.resolved !== undefined &&
+            (toStore.id === activeCapture || recoveredHere)
+          ) {
+            recordWritten(doc, [toStore]);
           }
           wrote = false;
           if (
-            capture.id === activeCapture &&
-            (capture.resolved !== undefined || !capture.claimed)
+            toStore.id === activeCapture &&
+            (toStore.resolved !== undefined || !toStore.claimed)
           ) {
             activeCapture = null;
           }
-          return target.putCapture(capture);
+          return target.putCapture(toStore);
+        };
+      }
+      if (name === 'deleteCapture') {
+        return async (captureKey: string, captureId: string) => {
+          const capture = seenCaptures.get(captureId);
+          if (
+            capture !== undefined &&
+            !writtenCaptures(doc).has(captureId) &&
+            hasUnrecoveredComments(capture, doc)
+          ) {
+            const comments = recoverCommentsFor(capture);
+            if (comments.unrecovered) {
+              // Keep the unresolved capture exportable in Offline edits.
+              return { ok: true as const, value: undefined };
+            }
+            if (comments.recovered > 0) {
+              recordWritten(doc, [capture]);
+              const resolved: YOfflineCapture = {
+                ...capture,
+                claimed: true,
+                resolved: { at: Date.now(), inserted: [], vector: Y.encodeStateVector(doc) },
+              };
+              seenCaptures.set(captureId, resolved);
+              await target.putCapture(resolved);
+              return { ok: true as const, value: undefined };
+            }
+          }
+          return target.deleteCapture(captureKey, captureId);
         };
       }
       const value: unknown = Reflect.get(target, name, receiver);
@@ -572,7 +659,23 @@ export async function recoverIntoNote(input: {
   }
   const writtenAfter = writtenCaptures(doc);
   const kept: YOfflineRecovered[] = [];
+  const keptIds = new Set<string>();
   for (const entry of result.value) {
+    if (unrecoveredComments.has(entry.capture.id)) {
+      const latest = seenCaptures.get(entry.capture.id) ?? entry.capture;
+      kept.push({
+        capture: latest,
+        report: entry.report.ok
+          ? {
+              ok: false as const,
+              error: { code: 'failed' as const, message: 'offline comments waiting' },
+            }
+          : entry.report,
+        replay: null,
+      });
+      keptIds.add(entry.capture.id);
+      continue;
+    }
     if (entry.replay !== null) {
       continue;
     }
@@ -582,12 +685,66 @@ export async function recoverIntoNote(input: {
       }
       continue;
     }
+    if (entry.capture.resolved === undefined && hasUnrecoveredComments(entry.capture, doc)) {
+      const comments = recoverCommentsFor(entry.capture);
+      if (comments.unrecovered) {
+        kept.push({
+          capture: entry.capture,
+          report:
+            entry.report.ok &&
+            entry.report.value.blocks.length === 0 &&
+            !entry.report.value.orderDiffers
+              ? {
+                  ok: false as const,
+                  error: { code: 'failed' as const, message: 'offline comments waiting' },
+                }
+              : entry.report,
+          replay: null,
+        });
+        keptIds.add(entry.capture.id);
+        continue;
+      }
+      if (
+        comments.recovered > 0 &&
+        entry.report.ok &&
+        entry.report.value.blocks.length === 0 &&
+        !entry.report.value.orderDiffers
+      ) {
+        recordWritten(doc, [entry.capture]);
+        const resolved: YOfflineCapture = {
+          ...entry.capture,
+          claimed: true,
+          resolved: { at: Date.now(), inserted: [], vector: Y.encodeStateVector(doc) },
+        };
+        await store.putCapture(resolved);
+        continue;
+      }
+    }
     if (holdsNothingNew(entry.capture.state, doc)) {
       if (serverHolds()) {
         await store.deleteCapture(key, entry.capture.id);
       }
     } else {
       kept.push(entry);
+      keptIds.add(entry.capture.id);
+    }
+  }
+  // Include any capture whose deletion was refused inside `recoverYOfflineEdits`
+  // because its offline comments could not be written (read-only or full note).
+  for (const captureId of unrecoveredComments) {
+    if (keptIds.has(captureId)) {
+      continue;
+    }
+    const capture = seenCaptures.get(captureId);
+    if (capture !== undefined && capture.resolved === undefined) {
+      kept.push({
+        capture,
+        report: {
+          ok: false as const,
+          error: { code: 'failed' as const, message: 'offline comments waiting' },
+        },
+        replay: null,
+      });
     }
   }
   return { ok: true, value: kept };
