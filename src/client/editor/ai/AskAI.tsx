@@ -540,7 +540,7 @@ export function AskAIDockItem({ session }: { session: NoteSession }) {
           }
         }}
       >
-        <Icon name="spark" xstyle={!busy && editable && styles.spark} />
+        <Icon name="spark" />
       </button>
       {tip && !open && (
         <span {...stylex.props(dockTooltip.pill)} role="tooltip">

@@ -15,7 +15,7 @@ import { SuggestionSurface, SuggestModeToggle } from './suggestions/Suggestions'
  * Extension points for features that add to the editor's chrome without
  * editing it: suggestions put the icon-only pen switch in `dockStart` and the
  * inline review card in `surface`; Ask AI puts the icon-only sparkle trigger in
- * `dockStart`, tints its target from `surface` and puts its AI model setting in
+ * `dockEnd`, tints its target from `surface` and puts its AI model setting in
  * `menuPanel`; blame puts its chip in `dockEnd`, Show blame in `menuTop`, its
  * margin in `surface`, and flashes blame from `session.onReconnect`; the
  * example note puts its banner in `banner`, Replay demo in `menuTop` and runs
@@ -58,7 +58,7 @@ export const NOTE_FEATURES: readonly NoteFeature[] = [
   },
   {
     id: 'ai',
-    dockStart: AskAIDockItem,
+    dockEnd: AskAIDockItem,
     surface: AskAISurface,
     menuPanel: { Item: ModelMenuItem, Panel: ModelPanel },
   },

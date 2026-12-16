@@ -589,7 +589,7 @@ export function SidePanelToggle({
           onToggle(event.detail);
         }}
       >
-        <Icon name="panel" />
+        <Icon name="comment" />
       </button>
       {totalCount > 0 ? (
         <span

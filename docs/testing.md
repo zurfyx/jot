@@ -503,11 +503,12 @@ Worker and Durable Objects, over real WebSockets.
 - the quote shortcut: `> ` starts a quote, Enter after it starts a paragraph, and a lone
   `>`, or one just before bold text, stays text through Enter, with nothing added;
 - the dock (`dock.spec.ts`, `dock-panel.spec.ts`, D44): Aa, the icon-only Suggesting pen
-  (with pending count badge and shortcut tooltip), the icon-only violet sparkle (no "AI" text
+  (with pending count badge and shortcut tooltip), the speech-bubble side panel toggle
+  (`aria-expanded` and indicator badge/dot), the icon-only neutral-ink sparkle (no "AI" text
   label; inline morph on click or ⌘J/Ctrl+J, Esc and click-outside collapse, consent card
-  rising only when needed, instant under reduced motion), the side panel toggle (`aria-expanded`
-  and indicator dot), and ⋯; Aa's block types (Heading 2, Todo list, Code), the ⋯ items (Show
-  blame first), Escape, the Dark theme switch, and arrow keys in ⋯;
+  rising only when needed, instant under reduced motion), and ⋯; Aa's block types (Heading 2,
+  Todo list, Code), the ⋯ items (Show blame first), Escape, the Dark theme switch, and arrow
+  keys in ⋯;
 - the right side panel on desktop and modal bottom sheet on 390px (`dock-panel.spec.ts`, D44,
   D45): open and close, keyboard tab navigation across `Comments · Suggestions · AI`, focus
   trap, inert background, shortcut suppression (`⌘J`, `⌘⌥S`, `⌘⌥M`), and focus restoration;
@@ -699,8 +700,8 @@ Worker and Durable Objects, over real WebSockets.
   after ⋯ opened from the keyboard gives the focus to the note, while Esc after a
   pointer-opened Aa closes it and leaves the note, as Esc does anywhere in it; a second
   click closes a dock menu and opening one closes the other; Tab runs pill, Share, the note
-  (where Tab indents, so Esc leaves it), then Aa, the Suggesting pen, Ask AI (`✦`), the side
-  panel toggle, Blame (when on), ⋯, and Shift+Tab back; Note info and the AI model setting
+  (where Tab indents, so Esc leaves it), then Aa, the Suggesting pen, the side panel toggle,
+  Ask AI (`✦`), Blame (when on), ⋯, and Shift+Tab back; Note info and the AI model setting
   open from the keyboard, take the focus, and close with Esc (arrow keys move the model
   choice, which holds); Ask AI's morphed field takes the focus, Tab reaches Close, Esc returns
   to the note; ⌘K

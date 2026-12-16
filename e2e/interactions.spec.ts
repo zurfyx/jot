@@ -140,15 +140,15 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   await page.keyboard.press('Tab');
   await expect(mode).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(ask).toBeFocused();
-  await page.keyboard.press('Tab');
   await expect(panelToggle).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(ask).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(moreButton).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(panelToggle).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
   await expect(ask).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(panelToggle).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(mode).toBeFocused();
   await page.keyboard.press('Shift+Tab');
@@ -156,7 +156,7 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   // Nothing was typed on the way: the Tab that reached the note didn't indent.
   await expect(editor(page)).toHaveText('Hello');
 
-  // With blame on, its chip sits between the side panel toggle and ⋯.
+  // With blame on, its chip sits between Ask AI and ⋯.
   await moreButton.click();
   await page.getByRole('menuitemcheckbox', { name: 'Show blame' }).click();
   await page.keyboard.press('Escape');
@@ -171,9 +171,9 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   await page.keyboard.press('Tab');
   await expect(mode).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(ask).toBeFocused();
-  await page.keyboard.press('Tab');
   await expect(panelToggle).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(ask).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(chip).toBeFocused();
   await page.keyboard.press('Tab');

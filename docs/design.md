@@ -141,16 +141,21 @@ playground needs: no toolbar is always there.
   confirms with "Link copied"; the accessible name stays "Share" (with the collaborator count
   when several people are here) and flips to "Link copied" on copy.
 - **The dock,** one calm floating row centred at the bottom (D44): **Aa**, the icon-only
-  **Suggesting pen**, the icon-only violet **✦** (Ask AI), the **side panel** toggle, the
-  transient **Blame** chip while blame shows, and **⋯**. Aa and Ask AI are disabled while the
+  **Suggesting pen**, the **side panel** toggle (speech bubble), the icon-only **✦** (Ask AI),
+  the transient **Blame** chip while blame shows, and **⋯**. Aa and Ask AI are disabled while the
   note is read only or the page suggests.
   - **The Suggesting pen** (D39, D44) is icon-only at every width: a pen when Editing, or
     pressed (`aria-pressed`) in `--accent` on `--select` with a plus on the pen while
     Suggesting, so the state never relies on colour alone. A compact accent numeric badge sits
     on its top right corner while pending suggestions exist, and hovering or keyboard focus
     shows a dark tooltip naming Suggesting and its shortcut (⌘⌥S / Ctrl+Alt+S).
-  - **Ask AI (`✦`, D21, D26, D44)** is an icon-only violet sparkle button (no "AI" text label)
-    with a tooltip naming Ask AI and its shortcut (⌘J / Ctrl+J). Clicking `✦` or pressing ⌘J
+  - **The side panel toggle** (D44, D45) sits right beside the Suggesting pen as a speech-bubble
+    icon and opens and closes the right side panel (`aria-expanded`), showing a compact numeric
+    badge counting open comments plus pending suggestions (`--accent`, turning `--ai` while Ask
+    AI runs) or a small violet dot when Ask AI runs with zero open items.
+  - **Ask AI (`✦`, D21, D26, D44)** is an icon-only sparkle button in the dock's neutral ink at
+    rest (no "AI" text label; turning `--ai` on `--ai-tint` while running) with a tooltip naming
+    Ask AI and its shortcut (⌘J / Ctrl+J). Clicking `✦` or pressing ⌘J
     morphs the dock inline into a single-line prompt input (the pill background animates its
     width while controls sit at their final coordinates; instant under reduced motion), hiding
     the other dock buttons; Escape or a press outside collapses back. Target blocks carry
@@ -164,10 +169,6 @@ playground needs: no toolbar is always there.
     morphed dock while a request runs leaves a slim live progress card with Stop above the
     collapsed dock; while running inside the morphed dock, Ask turns into Stop in place. jot AI
     is "jot AI" in violet (`--peer-2`) on its caret, in blame and in Note info.
-  - **The side panel toggle** (D44, D45) opens and closes the right side panel (`aria-expanded`),
-    showing a compact numeric badge counting open comments plus pending suggestions (`--accent`,
-    turning `--ai` while Ask AI runs) or a small violet dot when Ask AI runs with zero open
-    items.
   - **Aa** opens block types (Text, Heading 1 to 3, Bulleted, Numbered and Todo lists,
     Quote, Code, each with its markdown shortcut as a hint) and a row of inline formats
     (bold, italic, underline, strikethrough, inline code, link). Pointer presses keep the
