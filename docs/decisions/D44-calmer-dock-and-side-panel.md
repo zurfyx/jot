@@ -31,8 +31,10 @@ persistent place to review suggestions or inspect Ask AI's model and progress.
   - One compact floating row: `Aa`, an icon-only Suggesting pen toggle (tinted with a plus when
     active, compact numeric badge for pending suggestions, tooltip naming Suggesting and its
     shortcut `⌘⌥S` / `Ctrl+Alt+S`), a speech-bubble side panel toggle right beside it
-    (`aria-expanded`, compact numeric badge counting open comments plus pending suggestions, or a
-    violet indicator dot when Ask AI runs with zero open items), an icon-only sparkle (`✦`,
+    (`aria-label="Comments, Suggestions, and AI"`, tooltip `"Comments, Suggestions, and AI"` or
+    `"Hide panel"` while open, `aria-expanded`, compact numeric badge counting open comments
+    plus pending suggestions, or a violet indicator dot when Ask AI runs with zero open items),
+    an icon-only sparkle (`✦`,
     neutral ink at rest matching the other dock icons and no "AI" text label, turning `--ai` on
     `--ai-tint` while running), transient Blame chip when blame shows, and `⋯`.
   - Clicking `✦` (or pressing `⌘J` / `Ctrl+J`, ignoring AltGr) morphs the dock inline into a
@@ -47,10 +49,12 @@ persistent place to review suggestions or inspect Ask AI's model and progress.
     idle). Closing the morphed dock while a request runs leaves a slim live progress card with
     Stop above the collapsed dock.
 - **Real right side panel (bottom sheet on phones).**
-  - On desktop (`>= 960px`), a 360px right side panel docks beside the note, shifting the page
+  - On desktop (`>= 960px`), a 360px right side panel
+    (`aria-label="Comments, Suggestions, and AI"`) docks beside the note, shifting the page
     column, top bar, dock, notices, and review-card placement so nothing overlaps blame's
     margin or the text and the editor stays usable. Under 960px (phones included), it opens as
-    a modal bottom sheet over a scrim with a close button, Escape dismissal, and focus return.
+    a modal bottom sheet over a scrim with the same accessible name, a close button
+    (`"Close panel"`), Escape dismissal, and focus return.
   - Three tabs (`Comments · Suggestions · AI`, with Comments added in D45):
     - **Suggestions:** real pending suggestions sorted in document order (author colour and
       name preserving the unforgeable "You" rule, relative time, diff summary, click to focus

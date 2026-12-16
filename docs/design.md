@@ -150,9 +150,11 @@ playground needs: no toolbar is always there.
     on its top right corner while pending suggestions exist, and hovering or keyboard focus
     shows a dark tooltip naming Suggesting and its shortcut (⌘⌥S / Ctrl+Alt+S).
   - **The side panel toggle** (D44, D45) sits right beside the Suggesting pen as a speech-bubble
-    icon and opens and closes the right side panel (`aria-expanded`), showing a compact numeric
-    badge counting open comments plus pending suggestions (`--accent`, turning `--ai` while Ask
-    AI runs) or a small violet dot when Ask AI runs with zero open items.
+    icon labelled `"Comments, Suggestions, and AI"` (tooltip `"Comments, Suggestions, and AI"`,
+    or `"Hide panel"` while open) and opens and closes the right side panel (`aria-expanded`),
+    showing a compact numeric badge counting open comments plus pending suggestions (`--accent`,
+    turning `--ai` while Ask AI runs) or a small violet dot when Ask AI runs with zero open
+    items.
   - **Ask AI (`✦`, D21, D26, D44)** is an icon-only sparkle button in the dock's neutral ink at
     rest (no "AI" text label; turning `--ai` on `--ai-tint` while running) with a tooltip naming
     Ask AI and its shortcut (⌘J / Ctrl+J). Clicking `✦` or pressing ⌘J
@@ -203,13 +205,14 @@ playground needs: no toolbar is always there.
     muted and disabled.
   - Menus open above the dock, move with the arrow keys and close on Escape or a press
     outside.
-- **The right side panel** (D44): on desktop (`>= 960px`), a 360px rail docked beside the
-  note with a left hairline; the page column, top bar, dock, notices and review cards shift
-  left so the editor stays usable and blame's margin is never overlapped (blame names hide
-  cleanly if a narrow desktop window leaves too little left margin). Under 960px (phones
-  included), it opens as a modal bottom sheet over a scrim with a handle, close button, Escape
-  dismissal, focus trap, inert background, and focus restoration to the dock button. Three tabs
-  (`Comments · Suggestions · AI`):
+- **The right side panel** (D44): on desktop (`>= 960px`), a 360px rail
+  (`aria-label="Comments, Suggestions, and AI"`) docked beside the note with a left hairline;
+  the page column, top bar, dock, notices and review cards shift left so the editor stays usable
+  and blame's margin is never overlapped (blame names hide cleanly if a narrow desktop window
+  leaves too little left margin). Under 960px (phones included), it opens as a modal bottom
+  sheet over a scrim with the same accessible name, a handle, close button (`"Close panel"`),
+  Escape dismissal, focus trap, inert background, and focus restoration to the dock button.
+  Three tabs (`Comments · Suggestions · AI`):
   - **Comments** (D45): `Open` / `Resolved` filter toggle with counts; a focused new-comment
     composer with the quoted snippet when triggered from a text selection (floating Comment
     button, `⌘⌥M` / `Ctrl+Alt+M`, or `⌘K` → Add comment); document-ordered thread cards showing
@@ -290,7 +293,8 @@ styles in `section.styles.ts`, relational markers in `markers.stylex.ts`). Conte
 - **Read-only snapshot viewer (`/s#...`, D46):** the same centred 680px page and typography,
   with a quiet `Snapshot · read-only` pill (formatted size in its tooltip) and a primary dark
   **Edit a copy** button top right. The calm bottom dock carries the side panel toggle
-  (`Comments` and `Suggestions` tabs only, read-only with writes disabled), the transient Blame
+  (labelled `"Comments and Suggestions"`, with `Comments` and `Suggestions` tabs only, read-only
+  with writes disabled), the transient Blame
   chip when blame shows, and `⋯` (Show blame, Copy snapshot link, Export `.jot`, New note, Dark
   theme). Invalid, empty, corrupt, unsupported, or oversized fragments render a centred error
   state matching the 404 page with **Start a new note** and **Go to jot**.

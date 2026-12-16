@@ -534,6 +534,10 @@ const styles = stylex.create({
 const SNAPSHOT_TABS: readonly TabSpec[] = TABS.filter((t) => t.id !== 'ai');
 const IDLE_AI_PHASE = signal<AiPhase>({ kind: 'idle' });
 
+function panelLabel(session: NoteSession): string {
+  return session.snapshot ? 'Comments and Suggestions' : 'Comments, Suggestions, and AI';
+}
+
 /** Side panel toggle button inside the dock (D44). */
 export function SidePanelToggle({
   session,
@@ -552,6 +556,7 @@ export function SidePanelToggle({
   const aiBusy = isBusy(phase);
   const totalCount = openComments + pending.length;
   const [tip, setTip] = useState(false);
+  const label = panelLabel(session);
 
   const details: string[] = [];
   if (openComments > 0) {
@@ -582,7 +587,7 @@ export function SidePanelToggle({
         {...stylex.props(dockButton.base, dockButton.icon, open && styles.toggleOn)}
         aria-expanded={open}
         aria-controls="jot-side-panel"
-        aria-label="Side panel"
+        aria-label={label}
         aria-description={description}
         data-testid="panel-toggle"
         onFocus={(event) => setTip(event.target.matches(':focus-visible'))}
@@ -614,7 +619,7 @@ export function SidePanelToggle({
       ) : null}
       {tip && (
         <span {...stylex.props(dockTooltip.pill)} role="tooltip">
-          {open ? 'Hide panel' : 'Side panel'}
+          {open ? 'Hide panel' : label}
         </span>
       )}
     </span>
@@ -730,7 +735,7 @@ export function SidePanel({
     <button
       type="button"
       {...stylex.props(styles.close)}
-      aria-label="Close side panel"
+      aria-label="Close panel"
       data-testid="panel-close"
       onClick={handleClose}
     >
@@ -779,6 +784,8 @@ export function SidePanel({
     </div>
   );
 
+  const label = panelLabel(session);
+
   if (!desktop) {
     return (
       <>
@@ -794,7 +801,7 @@ export function SidePanel({
           {...stylex.props(styles.sheet)}
           role="dialog"
           aria-modal="true"
-          aria-label="Side panel"
+          aria-label={label}
           data-side-panel="sheet"
           data-own-press=""
           data-testid="side-panel"
@@ -815,7 +822,7 @@ export function SidePanel({
       ref={containerRef}
       id="jot-side-panel"
       {...stylex.props(styles.panel)}
-      aria-label="Side panel"
+      aria-label={label}
       data-side-panel="rail"
       data-own-press=""
       data-testid="side-panel"
@@ -868,7 +875,7 @@ function TabBar({
   return (
     <div
       role="tablist"
-      aria-label="Side panel sections"
+      aria-label="Panel sections"
       {...stylex.props(styles.tablist)}
       onKeyDown={onKeyDown}
     >

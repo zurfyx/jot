@@ -17,10 +17,10 @@ test('the dock holds Aa, icon-only pen, panel, sparkle and ⋯, and their menus 
     await dock
       .getByRole('button')
       .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))),
-  ).toEqual(['Format', 'Suggesting', 'Side panel', 'Ask AI', 'More']);
+  ).toEqual(['Format', 'Suggesting', 'Comments, Suggestions, and AI', 'Ask AI', 'More']);
   await expect(dock.getByRole('button', { name: 'Format' })).toBeVisible();
   await expect(dock.getByRole('button', { name: 'Suggesting' })).toBeVisible();
-  await expect(dock.getByRole('button', { name: 'Side panel' })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Comments, Suggestions, and AI' })).toBeVisible();
   await expect(dock.getByRole('button', { name: 'Ask AI' })).toBeVisible();
   await expect(dock.getByRole('button', { name: 'More' })).toBeVisible();
 
