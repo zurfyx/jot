@@ -73,14 +73,24 @@ test('suggestions: Suggesting mode, and the review card in the other window', as
   await shoot(ana, 'suggestions-card');
 });
 
-test('suggestions: the review menu', async ({ context, otherContext }) => {
+test('suggestions: the side panel with pending and decided suggestions', async ({
+  context,
+  otherContext,
+}) => {
   const gerard = await pageFor(context, GERARD);
   const ana = await pageFor(otherContext, ANA);
   await replacement(gerard, ana);
-  await dock(ana).getByTestId('suggestions-chip').click();
-  await expect(ana.getByRole('menu', { name: 'Suggestions' })).toBeVisible();
+  await dock(ana).getByTestId('panel-toggle').click();
+  const panel = ana.getByTestId('side-panel');
+  await expect(panel.getByTestId('panel-suggestion')).toHaveCount(2);
+  // Accept the second suggestion so the panel shows both a pending item and a real room #1 decision.
+  await panel.getByTestId('panel-suggestion-accept').nth(1).click();
+  await expect(panel.getByTestId('panel-suggestion')).toHaveCount(1);
+  await expect(panel.getByTestId('decision-seq')).toHaveText('#1');
+  // Let the four-second decision notice fade out so the baseline never races its timer.
+  await expect(ana.getByTestId('suggestion-notice')).toHaveCount(0, { timeout: 10_000 });
   await rest(ana);
-  await shoot(ana, 'suggestions-review');
+  await shoot(ana, 'side-panel-suggestions');
 });
 
 test('suggestions: a refused edit says why', async ({ context }) => {

@@ -1,8 +1,6 @@
-import * as stylex from '@stylexjs/stylex';
 import type { Awareness } from '@y/protocols/awareness';
 import { type CSSProperties, useEffect, useState } from 'react';
 
-import { colors, motion } from '../theme/tokens.stylex';
 import { parsePeerUser } from './presence';
 import type { NoteSession } from './session';
 
@@ -26,7 +24,7 @@ const activities = new WeakMap<Awareness, Activity>();
 
 /**
  * Caret movements per client, watched from the first time anyone asks (the
- * avatars mount with the page), so "editing" covers what happened before
+ * top bar mounts with the page), so "editing" covers what happened before
  * Note info opened.
  */
 function activityOf(awareness: Awareness): Activity {
@@ -101,81 +99,7 @@ export function peerStyle(color: number): CSSProperties {
   return { '--peer': `var(--peer-${color})` } as CSSProperties;
 }
 
-function initial(name: string): string {
+/** The avatar initial for a person's name (Unicode-safe). */
+export function initial(name: string): string {
   return Array.from(name.trim())[0]?.toUpperCase() ?? '?';
-}
-
-const MAX_AVATARS = 4;
-
-const fadeIn = stylex.keyframes({ from: { opacity: 0 } });
-
-// The people here: overlapping initials in their colours (`--peer`, set by peerStyle).
-const styles = stylex.create({
-  avatars: {
-    display: { default: 'inline-flex', '@media (max-width: 640px)': 'none' },
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
-    paddingLeft: '6px',
-    marginRight: '2px',
-  },
-  avatar: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '24px',
-    height: '24px',
-    marginLeft: '-6px',
-    borderRadius: '50%',
-    backgroundColor: 'var(--peer)',
-    boxShadow: `0 0 0 2px ${colors['--bg']}`,
-    color: colors['--peer-ink'],
-    fontSize: '11px',
-    fontWeight: 650,
-    lineHeight: 1,
-    animationName: fadeIn,
-    animationDuration: motion['--enter'],
-    animationTimingFunction: motion['--ease'],
-  },
-  more: {
-    backgroundColor: colors['--hover'],
-    color: colors['--muted'],
-  },
-});
-
-/** The people here, top right: up to four circles, then "+N". */
-export function Avatars({ session }: { session: NoteSession }) {
-  const people = usePeople(session);
-  if (people.length === 0) {
-    return null;
-  }
-  const shown = people.slice(0, MAX_AVATARS);
-  const more = people.length - shown.length;
-  const names = people.map((person) => (person.self ? `${person.name} (you)` : person.name));
-  return (
-    <span
-      {...stylex.props(styles.avatars)}
-      role="img"
-      aria-label={`Here now: ${names.join(', ')}`}
-      data-testid="avatars"
-      data-count={people.length}
-    >
-      {shown.map((person) => (
-        <span
-          key={person.clientID}
-          {...stylex.props(styles.avatar)}
-          style={peerStyle(person.color)}
-          data-testid="avatar"
-          title={person.self ? `${person.name} (you)` : person.name}
-        >
-          {initial(person.name)}
-        </span>
-      ))}
-      {more > 0 && (
-        <span {...stylex.props(styles.avatar, styles.more)} data-testid="avatar">
-          +{more}
-        </span>
-      )}
-    </span>
-  );
 }

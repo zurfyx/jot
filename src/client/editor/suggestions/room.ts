@@ -43,8 +43,8 @@ interface Waiting {
 }
 
 export interface DecisionHandlers {
-  /** Applies a committed decision's update to the page's document. */
-  apply: (update: Uint8Array) => void;
+  /** Applies a committed decision's update to the page's document, with its room number. */
+  apply: (update: Uint8Array, seq: number) => void;
   /** A decision this page didn't know of landed (or one was committed): clear the history. */
   landed: () => void;
 }
@@ -80,7 +80,7 @@ export function createDecisionChannel(
     if (answer.request === 0) {
       if (answer.status === DECIDED_COMMIT && answer.update !== undefined) {
         // One callback: the decision's effect and the end of the history before it.
-        handlers.apply(answer.update);
+        handlers.apply(answer.update, answer.seq);
         handlers.landed();
         learn(answer.seq);
       } else if (answer.status === DECIDED_SEQ) {

@@ -42,7 +42,7 @@ async function savedApart(page: Page, id: string, line = 'Written on the train',
   if (intro) {
     await page.keyboard.type('A shared plan');
   }
-  await expect(page.getByTestId('status-pill')).toHaveText(intro ? /^Saved · / : /^Synced · /);
+  await expect(page.getByTestId('status-pill')).toHaveText(intro ? 'Saved' : 'Synced');
   await page.getByTestId('status-pill').click();
   await expect(page.getByTestId('status-pill')).toHaveText(/^Offline/);
   await editor(page).click();
@@ -119,12 +119,12 @@ test('offline edits that didn’t merge, written into the note', async ({
   await editor(ana).getByText('Lunch at noon').click();
   await ana.keyboard.press('End');
   await ana.keyboard.insertText(' sharp');
-  await expect(ana.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await expect(ana.getByTestId('status-pill')).toHaveText('Saved');
   await chrome(page).getByRole('button', { name: 'Reconnect' }).click();
   await expect(editor(page).locator('blockquote')).toHaveText('Lunch at noon, on the terrace', {
     timeout: 15_000,
   });
-  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /);
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/);
   await rest(page);
   await shoot(page, 'offline-leftovers');
 });
@@ -139,7 +139,7 @@ test('saving offline edits', async ({ context }) => {
   await openNote(page, id);
   await editor(page).click();
   await page.keyboard.type('A shared plan');
-  await expect(page.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await expect(page.getByTestId('status-pill')).toHaveText('Saved');
   await page.getByTestId('status-pill').click();
   await expect(page.getByTestId('status-pill')).toHaveText(/^Offline/);
   await editor(page).click();
@@ -174,7 +174,7 @@ test('edits not saved on this device', async ({ context }) => {
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('Written on the train');
   await expect(page.getByTestId('local-problem')).toContainText('storage for jot is full');
-  await expect(page.getByTestId('status-pill')).toHaveText('Offline · 3 edits waiting');
+  await expect(page.getByTestId('status-pill')).toHaveText('Offline · 3 waiting');
   await rest(page);
   await shoot(page, 'offline-not-saved');
 });

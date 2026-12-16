@@ -674,6 +674,94 @@ describe('the controller (D39)', () => {
     expect(suggestions.notice.peek()?.text).toBe('2 suggestions accepted.');
     suggestions.dispose();
   });
+
+  it('orders pending suggestions in document order, focuses a suggestion, and logs real room-committed decisions on both pages (D44)', async () => {
+    const room = relay();
+    const ana = page(room, 'ana');
+    const bea = page(room, 'bea');
+    writeEntry(ana.doc, ana.doc.clientID, {
+      personId: 'ana',
+      name: 'Ana',
+      color: 1,
+      kind: 'person',
+      seen: 1,
+    });
+    // Two paragraphs: mark the SECOND paragraph first, then the FIRST paragraph.
+    ana.editor.update(
+      () => {
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('First Q1Q2')))
+          .append($createParagraphNode().append($createTextNode('Second Q3Q4')));
+      },
+      { discrete: true },
+    );
+    ana.editor.update(
+      () => {
+        const second = $textNodeStarting('Second Q3Q4');
+        const at = second.getTextContent().indexOf('Q3Q4');
+        $addMarkID(SuggestedDeletionExtension, 'sSecond', $range(second, at, at + 2));
+        $addMarkID(SuggestedInsertionExtension, 'sSecond', $range($textNodeStarting('Q4'), 0, 2));
+      },
+      { discrete: true },
+    );
+    ana.editor.update(
+      () => {
+        const first = $textNodeStarting('First Q1Q2');
+        const at = first.getTextContent().indexOf('Q1Q2');
+        $addMarkID(SuggestedDeletionExtension, 'sFirst', $range(first, at, at + 2));
+        $addMarkID(SuggestedInsertionExtension, 'sFirst', $range($textNodeStarting('Q2'), 0, 2));
+      },
+      { discrete: true },
+    );
+    writeRecords(ana.doc, ['sSecond', 'sFirst'], 'ana');
+    await settle();
+
+    // Document order puts sFirst before sSecond, regardless of creation order.
+    expect(bea.suggestions.orderedPending().map((d) => d.id)).toEqual(['sFirst', 'sSecond']);
+    expect(bea.suggestions.decided.peek()).toEqual([]);
+    expect(ana.suggestions.decided.peek()).toEqual([]);
+
+    // focus(id) moves the selection into the chosen suggestion.
+    expect(bea.suggestions.focus('sSecond')).toBe(true);
+    expect(bea.suggestions.focus('sMissing')).toBe(false);
+
+    // Bea accepts sFirst (#1), then Ana rejects sSecond (#2).
+    await bea.suggestions.decide(VERDICT_ACCEPT, ['sFirst']);
+    await settle();
+    expect(bea.suggestions.decided.peek()).toHaveLength(1);
+    expect(bea.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 1,
+      verdict: 'accepted',
+      by: 'You',
+    });
+    expect(bea.suggestions.decided.peek()[0]!.items[0]).toMatchObject({
+      id: 'sFirst',
+      author: 'Ana',
+      deletedText: 'Q1',
+      insertedText: 'Q2',
+    });
+    // Ana received the room commit (#1) and inferred the real verdict without duplicates.
+    expect(ana.suggestions.decided.peek()).toHaveLength(1);
+    expect(ana.suggestions.decided.peek()[0]).toMatchObject({
+      seq: 1,
+      verdict: 'accepted',
+      by: null,
+    });
+
+    await ana.suggestions.decide(VERDICT_REJECT, ['sSecond']);
+    await settle();
+    expect(ana.suggestions.decided.peek().map((d) => [d.seq, d.verdict, d.by])).toEqual([
+      [2, 'rejected', 'You'],
+      [1, 'accepted', null],
+    ]);
+    expect(bea.suggestions.decided.peek().map((d) => [d.seq, d.verdict, d.by])).toEqual([
+      [2, 'rejected', null],
+      [1, 'accepted', 'You'],
+    ]);
+    ana.suggestions.dispose();
+    bea.suggestions.dispose();
+  });
 });
 
 describe('readers outside the editor (D39)', () => {

@@ -424,19 +424,23 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
 
 **The chrome** (`editor/`):
 
-- `NotePage.tsx`: top right `Avatars`, `StatusPill` and `ShareButton`; the note surface; the
-  `Dock`; the ⌘K `CommandMenu`; ⌘⇧C copies the link.
+- `NotePage.tsx`: top right `StatusPill` and `ShareButton` (which carries the collaborator
+  faces inside it, D44); the note surface; the `Dock`; the `SidePanel` (right rail on desktop
+  `>= 960px`, modal bottom sheet under 960px, with `DesktopPanelContext` coordinating layout
+  shifts); the ⌘K `CommandMenu`; ⌘⇧C copies the link.
 - `Dock.tsx`: Aa (`FormatMenu.tsx`, block types and inline formats through Lexical
   commands and `$setBlocksType`; disabled, and closed, while the note is not editable or the
-  page suggests, and
-  every action checks editability first), ⋯ (`MoreMenu`) and `NoteInfo.tsx`. `menu.tsx` has the
-  popover behaviour (Escape, outside press, arrow keys) and the menu item primitives.
+  page suggests, and every action checks editability first), feature controls (icon-only
+  Suggesting pen with pending badge, icon-only Ask AI sparkle morphing the dock inline on
+  click or ⌘J/Ctrl+J, side panel toggle with indicator dot, Blame chip when visible), ⋯
+  (`MoreMenu`) and `NoteInfo.tsx`. `menu.tsx` has the popover behaviour (Escape, outside
+  press, arrow keys) and the menu item primitives.
 - `features.ts`: the extension points for features. A `NoteFeature` can add a dock item
-  between Aa and ⋯ (`dockStart`) or right before ⋯ (`dockEnd`), items at the top of ⋯
-  (`menuTop`), a ⋯ item after Note info that opens a panel in the menu's place
-  (`menuPanel`), a banner above the text (`banner`) and a layer over the note surface
-  (`surface`); `session.onReconnect` reports merges. Suggestions, Ask AI, blame, the
-  example, the code language picker, offline edits (`recovery/`) and local copies
+  between Aa and the side panel toggle (`dockStart`) or between the side panel toggle and ⋯
+  (`dockEnd`), items at the top of ⋯ (`menuTop`), a ⋯ item after Note info that opens a panel
+  in the menu's place (`menuPanel`), a banner above the text (`banner`) and a layer over the
+  note surface (`surface`); `session.onReconnect` reports merges. Suggestions, Ask AI, blame,
+  the example, the code language picker, offline edits (`recovery/`) and local copies
   (`localCopies.tsx`) use them, in that order.
 - `blame/` (D19), all in the browser:
   - `registry.ts`: the `jot-people` root. `trackLocalPerson` writes this tab's entry
@@ -507,17 +511,20 @@ binding status, size, cap state, Work offline, edits waiting, the save state, th
     fails at once.
   - `readers.ts` (D41): the accepted view of a node (title, recent notes) and the copyable
     text (the preview when the note holds suggestions).
-  - `Suggestions.tsx`: the dock's Suggesting toggle (`dockStart`; pressed while suggesting,
-    a plus on the pen), the "N suggestions" chip with Next, Previous, and Accept all and
-    Reject all behind a question with the count (`dockEnd`), and the surface: the review
-    card for up to three suggestions at the caret or the pointer, placed by `place.ts`
-    (beside the text, under the line when no text follows, above the line, or over the text
-    letting presses through, always between the top bar and the dock) and placed again after
-    every editor update, its buttons named for their suggestion; a polite live region for
-    the caret, and one always-mounted status region for notices. Aa, Ask AI, the code
-    language picker and ⌘K → Insert table wait for Editing; Ask AI's running request stops
-    when the page starts suggesting, and jot AI also refuses a target holding a suggestion
-    (`ai/markdown.ts`, D41).
+  - `Suggestions.tsx`: the dock's icon-only Suggesting pen (`dockStart`; pressed while
+    suggesting, a plus on the pen, compact numeric badge when suggestions wait, shortcut
+    tooltip), and the surface: the review card for up to three suggestions at the caret or
+    the pointer, placed by `place.ts` (beside the text when the available width clear of an
+    open desktop side panel holds it, under the line when no text follows, above the line, or
+    over the text letting presses through, always between the top bar and the dock) and
+    placed again after every editor update or panel toggle, its buttons named for their
+    suggestion; a polite live region for the caret, and one always-mounted status region for
+    notices. `SidePanel.tsx`'s Suggestions tab lists pending suggestions in document order
+    (`orderedPending`), jumps to them (`focus`), runs per-item Accept/Reject and confirmed
+    Accept all/Reject all, and lists real decisions committed by the room during this session
+    (`decided`, with room `decision_seq` `#N`). Aa, Ask AI, the code language picker and
+    ⌘K → Insert table wait for Editing; Ask AI's running request stops when the page starts
+    suggesting, and jot AI also refuses a target holding a suggestion (`ai/markdown.ts`, D41).
 - `peers/peer.ts` (D20): in-tab peers, collaborators that run inside the tab as real Yjs
   clients. `createInTabPeer(host, person)` makes a `Y.Doc` of its own (its own client id),
   copies the note into it, and keeps the two in sync through `update` events, each side
@@ -627,12 +634,15 @@ URL('./worker.ts', import.meta.url))`, or, in dev builds, `window.__jotWebLLMWor
     leaves a minute after its last request, or with the page.
   - `copy.ts`: what the field's quiet line says, from the phase, the model and the target
     ("Rewrites this block · Gemini Nano, on this device"), and the download question.
-  - `AskAI.tsx`: the dock item and its panel (`dockStart`): the field, the download
-    question, the progress meter, or why no model can run; and the surface hook that tints
-    the target with a `Highlight`, makes Esc cancel a running request, and stops jot AI
-    when the page unmounts.
-  - `ModelPanel.tsx`: ⋯ → AI model (`menuPanel`): the three models as radio rows with
-    their download, state and Delete.
+  - `AskAI.tsx`: the dock's icon-only violet sparkle (`dockStart`), the inline morphed prompt
+    bar (`AskInline`, `useDockMorph`, ⌘J/Ctrl+J) with a card rising above it only for download
+    consent, progress, errors, target refusals or unavailability, the floating live progress
+    card (`AskLiveCard`) when collapsed while running, and the surface hook that tints the
+    target with a `Highlight`, makes Esc cancel a running request, and stops jot AI when the
+    page unmounts.
+  - `ModelPanel.tsx`: ⋯ → AI model (`menuPanel`) and the shared `ModelPicker` reused inline
+    inside `SidePanel.tsx`'s AI tab: the three models as radio rows with their download, state
+    and Delete.
 - `RemoteCarets.tsx`: each client publishes `binding.getCursor()` (Yjs relative positions)
   in awareness with its name and colour; peers resolve them with `binding.$resolveCursor()`
   and draw carets and selections over the page. `people.tsx` lists the same states for the

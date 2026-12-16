@@ -123,6 +123,7 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   const aa = dock(page).getByRole('button', { name: 'Format' });
   const mode = dock(page).getByTestId('suggest-toggle');
   const ask = dock(page).getByTestId('ask-ai');
+  const panelToggle = dock(page).getByTestId('panel-toggle');
   const moreButton = dock(page).getByRole('button', { name: 'More' });
 
   // The whole path from the top: pill, Share, the note. Tab inside the note
@@ -141,7 +142,11 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   await page.keyboard.press('Tab');
   await expect(ask).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(panelToggle).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(moreButton).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(panelToggle).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(ask).toBeFocused();
   await page.keyboard.press('Shift+Tab');
@@ -151,7 +156,7 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   // Nothing was typed on the way: the Tab that reached the note didn't indent.
   await expect(editor(page)).toHaveText('Hello');
 
-  // With blame on, its chip sits between Ask AI and ⋯.
+  // With blame on, its chip sits between the side panel toggle and ⋯.
   await moreButton.click();
   await page.getByRole('menuitemcheckbox', { name: 'Show blame' }).click();
   await page.keyboard.press('Escape');
@@ -167,6 +172,8 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   await expect(mode).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(ask).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panelToggle).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(chip).toBeFocused();
   await page.keyboard.press('Tab');
@@ -219,7 +226,7 @@ test('the AI model setting works from the keyboard', async ({ context }) => {
   await expect(panel.getByRole('radio', { name: /Small/ })).toBeChecked();
 });
 
-test('Ask AI: the field takes the focus, and Esc gives it back to the note', async ({
+test('Ask AI: the morphed field takes the focus, and Esc gives it back to the note', async ({
   context,
 }) => {
   const page = await withFakeModel(context, {});
@@ -228,9 +235,9 @@ test('Ask AI: the field takes the focus, and Esc gives it back to the note', asy
   await dock(page).getByTestId('ask-ai').click();
   const panel = page.getByTestId('ask-panel');
   await expect(panel.getByTestId('ask-input')).toBeFocused();
-  // Tab reaches the suggestions.
+  // Tab reaches the close button (Ask is disabled while the field is empty).
   await page.keyboard.press('Tab');
-  await expect(panel.getByRole('button', { name: 'Make it a list' })).toBeFocused();
+  await expect(panel.getByTestId('ask-close')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await expect(editor(page)).toBeFocused();
@@ -300,7 +307,7 @@ test('the status pill toggles Work offline from the keyboard', async ({ page }) 
   await pill.focus();
   await page.keyboard.press('Space');
   await expect(pill).toHaveAttribute('aria-pressed', 'true');
-  await expect(pill).toHaveText(/^Offline · /);
+  await expect(pill).toHaveText('Offline');
   const reconnect = page.getByRole('button', { name: 'Reconnect' });
   await expect(reconnect).toBeVisible();
   await page.keyboard.press('Tab');
@@ -308,7 +315,7 @@ test('the status pill toggles Work offline from the keyboard', async ({ page }) 
   await page.keyboard.press('Enter');
   await expect(pill).toHaveAttribute('aria-pressed', 'false');
   await expect(reconnect).toBeHidden();
-  await expect(pill).toHaveText(/^(Back online · merged|Synced · )/);
+  await expect(pill).toHaveText(/^(Back online · merged|Synced)$/);
 });
 
 test('⋯ → Work offline from the keyboard keeps the menu open', async ({ page }) => {
@@ -323,7 +330,7 @@ test('⋯ → Work offline from the keyboard keeps the menu open', async ({ page
   await expect(toggle).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('status-pill')).toHaveText(/^Offline · /);
+  await expect(page.getByTestId('status-pill')).toHaveText('Offline');
   await expect(toggle).toBeVisible();
   await page.keyboard.press('Space');
   await expect(toggle).toHaveAttribute('aria-checked', 'false');

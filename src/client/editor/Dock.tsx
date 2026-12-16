@@ -1,9 +1,10 @@
 import * as stylex from '@stylexjs/stylex';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { type RefObject, useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { currentTheme, setTheme, subscribeTheme } from '../theme';
 import { colors } from '../theme/tokens.stylex';
 import { copyNoteLink, startNewNote } from './actions';
+import { AskInline, AskLiveCard, useDockMorph } from './ai/AskAI';
 import { dockButton } from './dock.styles';
 import { NOTE_FEATURES } from './features';
 import { formatBytes } from './format';
@@ -20,6 +21,7 @@ import {
 } from './menu';
 import { NoteInfo } from './NoteInfo';
 import type { NoteSession } from './session';
+import { SidePanelToggle, useDesktopPanel } from './SidePanel';
 import { useEditable, useSignal } from './useSignal';
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -37,19 +39,37 @@ const styles = stylex.create({
     justifyContent: 'center',
     pointerEvents: 'none',
   },
+  wrapPanel: {
+    right: 360,
+  },
   dock: {
     position: 'relative',
+    isolation: 'isolate',
     display: 'flex',
     alignItems: 'center',
     gap: 4,
     padding: 5,
+    borderRadius: 14,
+    pointerEvents: 'auto',
+  },
+  dockMorphed: {
+    width: 'min(560px, calc(100% - 24px))',
+  },
+  pillBg: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '50%',
+    zIndex: -1,
+    width: '100%',
+    transform: 'translateX(-50%)',
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: colors['--rule'],
     borderRadius: 14,
     backgroundColor: colors['--bg'],
     boxShadow: `0 10px 30px ${colors['--shadow-soft']}`,
-    pointerEvents: 'auto',
+    pointerEvents: 'none',
   },
   slot: {
     display: 'contents',
@@ -60,11 +80,24 @@ const styles = stylex.create({
 type Open = 'format' | 'more' | 'info' | `panel:${string}`;
 
 /**
- * The floating dock at the bottom: Aa · ⋯, with room for features between
- * them (NOTE_FEATURES: Ask AI, the blame chip).
+ * The calmer bottom dock (D44): Aa · pen · ✦ · panel · (Blame) · ⋯.
+ * Clicking ✦ (or pressing ⌘J) morphs the row inline into Ask AI's single-line
+ * prompt input.
  */
-export function Dock({ session }: { session: NoteSession }) {
+export function Dock({
+  session,
+  panelOpen,
+  onTogglePanel,
+  panelToggleRef,
+}: {
+  session: NoteSession;
+  panelOpen: boolean;
+  onTogglePanel: (detail: number) => void;
+  panelToggleRef: RefObject<HTMLButtonElement | null>;
+}) {
   const dockRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const desktopPanel = useDesktopPanel();
   // Formatting and block types can't be suggested yet (D39): Aa waits for Editing.
   const suggesting = useSignal(session.suggestions.suggesting);
   const editable = useEditable(session.editor) && !suggesting;
@@ -72,6 +105,11 @@ export function Dock({ session }: { session: NoteSession }) {
     // Focus goes back to the page rather than to a control that closed.
     if (dockRef.current?.contains(document.activeElement)) {
       session.editor.focus();
+    }
+  });
+  const morph = useDockMorph(session, dockRef, pillRef, () => {
+    if (open !== null) {
+      setOpen(null);
     }
   });
   // A note that turns read only (full, or a newer layout) closes Aa at once.
@@ -82,79 +120,94 @@ export function Dock({ session }: { session: NoteSession }) {
   }, [editable, open, close]);
 
   return (
-    <div {...stylex.props(styles.wrap)}>
+    <div {...stylex.props(styles.wrap, desktopPanel && styles.wrapPanel)}>
       <div
         ref={dockRef}
-        {...stylex.props(styles.dock)}
+        {...stylex.props(styles.dock, morph && styles.dockMorphed)}
         data-dock=""
+        data-morphed={morph ? 'true' : undefined}
         role="toolbar"
         aria-label="Note"
         data-testid="dock"
       >
-        <button
-          type="button"
-          {...stylex.props(dockButton.base)}
-          aria-label="Format"
-          aria-haspopup="menu"
-          aria-expanded={open === 'format'}
-          title={
-            editable
-              ? 'Format'
-              : suggesting
-                ? "Format (formatting can't be suggested: switch to Editing)"
-                : 'Format (this note is read only)'
-          }
-          disabled={!editable}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) => toggle('format', event.detail)}
-        >
-          Aa
-        </button>
-        {/* A press on a feature's control closes Aa or ⋯ (features run their own popovers). */}
-        <span {...stylex.props(styles.slot)} onPointerDown={() => open !== null && close()}>
-          {NOTE_FEATURES.map(
-            ({ id, dockStart: Item }) => Item && <Item key={id} session={session} />,
-          )}
-          {NOTE_FEATURES.map(
-            ({ id, dockEnd: Item }) => Item && <Item key={id} session={session} />,
-          )}
-        </span>
-        <button
-          type="button"
-          {...stylex.props(dockButton.base)}
-          aria-label="More"
-          aria-haspopup="menu"
-          aria-expanded={open !== null && open !== 'format'}
-          title="More"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) =>
-            open !== null && open !== 'format' && open !== 'more'
-              ? close()
-              : toggle('more', event.detail)
-          }
-        >
-          <Icon name="more" />
-        </button>
+        <div ref={pillRef} {...stylex.props(styles.pillBg)} aria-hidden="true" />
+        <AskLiveCard session={session} />
+        {morph ? (
+          <AskInline session={session} />
+        ) : (
+          <>
+            <button
+              type="button"
+              {...stylex.props(dockButton.base)}
+              aria-label="Format"
+              aria-haspopup="menu"
+              aria-expanded={open === 'format'}
+              title={
+                editable
+                  ? 'Format'
+                  : suggesting
+                    ? "Format (formatting can't be suggested: switch to Editing)"
+                    : 'Format (this note is read only)'
+              }
+              disabled={!editable}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => toggle('format', event.detail)}
+            >
+              Aa
+            </button>
+            {/* A press on a feature's control closes Aa or ⋯ (features run their own popovers). */}
+            <span {...stylex.props(styles.slot)} onPointerDown={() => open !== null && close()}>
+              {NOTE_FEATURES.map(
+                ({ id, dockStart: Item }) => Item && <Item key={id} session={session} />,
+              )}
+              <SidePanelToggle
+                session={session}
+                open={panelOpen}
+                onToggle={onTogglePanel}
+                buttonRef={panelToggleRef}
+              />
+              {NOTE_FEATURES.map(
+                ({ id, dockEnd: Item }) => Item && <Item key={id} session={session} />,
+              )}
+            </span>
+            <button
+              type="button"
+              {...stylex.props(dockButton.base, dockButton.icon)}
+              aria-label="More"
+              aria-haspopup="menu"
+              aria-expanded={open !== null && open !== 'format'}
+              title="More"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) =>
+                open !== null && open !== 'format' && open !== 'more'
+                  ? close()
+                  : toggle('more', event.detail)
+              }
+            >
+              <Icon name="more" />
+            </button>
 
-        {open === 'format' && editable && (
-          <FormatMenu session={session} viaKeyboard={viaKeyboard} close={close} />
-        )}
-        {open === 'more' && (
-          <MoreMenu
-            session={session}
-            viaKeyboard={viaKeyboard}
-            close={close}
-            showInfo={() => setOpen('info')}
-            showPanel={(id) => setOpen(`panel:${id}`)}
-          />
-        )}
-        {open === 'info' && <NoteInfo session={session} viaKeyboard={viaKeyboard} />}
-        {NOTE_FEATURES.map(
-          ({ id, menuPanel }) =>
-            menuPanel &&
-            open === `panel:${id}` && (
-              <menuPanel.Panel key={id} session={session} viaKeyboard={viaKeyboard} />
-            ),
+            {open === 'format' && editable && (
+              <FormatMenu session={session} viaKeyboard={viaKeyboard} close={close} />
+            )}
+            {open === 'more' && (
+              <MoreMenu
+                session={session}
+                viaKeyboard={viaKeyboard}
+                close={close}
+                showInfo={() => setOpen('info')}
+                showPanel={(id) => setOpen(`panel:${id}`)}
+              />
+            )}
+            {open === 'info' && <NoteInfo session={session} viaKeyboard={viaKeyboard} />}
+            {NOTE_FEATURES.map(
+              ({ id, menuPanel }) =>
+                menuPanel &&
+                open === `panel:${id}` && (
+                  <menuPanel.Panel key={id} session={session} viaKeyboard={viaKeyboard} />
+                ),
+            )}
+          </>
         )}
       </div>
     </div>

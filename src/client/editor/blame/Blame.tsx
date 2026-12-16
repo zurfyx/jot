@@ -16,6 +16,7 @@ import { infoStyles } from '../NoteInfo';
 import { peerStyle } from '../people';
 import { localUser } from '../presence';
 import type { NoteSession } from '../session';
+import { useDesktopPanel } from '../SidePanel';
 import { useSignal } from '../useSignal';
 import { type BlameSnapshot, computeBlame } from './attribution';
 import { createPainter } from './highlights';
@@ -348,6 +349,10 @@ const surfaceStyles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  // With the 360px right side panel open, 900 + 360 = 1260px leaves room for names.
+  nameWithPanel: {
+    '@media (max-width: 1260px)': { display: 'none' },
+  },
   card: {
     position: 'fixed',
     zIndex: 30,
@@ -392,8 +397,14 @@ function BlameLayer({
 }) {
   const state = blameState(session);
   const focus = useSignal(state.focus);
+  const desktopPanel = useDesktopPanel();
   const [bars, setBars] = useState<Bar[]>([]);
   const [card, setCard] = useState<Card | null>(null);
+  const scheduleLayoutRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    scheduleLayoutRef.current();
+  }, [desktopPanel]);
 
   useEffect(() => {
     const { doc, editor } = session;
@@ -437,6 +448,7 @@ function BlameLayer({
         frame = requestAnimationFrame(layout);
       }
     };
+    scheduleLayoutRef.current = scheduleLayout;
     const paint = () => {
       if (plan !== null) {
         painter.paint(order, plan.ranges, state.focus.peek());
@@ -532,6 +544,7 @@ function BlameLayer({
       const root = editor.getRootElement();
       root?.removeEventListener('pointermove', onPointerMove);
       root?.removeEventListener('pointerleave', onPointerLeave);
+      scheduleLayoutRef.current = () => {};
       painter.clear();
     };
   }, [session, state, surfaceRef]);
@@ -550,7 +563,10 @@ function BlameLayer({
               data-faded={faded ? '' : undefined}
             >
               {bar.named && (
-                <span {...stylex.props(surfaceStyles.name)} data-testid="blame-name">
+                <span
+                  {...stylex.props(surfaceStyles.name, desktopPanel && surfaceStyles.nameWithPanel)}
+                  data-testid="blame-name"
+                >
                   {displayName(bar.person)}
                 </span>
               )}

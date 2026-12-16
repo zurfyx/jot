@@ -8,7 +8,7 @@ const NOTE_URL = /\/n\/([\w-]{22})$/;
 
 async function expectFreshNote(page: Page): Promise<string> {
   await expect(page).toHaveURL(NOTE_URL, { timeout: 15_000 });
-  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved) · /, {
+  await expect(page.getByTestId('status-pill')).toHaveText(/^(Synced|Saved)$/, {
     timeout: 15_000,
   });
   return NOTE_URL.exec(page.url())![1]!;
@@ -233,7 +233,7 @@ test('a copy the server already holds, deletions included, is cleared and change
   for (let i = 0; i < 6; i++) {
     await writer.keyboard.press('Backspace');
   }
-  await expect(writer.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await expect(writer.getByTestId('status-pill')).toHaveText('Saved');
   await expect.poll(async () => (await readRawNote(baseURL!, id)).byteLength).toBeGreaterThan(0);
   const copy = JSON.stringify({
     id: 'old',
@@ -241,7 +241,7 @@ test('a copy the server already holds, deletions included, is cleared and change
   });
   await writer.keyboard.type(' again');
   await expect(editor(writer)).toHaveText('Hello again');
-  await expect(writer.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await expect(writer.getByTestId('status-pill')).toHaveText('Saved');
 
   await storeCopy(page, id, copy);
   await page.goto('/new');

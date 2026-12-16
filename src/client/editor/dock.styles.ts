@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 
 import { colors, motion } from '../theme/tokens.stylex';
 
-/* The dock's buttons and the icon toggles of its menus. */
+/* The dock's buttons, tooltips and the icon toggles of its menus. */
 
 const fadeIn = stylex.keyframes({
   from: { opacity: 0 },
@@ -32,25 +32,10 @@ export const dockButton = stylex.create({
     transitionDuration: '120ms',
     transitionTimingFunction: 'ease-out',
   },
-  /** "✦ Ask AI…": a field-like button (D21). */
-  ask: {
-    minWidth: { default: 190, '@media (max-width: 480px)': 0 },
-    whiteSpace: 'nowrap',
-    justifyContent: 'flex-start',
-    backgroundColor: {
-      default: colors['--hover'],
-      ':not(:disabled):hover': colors['--rule'],
-      '[aria-expanded="true"]': colors['--rule'],
-    },
-    color: {
-      default: colors['--muted'],
-      ':not(:disabled):hover': colors['--ink'],
-      '[aria-expanded="true"]': colors['--ink'],
-    },
-    fontWeight: 500,
-  },
-  askBusy: {
-    color: colors['--ai'],
+  /** Square icon-only dock buttons (pen, ✦, side panel, ⋯; D44). */
+  icon: {
+    width: 34,
+    paddingInline: 0,
   },
   /** "Blame ●●●": quiet accent on --select, fading in when blame shows. */
   blame: {
@@ -75,7 +60,39 @@ export const dockButton = stylex.create({
   },
 });
 
-/** The Ask AI panel's buttons: Ask, Stop and Download (dark), Not now and Delete (quiet). */
+/** Styled hover/focus tooltip pills rising above icon-only dock buttons (D44). */
+export const dockTooltip = stylex.create({
+  wrap: {
+    position: 'relative',
+    display: 'inline-flex',
+  },
+  pill: {
+    position: 'absolute',
+    bottom: 'calc(100% + 10px)',
+    left: '50%',
+    zIndex: 30,
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 8,
+    paddingBlock: 6,
+    paddingInline: 9,
+    borderRadius: 7,
+    backgroundColor: colors['--btn'],
+    color: colors['--btn-ink'],
+    fontSize: 12,
+    fontWeight: 550,
+    whiteSpace: 'nowrap',
+    transform: 'translateX(-50%)',
+    pointerEvents: 'none',
+    animationName: fadeIn,
+    animationDuration: '120ms',
+  },
+  keys: {
+    opacity: 0.65,
+  },
+});
+
+/** The Ask AI panel's and review cards' buttons: primary (dark) and quiet (bordered). */
 export const panelButton = stylex.create({
   go: {
     flexGrow: 0,

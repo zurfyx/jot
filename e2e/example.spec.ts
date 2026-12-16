@@ -17,7 +17,7 @@ const PLAYED = [
  * Synced, or Saved once the demo collaborators wrote: they write as the page's
  * in-tab peers (D20), so their writes are the page's edits.
  */
-const SETTLED = /^(Synced|Saved) · /;
+const SETTLED = /^(Synced|Saved)$/;
 /** The script runs about 20 s. */
 const SCRIPT_MS = 40_000;
 

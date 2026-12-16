@@ -27,15 +27,28 @@ function askButton(page: Page) {
   return dock(page).getByTestId('ask-ai');
 }
 
-test('the Ask AI panel', async ({ context }) => {
+test('the Ask AI morphed dock', async ({ context }) => {
   await asPerson(context, GERARD);
   const page = await withFakeModel(context, {});
   await openNote(page, freshNoteId());
   await writeTwoLines(page);
   await askButton(page).click();
-  await expect(page.getByTestId('ask-meta')).toHaveText(/^Rewrites this block/);
+  await expect(page.getByTestId('ask-input')).toBeVisible();
+  await expect(page.getByTestId('ask-card')).toHaveCount(0);
   await rest(page);
   await shoot(page, 'ai-panel');
+});
+
+test('the side panel AI tab', async ({ context }) => {
+  await asPerson(context, GERARD);
+  const page = await withFakeModel(context, {});
+  await openNote(page, freshNoteId());
+  await writeTwoLines(page);
+  await dock(page).getByTestId('panel-toggle').click();
+  await page.getByTestId('panel-tab-ai').click();
+  await expect(page.getByTestId('panel-ai-model')).toHaveText('Gemini Nano');
+  await rest(page);
+  await shoot(page, 'side-panel-ai');
 });
 
 test('the download question, then its progress', async ({ context }) => {

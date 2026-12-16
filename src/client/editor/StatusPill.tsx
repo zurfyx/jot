@@ -3,7 +3,7 @@ import * as stylex from '@stylexjs/stylex';
 import { colors, motion } from '../theme/tokens.stylex';
 import { buttonSmall } from './chrome.styles';
 import type { NoteSession } from './session';
-import { noteStatus, type Tone } from './status';
+import { type NoteStatus, noteStatus } from './status';
 import { useSignal } from './useSignal';
 
 const fadeIn = stylex.keyframes({ from: { opacity: 0 } });
@@ -73,8 +73,8 @@ const styles = stylex.create({
   },
 });
 
-/** What the pill says, and in which tone (the dot repeats it): `status.ts`. */
-export function useNoteStatus(session: NoteSession): { label: string; tone: Tone } {
+/** What the pill says, its tooltip detail and its tone (the dot repeats it): `status.ts`. */
+export function useNoteStatus(session: NoteSession): NoteStatus {
   return noteStatus({
     status: useSignal(session.status),
     connection: useSignal(session.connection),
@@ -94,13 +94,18 @@ export function useNoteStatus(session: NoteSession): { label: string; tone: Tone
 }
 
 /**
- * The note's state and Yjs size. A click toggles Work offline; a Reconnect button sits beside it while offline is on.
+ * The note's concise state (D44); its Yjs size lives in the tooltip and Note
+ * info. A click toggles Work offline; a Reconnect button sits beside it while
+ * offline is on.
  */
 export function StatusPill({ session }: { session: NoteSession }) {
-  const { label, tone } = useNoteStatus(session);
+  const { label, detail, tone } = useNoteStatus(session);
   const status = useSignal(session.status);
   const workOffline = useSignal(session.workOffline);
   const canToggle = status !== 'readonly';
+  const title = canToggle
+    ? `${detail} · Click to ${workOffline ? 'reconnect' : 'work offline'}`
+    : detail;
 
   return (
     <>
@@ -113,8 +118,9 @@ export function StatusPill({ session }: { session: NoteSession }) {
           tone === 'bad' && styles.bad,
         )}
         data-testid="status-pill"
+        data-tone={tone}
         aria-pressed={canToggle ? workOffline : undefined}
-        title={canToggle ? (workOffline ? 'Reconnect' : 'Work offline') : undefined}
+        title={title}
         disabled={!canToggle}
         onClick={() => session.setWorkOffline(!workOffline)}
       >

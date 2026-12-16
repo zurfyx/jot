@@ -81,10 +81,9 @@ test('a WebLLM model downloads only after a yes, and Not now downloads nothing',
   await writeTwoLines(page);
 
   await askButton(page).click();
-  // A phone: the small model is the default.
-  await expect(page.getByTestId('ask-meta')).toHaveText(
-    'Rewrites this block · Qwen2.5 0.5B (300 MB) downloads after you agree',
-  );
+  // A phone: the small model is the default; no card rises while idle.
+  await expect(page.getByTestId('ask-card')).toHaveCount(0);
+  await expect(page.getByTestId('ask-input')).toHaveAttribute('placeholder', /Qwen2\.5 0\.5B/);
   await page.getByTestId('ask-input').fill('Shorter');
   await page.getByTestId('ask-submit').click();
   const consent = page.getByTestId('ask-consent');
@@ -99,7 +98,7 @@ test('a WebLLM model downloads only after a yes, and Not now downloads nothing',
   );
   await consent.getByTestId('ask-decline').click();
   await expect(consent).toHaveCount(0);
-  await expect(page.getByTestId('ask-meta')).toContainText('downloads after you agree');
+  await expect(page.getByTestId('ask-card')).toHaveCount(0);
   expect((await workerLog(page)).spawned).toBe(0);
 
   // Esc on the question closes the field, and downloads nothing either.
@@ -132,7 +131,7 @@ test('the download shows its progress, then jot AI writes, credited in blame', a
     'Downloading Qwen3 1.7B · 50% · Esc to cancel',
   );
   await expect(page.getByTestId('ask-meter')).toBeVisible();
-  await expect(askButton(page)).toHaveText('jot AI is writing…');
+  await expect(page.getByTestId('ask-stop')).toBeVisible();
   // Fetched: WebLLM loads the files onto the GPU, and the field says so.
   await expect(page.getByTestId('ask-meta')).toHaveText(/^Loading Qwen3 1\.7B/);
 
@@ -181,9 +180,8 @@ test('a downloaded model loads without asking, after a reload', async ({ context
   await page.keyboard.press('Escape');
   await editor(page).getByText('Demos.').click();
   await askButton(page).click();
-  await expect(page.getByTestId('ask-meta')).toHaveText(
-    'Rewrites this block · Qwen3 1.7B, on this device',
-  );
+  await expect(page.getByTestId('ask-card')).toHaveCount(0);
+  await expect(page.getByTestId('ask-input')).toHaveAttribute('placeholder', /Qwen3 1\.7B/);
   await page.getByTestId('ask-input').fill('Shorter');
   await page.getByTestId('ask-submit').click();
   await expect(page.getByTestId('ask-consent')).toHaveCount(0);
@@ -206,7 +204,8 @@ test('Esc cancels a download: the worker stops and nothing is written', async ({
     'Downloading Qwen3 1.7B · 50% · Esc to cancel',
   );
   await page.keyboard.press('Escape');
-  await expect(askButton(page)).toHaveText('Ask AI…');
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
+  await expect(askButton(page)).not.toHaveAttribute('data-busy', 'true');
   await expect.poll(async () => (await workerLog(page)).terminated).toBe(1);
   await expect(editor(page)).toContainText('Demos, lunch, hack session');
   await expect(page.getByTestId('remote-caret')).toHaveCount(0);
@@ -234,7 +233,6 @@ test('Stop cancels a download without reopening the consent question', async ({ 
   );
 
   await page.getByTestId('ask-stop').click();
-  await expect(askButton(page)).toHaveText('Ask AI…');
   await expect.poll(async () => (await workerLog(page)).terminated).toBe(1);
   expect(await recordedSubmits(page)).toEqual(['ask-submit']);
   await expect(page.getByTestId('ask-submit')).toBeVisible();
@@ -245,6 +243,8 @@ test('Stop cancels a download without reopening the consent question', async ({ 
   expect((await workerLog(page)).spawned).toBe(1);
   await expect(editor(page)).toContainText('Demos, lunch, hack session');
   await expect(page.getByTestId('remote-caret')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('ask-panel')).toHaveCount(0);
   const panel = await openModels(page);
   await expect(panel.getByTestId('model-large-state')).toHaveText('Needs download');
   await expect
@@ -280,7 +280,7 @@ test('double-clicking Stop at the overlapping edge during a cached load does not
   const clickY = stopBox.y + 4;
   await page.mouse.dblclick(clickX, clickY);
 
-  await expect(askButton(page)).toHaveText('Ask AI…');
+  await expect(page.getByTestId('ask-submit')).toBeVisible();
   await expect.poll(async () => (await workerLog(page)).terminated).toBe(1);
   const askBox = (await page.getByTestId('ask-submit').boundingBox())!;
   expect(clickY).toBeGreaterThanOrEqual(askBox.y);
@@ -302,7 +302,8 @@ test('Download is for the model the question named: a switch to another asks aga
   await page.getByTestId('ask-submit').click();
   await expect(page.getByTestId('ask-consent')).toContainText('300 MB');
 
-  // The person picks Larger while the 300 MB question is open: it is withdrawn.
+  // The person picks Larger after seeing the 300 MB question: it is withdrawn.
+  await page.keyboard.press('Escape');
   const panel = await openModels(page);
   await panel.getByRole('radio', { name: /Larger/ }).check();
   await page.keyboard.press('Escape');
@@ -355,9 +356,9 @@ test("Chrome's model, when ready, is the default and needs no download", async (
   await openNote(page, freshNoteId());
   await writeTwoLines(page);
   await askButton(page).click();
-  await expect(page.getByTestId('ask-meta')).toHaveText(
-    'Rewrites this block · Gemini Nano, on this device',
-  );
+  await expect(page.getByTestId('ask-card')).toHaveCount(0);
+  await expect(page.getByTestId('ask-input')).toHaveAttribute('placeholder', /Gemini Nano/);
+  await page.keyboard.press('Escape');
   const panel = await openModels(page);
   await expect(panel.getByRole('radio', { name: /Chrome built-in/ })).toBeChecked();
   await expect(panel.getByTestId('model-chrome-state')).toHaveText('Ready');
@@ -374,6 +375,7 @@ test('without WebGPU or built-in AI, Ask AI explains why and the setting agrees'
     "Ask AI runs a model on this device, and this browser can't: it has no WebGPU and no built-in AI. Try a recent Chrome, Edge or Safari.",
   );
   await expect(page.getByTestId('ask-input')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   const panel = await openModels(page);
   for (const id of ['chrome', 'small', 'large']) {
     await expect(panel.getByTestId(`model-${id}-state`)).toHaveText('Not supported on this device');
@@ -390,7 +392,8 @@ test('the setting says Downloading, then Loading, as the field does', async ({ c
   await page.getByTestId('ask-submit').click();
   await page.getByTestId('ask-download').click();
   await expect(page.getByTestId('ask-meta')).toHaveText(/^Downloading Qwen3 1\.7B/);
-  // The request keeps going while the setting is open.
+  // Collapsing the morphed dock leaves the download running while ⋯ → AI model opens.
+  await editor(page).getByText('Plan').click();
   const panel = await openModels(page);
   const state = panel.getByTestId('model-large-state');
   await expect(state).toHaveText(/^Downloading( \d+%)?$/);

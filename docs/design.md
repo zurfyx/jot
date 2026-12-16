@@ -107,25 +107,26 @@ playground needs: no toolbar is always there.
   its language in its top right corner, a quiet native picker in `--muted` with a
   chevron ("TypeScript ⌄"), on the block's own background; it is gone while the note is
   read only or the page suggests.
-- **Top right,** floating on the page colour: the avatars of the people here (initials on
-  their `--peer-*` colour, up to four, then "+N"; hidden under 640px), the status pill, then
-  Share.
-- **The status pill** is a dot whose colour repeats the word, then the word:
-  - "Synced · 238 KB", the note's Yjs size (the larger of the server's figure and the local
-    estimate); amber near the cap, red as "Full · 2 MB";
-  - "Saving…" with a grey dot the moment an edit is unacknowledged, then "Saved · 238 KB"
-    with the green dot once the server has acknowledged every edit this page made and
-    600 ms have passed, so typing doesn't flicker it (D37);
-  - "Connecting…", "Offline · saved on this device" (edits waiting, kept in this browser,
-    D38; "Offline · no edits waiting" before any), "Saving 3 edits…" (reconnected, and the
-    server hasn't confirmed the offline spell's edits yet), and "Back online · merged" for
-    four seconds once they are confirmed;
-  - where this browser can't keep edits (D38), "Offline · 3 edits waiting", and a muted
-    line above the note that says why in its own words ("This browser isn't keeping edits
-    on this device (a private window, or site storage turned off), so edits waiting to sync
-    are only in this tab. Keep it open until they sync.");
-  - "Read only" whenever the note is read only, whatever the cause (the banner says
-    which);
+- **Top right,** floating on the page colour (D44): the concise status pill, then Share with
+  the people here inside it. Suggesting mode never appears in the top bar.
+- **The status pill** is a dot whose colour repeats the word, then the concise state alone
+  (the note's Yjs size lives in the pill's tooltip and in Note info, D44):
+  - "Synced" before this page edits (amber near the cap; tooltip "Synced · 238 KB");
+  - "Saving…" with a grey dot the moment an edit is unacknowledged, then "Saved" with the
+    green dot once the server has acknowledged every edit this page made and 600 ms have
+    passed, so typing doesn't flicker it (D37; tooltip "Saved · 238 KB");
+  - "Note full" in red when the note hits its 2 MB cap (tooltip "Note full · 2 MB");
+  - "Connecting…", "Offline" when disconnected with no edits waiting or edits safely kept on
+    this device (D38; tooltip "Offline · saved on this device · 238 KB" or "Offline · no edits
+    waiting · 238 KB"), "Saving 3 edits…" (reconnected, and the server hasn't confirmed the
+    offline spell's edits yet), and "Back online · merged" for four seconds once they are
+    confirmed;
+  - where this browser can't keep edits (D38), "Offline · 3 waiting" (tooltip "Offline · 3
+    edits waiting · 238 KB"), and a muted line above the note that says why in its own words
+    ("This browser isn't keeping edits on this device (a private window, or site storage
+    turned off), so edits waiting to sync are only in this tab. Keep it open until they
+    sync.");
+  - "Read only" whenever the note is read only, whatever the cause (the banner says which);
   - while the note moves on under offline edits (D34): "Saving offline edits…", then
     "Offline edits not saved" in red if they couldn't be kept, or "Reload to edit" in amber
     when this release can't open the note.
@@ -133,20 +134,38 @@ playground needs: no toolbar is always there.
   The pill is a button: a click toggles Work offline (not while the note is read only), and
   a dark Reconnect button sits beside it while that is on.
 
-- **Share** is quiet: the note already has its link, so it only copies it, and confirms
-  with "Link copied".
-- **The dock,** one floating row centred at the bottom: **Aa**, the Suggesting toggle, **✦ Ask
-  AI…** and **⋯**, with the suggestions chip and the blame chip right before ⋯ while there
-  are suggestions and while blame shows. Aa and Ask AI are disabled while the note is read
-  only or the page suggests.
-  - **The Suggesting toggle** (D39), named by its word and pressed (`aria-pressed`) while
-    the page suggests: a pen and "Suggesting", quiet, or pressed, a pen with a plus in
-    `--accent` on `--select`; under 480px only the pen, which still differs by shape, the
-    word left to screen readers. ⌘⌥S toggles it.
-  - **"3 suggestions"** on `--hover` (under 480px only "3", the word left to screen readers)
-    opens a menu: Next and Previous suggestion with their shortcuts, then Accept all and
-    Reject all, which turn into a question with the count ("Accept all 3 suggestions? This
-    can't be undone.") and a dark confirm and quiet Cancel.
+- **Share** is a bordered quiet button carrying the people here inside it (D44): overlapping
+  20px circles in each person's `--peer-*` colour, up to three then "+N" on desktop and up to
+  two then "+N" under 640px, visible at every width. Clicking copies the note's link and
+  confirms with "Link copied"; the accessible name stays "Share" (with the collaborator count
+  when several people are here) and flips to "Link copied" on copy.
+- **The dock,** one calm floating row centred at the bottom (D44): **Aa**, the icon-only
+  **Suggesting pen**, the icon-only violet **✦** (Ask AI), the **side panel** toggle, the
+  transient **Blame** chip while blame shows, and **⋯**. Aa and Ask AI are disabled while the
+  note is read only or the page suggests.
+  - **The Suggesting pen** (D39, D44) is icon-only at every width: a pen when Editing, or
+    pressed (`aria-pressed`) in `--accent` on `--select` with a plus on the pen while
+    Suggesting, so the state never relies on colour alone. A compact accent numeric badge sits
+    on its top right corner while pending suggestions exist, and hovering or keyboard focus
+    shows a dark tooltip naming Suggesting and its shortcut (⌘⌥S / Ctrl+Alt+S).
+  - **Ask AI (`✦`, D21, D26, D44)** is an icon-only violet sparkle button (no "AI" text label)
+    with a tooltip naming Ask AI and its shortcut (⌘J / Ctrl+J). Clicking `✦` or pressing ⌘J
+    morphs the dock inline into a single-line prompt input (the pill background animates its
+    width while controls sit at their final coordinates; instant under reduced motion), hiding
+    the other dock buttons; Escape or a press outside collapses back. Target blocks carry
+    `--ai-tint` (`::highlight(jot-ai-target)`) while open or running. No card shows while
+    idle: a card rises cleanly above the morphed dock only when Ask AI needs download consent
+    ("Ask AI needs a 300 MB model on this device (Qwen2.5 0.5B). Download it?", with a muted
+    mobile-data note on phones, dark Download button taking focus, quiet Not now and "Or pick
+    another in ⋯ → AI model"), shows download or load progress with a violet meter or thinking
+    status, reports an error or target refusal (a table or a block holding suggestions), or
+    explains why no model can run on this device (without rendering an input). Closing the
+    morphed dock while a request runs leaves a slim live progress card with Stop above the
+    collapsed dock; while running inside the morphed dock, Ask turns into Stop in place. jot AI
+    is "jot AI" in violet (`--peer-2`) on its caret, in blame and in Note info.
+  - **The side panel toggle** (D44) opens and closes the right side panel (`aria-expanded`),
+    showing a small indicator dot on its corner when pending suggestions exist (`--accent`) or
+    when Ask AI is running (`--ai`).
   - **Aa** opens block types (Text, Heading 1 to 3, Bulleted, Numbered and Todo lists,
     Quote, Code, each with its markdown shortcut as a hint) and a row of inline formats
     (bold, italic, underline, strikethrough, inline code, link). Pointer presses keep the
@@ -167,33 +186,35 @@ playground needs: no toolbar is always there.
     says "Copied" once the clipboard has them; those banners have no Dismiss.
   - **Note info:** the Yjs size as "238 KB of 2 MB" with a meter, "Here now" (colour, name,
     editing or idle), and "Kept until <date> · 90 days after the last visit".
-  - **AI model** (D26) opens in the menu's place like Note info: "AI model", a muted line
-    ("Ask AI's model runs on this device, so your text never leaves it."), then a row per
-    model: a violet radio, the name ("Small · default here") with its state on the right
-    ("Ready" and "Downloaded" in `--ok`, "Needs download", "Partly downloaded", "Not
-    supported on this device", or "Downloading 42%", announced politely), then two muted
-    lines, the model and its download ("Qwen2.5 0.5B · 300 MB") and where it runs ("In the
-    browser, best on phones"). A downloaded or partly downloaded WebLLM model has a quiet
-    Delete, labelled with the model's name. Rows that can't run here are muted and
-    disabled.
-  - **Ask AI** (D21) looks like a field: a violet spark and "Ask AI…" in `--muted` on
-    `--hover`, about 190px wide (narrower on a phone); while jot AI works it reads "jot AI
-    is writing…" in violet. It opens a panel above the dock: an input with a 1px `--ai`
-    border, the spark and a dark Ask button (Stop while a request runs); suggestion chips
-    that only fill the input; and a quiet line saying what happens ("Rewrites this block ·
-    Gemini Nano, on this device", "Rewrites the whole list", "Rewrites 3 blocks", "Writes
-    into the empty line", "· Qwen2.5 0.5B (300 MB) downloads after you agree", the download
-    or the load with a violet meter, "jot AI is writing… Esc to cancel", or an error in
-    `--bad`). Before a WebLLM download the line gives way to the question: "Ask AI needs a
-    300 MB model on this device (Qwen2.5 0.5B). Download it?", on a phone a muted
-    mobile-data note, then the dark Download button (which takes the focus), a quiet Not now
-    and "Or pick another in ⋯ → AI model". The target blocks carry `--ai-tint`
-    (`::highlight(jot-ai-target)`) while the panel is open or a request runs. Where no model
-    can run, the panel holds only why ("Ask AI runs a model on this device, and this browser
-    can't: it has no WebGPU and no built-in AI. Try a recent Chrome, Edge or Safari."). jot
-    AI is "jot AI" in violet (`--peer-2`) on its caret, in blame and in Note info.
+  - **AI model** (D26) opens in the menu's place like Note info (and inline inside the side
+    panel's AI tab): "AI model", a muted line ("Ask AI's model runs on this device, so your
+    text never leaves it."), then a row per model: a violet radio, the name ("Small · default
+    here") with its state on the right ("Ready" and "Downloaded" in `--ok`, "Needs download",
+    "Partly downloaded", "Not supported on this device", or "Downloading 42%", announced
+    politely), then two muted lines, the model and its download ("Qwen2.5 0.5B · 300 MB") and
+    where it runs ("In the browser, best on phones"). A downloaded or partly downloaded WebLLM
+    model has a quiet Delete, labelled with the model's name. Rows that can't run here are
+    muted and disabled.
   - Menus open above the dock, move with the arrow keys and close on Escape or a press
     outside.
+- **The right side panel** (D44): on desktop (`>= 960px`), a 360px rail docked beside the
+  note with a left hairline; the page column, top bar, dock, notices and review cards shift
+  left so the editor stays usable and blame's margin is never overlapped (blame names hide
+  cleanly if a narrow desktop window leaves too little left margin). Under 960px (phones
+  included), it opens as a modal bottom sheet over a scrim with a handle, close button, Escape
+  dismissal and focus restoration to the dock button. Two tabs, structured for a third tab
+  beside Suggestions:
+  - **Suggestions:** pending suggestions in document order (author colour dot and name
+    preserving the unforgeable "You" rule, relative time, diff summary, click to scroll and
+    focus the suggestion in the note, per-item Accept and Reject through the D39 room-ordered
+    controller, confirmed Accept all and Reject all when multiple exist); an empty state with
+    a button to switch into Suggesting mode when none wait; and a **Decided** section shown
+    once real room-committed decisions arrive during this session, displaying the verdict,
+    summary when known, relative time and real room `decision_seq` number (`#N`).
+  - **AI:** active model summary with an inline Change toggle reusing the live model picker,
+    download consent, live progress and Stop when running, error or unavailable explanation
+    when relevant, and a quick Ask AI trigger (`⌘J` / `Ctrl+J`). No footer and no placeholder
+    items.
 - **Suggestions** (D39): inserted text in `--suggest-ins`, underlined, on its tint;
   deleted text in `--suggest-del`, struck through, on its tint; a replacement shows both,
   deletion first. Never colour alone: in forced colours the underline and line-through stay,

@@ -7,10 +7,17 @@ import { SCHEMA_VERSION } from '../src/shared/schema';
 import { editor, expect, freshNoteId, openNote, test } from './helpers';
 import { writeRawNote } from './raw-client';
 
-test('the dock holds Aa, the mode switch, Ask AI and ⋯, and their menus act', async ({ page }) => {
+test('the dock holds Aa, icon-only pen, sparkle, panel and ⋯, and their menus act', async ({
+  page,
+}) => {
   await openNote(page, freshNoteId());
   const dock = page.getByTestId('dock');
-  await expect(dock.getByRole('button')).toHaveText(['Aa', 'Suggesting', 'Ask AI…', '']);
+  await expect(dock.getByRole('button')).toHaveText(['Aa', '', '', '', '']);
+  await expect(dock.getByRole('button', { name: 'Format' })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Suggesting' })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Ask AI' })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Side panel' })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'More' })).toBeVisible();
 
   await editor(page).click();
   await page.keyboard.type('Title');
@@ -125,15 +132,13 @@ test('Note info shows the size, who is here and how long the note is kept', asyn
   );
   await expect(info).toContainText('90 days after the last visit');
 
-  // The pill carries the same size (read together: a save or the people
-  // registry can change it while the test runs).
+  // The pill's tooltip carries the same size as Note info (read together: a
+  // save or the people registry can change it while the test runs).
   await expect
     .poll(async () => {
-      const pill = (await a.getByTestId('status-pill').innerText()).replace(
-        /^(Synced|Saved) · /,
-        '',
-      );
-      return pill === (await info.getByTestId('note-info-size').innerText());
+      const title = (await a.getByTestId('status-pill').getAttribute('title')) ?? '';
+      const size = title.split(' · ')[1] ?? '';
+      return size === (await info.getByTestId('note-info-size').innerText());
     })
     .toBe(true);
 });

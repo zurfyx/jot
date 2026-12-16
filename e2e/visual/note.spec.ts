@@ -35,7 +35,7 @@ test('a note with rich content', async ({ context }) => {
   await openNote(page, freshNoteId());
   await setNoteContent(page, RICH_NOTE);
   await expect(editor(page).locator('table')).toBeVisible();
-  await expect(page.getByTestId('status-pill')).toHaveText(/^Saved · /);
+  await expect(page.getByTestId('status-pill')).toHaveText('Saved');
   await page.evaluate(() => window.scrollTo(0, 0));
   await rest(page);
   await shoot(page, 'note-rich', { fullPage: true });
@@ -125,7 +125,7 @@ test('Local copies', async ({ context }) => {
   await other.getByTestId('status-pill').click();
   await editor(other).click();
   await other.keyboard.insertText('Written offline');
-  await expect(other.getByTestId('status-pill')).toHaveText('Offline · saved on this device');
+  await expect(other.getByTestId('status-pill')).toHaveText('Offline');
 
   const page = await context.newPage();
   await openNote(page, freshNoteId());
@@ -205,6 +205,8 @@ test('focus rings: the dock and a menu opened from the keyboard', async ({ conte
   await page.keyboard.press('Tab');
   await expect(dock(page).getByTestId('ask-ai')).toBeFocused();
   await shootElement(dock(page), 'focus-dock');
+  await page.keyboard.press('Tab');
+  await expect(dock(page).getByTestId('panel-toggle')).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitemcheckbox', { name: 'Show blame' })).toBeFocused();
