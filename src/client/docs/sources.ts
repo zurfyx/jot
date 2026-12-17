@@ -39,6 +39,8 @@ export const LEXICAL_Y_WIRE_FORMAT = `${LEXICAL_Y_README}#wire-format`;
 /** The binding's source at that commit: its exports are the API. */
 export const LEXICAL_Y_SOURCE = `${LEXICAL_Y_TREE}/src`;
 export const LEXICAL_Y_HEADLESS = `${LEXICAL_Y_BLOB}/src/headless.ts`;
+/** lexical.dev's guide to storing `@lexical/y` rooms: the pattern the relay follows. */
+export const LEXICAL_Y_STORAGE = 'https://lexical.dev/docs/collaboration/y-storage';
 export const YJS_URL = 'https://github.com/yjs/yjs';
 
 export function sourceUrl(path: string, lines?: [number, number]): string {

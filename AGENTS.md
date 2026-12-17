@@ -52,6 +52,9 @@ After changing bindings in `wrangler.jsonc`, regenerate the Worker types:
   `src/client/heads.ts`; `pnpm dev` prerenders nothing, the production tests run on the build.
 - Wire constants live in `src/shared/protocol.ts`; ids, limits and link parsing in
   `src/shared/`. Client and Worker import them from there; never duplicate them.
+- **Docs diagrams** are modules in `src/client/docs/diagrams/`, placed by hand on the kit
+  in `draw.ts` (D47) with a wide and a narrow layout; list each in `index.ts`, and show it
+  with `<DocsDiagram diagram={...} />`. Never draw one in a page's JSX.
 - **Docs are rewritten, never amended** (D09): when reality changes, rewrite the doc to
   read as if written fresh today. Git is the changelog.
 - Design: tokens are StyleX `defineVars` in `src/client/theme/tokens.stylex.ts` (their dark

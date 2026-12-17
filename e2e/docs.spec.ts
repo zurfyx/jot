@@ -212,6 +212,28 @@ test('on a phone, Pages opens the nav', async ({ page }) => {
   await expect(nav).toBeHidden();
 });
 
+test('a diagram shows one drawing for the screen, named and described (D47)', async ({ page }) => {
+  // The layout follows the column: beside the nav at 1024px it is narrower than a wide drawing.
+  for (const [width, layout] of [
+    [1440, 'wide'],
+    [1024, 'narrow'],
+    [390, 'narrow'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/docs/relay');
+    const figure = page.locator('figure[data-diagram="relay"]');
+    // Assistive technology meets one image: the other layout is display: none.
+    const image = figure.getByRole('img');
+    await expect(image).toHaveCount(1);
+    await expect(image).toHaveAttribute('data-layout', layout);
+    await expect(image).toHaveAccessibleName(/^jot's relay/);
+    await expect(image).toHaveAccessibleDescription(/^Two browsers, yours and Ana's/);
+    // Drawn at its own size, never scaled down: its text keeps its size.
+    const box = (await image.boundingBox())!;
+    expect(Math.round(box.width)).toBe(Number(await image.getAttribute('width')));
+  }
+});
+
 test('the inspector shows the Yjs tree and follows typing', async ({ page }) => {
   await page.goto('/docs/content-in-yjs');
   const tree = page.getByTestId('inspector-tree');

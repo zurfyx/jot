@@ -342,9 +342,10 @@ elements are small components in `ui.tsx` (`P`, `H2`, `Ul`, `Li`, `B`, `C` for i
 so a page's JSX carries its look. The base tokens, light and dark, plus the `docs` set,
 whose dark values sit in `globals.css` on the docs root (`data-scope="docs"`), so they apply
 before the first paint of a prerendered page (D31): the people's tints for the home's hero
-and the diagram (`--docs-tint-*`), the inspector's highlight (`--docs-hl`), callouts
-(`--docs-callout-*`, `--docs-warn-*`) and light code blocks (`--docs-code-*`). The pages and
-the diagram are marked with the peer colours of you, Ana and jot AI (`tint.ts`). One plain
+and the diagrams (`--docs-tint-*`), the inspector's highlight (`--docs-hl`), callouts
+(`--docs-callout-*`, `--docs-warn-*`), light code blocks (`--docs-code-*`) and the diagrams'
+groups and edges (`--docs-diagram-*`). The pages and
+the diagrams are marked with the peer colours of you, Ana and jot AI (`tint.ts`). One plain
 rule is left in `docs.css`: the classless `<code>` Lexical wraps inline code in, inside the
 inspector.
 
@@ -359,8 +360,12 @@ inspector.
 - **The inspector:** the editor on the left, the `lexical-y` rows on the right in mono
   (stacked under 1080px). The active line and its row share a violet tint; the pointer or
   the caret, whichever moved last, picks it.
-- **The relay diagram** is boxes and arrows in HTML, a row on desktop and a column on a
-  phone, so its text never shrinks.
+- **Diagrams** are drawn by hand on the kit in `src/client/docs/diagrams/` (D47), Twinstate's:
+  quiet grey groups, white boxes with 8px corners, one accent box for the subject, a person's
+  box tinted with their colour and dot, stores as cylinders, 1.4px grey edges with a small
+  filled head and labels in the accent on a halo. Text is Geist: group titles 12.5px and box
+  titles 13px at 600, lines 12px, edge labels 11.5px at 500. Each has a wide layout for the
+  720px column and a narrow one for a phone or any narrower column, so its text never shrinks.
 - No motion: hover fills change at once.
 
 ## Motion
