@@ -4,7 +4,7 @@
  * which is well formed and escaped. It keeps what a reader needs (headings,
  * paragraphs, lists, links, code with its language, tables, callouts) and
  * drops what only a browser needs (buttons, decorations hidden from assistive
- * technology, an animation's moving frames). Text never reads as Markdown it
+ * technology, an animation's moving frames); a diagram becomes its description. Text never reads as Markdown it
  * isn't: formatting characters, brackets and `<` are escaped, and so is a
  * line that would start a heading, a quote or a list; code takes a fence
  * longer than any run of backticks in it.
@@ -214,7 +214,14 @@ function blocks(element: Element, options: MarkdownOptions): string[] {
     run = [];
   };
   for (const child of element.children) {
-    if (typeof child !== 'string' && BLOCK.has(child.tag) && !skipped(child)) {
+    if (typeof child !== 'string' && child.tag === 'svg' && child.attrs.role === 'img') {
+      // A diagram (D47): its description, once; its phone layout says the same.
+      flush();
+      if (child.attrs['data-layout'] !== 'narrow') {
+        const text = diagram(child);
+        if (text !== '') out.push(text);
+      }
+    } else if (typeof child !== 'string' && BLOCK.has(child.tag) && !skipped(child)) {
       flush();
       out.push(...block(child, options));
     } else if (typeof child !== 'string' && skipped(child)) {
@@ -228,6 +235,22 @@ function blocks(element: Element, options: MarkdownOptions): string[] {
   }
   flush();
   return out;
+}
+
+/**
+ * A drawing as text: its name and its description (the `<desc>` it is described by), which says
+ * everything the drawing shows.
+ */
+function diagram(svg: Element): string {
+  const title = (svg.attrs['aria-label'] ?? '').trim();
+  const desc = find(svg, (element) => element.tag === 'desc');
+  const description = desc === undefined ? '' : textOf(desc).replace(/\s+/g, ' ').trim();
+  if (title === '' && description === '') return '';
+  return paragraph(
+    [title === '' ? '' : `**Diagram: ${escapeText(title)}.**`, escapeText(description)]
+      .filter((part) => part !== '')
+      .join(' '),
+  );
 }
 
 function list(element: Element, ordered: boolean, options: MarkdownOptions): string {

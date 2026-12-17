@@ -79,6 +79,7 @@ How expensive is this to get wrong?
 | [D44](D44-calmer-dock-and-side-panel.md)                | Calmer dock, top bar with faces inside Share, inline morph Ask AI, and real side panel  | LOW    | `DECIDED`  |
 | [D45](D45-comments-in-a-yjs-root.md)                    | Comment anchors on `@lexical/mark`, threads in `jot-comments`, and storage boundary     | MED    | `DECIDED`  |
 | [D46](D46-portable-jot-snapshots-and-import.md)         | Portable `JOT1` `.jot` export/import, `/s#...` read-only snapshots, landing import card | MED    | `DECIDED`  |
+| [D47](D47-docs-diagrams-drawn-on-twinstates-kit.md)     | Docs diagrams drawn by hand on Twinstate's kit, from tokens, with a phone layout        | LOW    | `DECIDED`  |
 
 ## Superseded
 

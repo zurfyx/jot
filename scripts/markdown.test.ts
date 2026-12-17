@@ -60,6 +60,14 @@ describe('the HTML to Markdown converter', () => {
     ).toBe('a\\_b \\*c\\* done\n\nline  \nbreak\n');
   });
 
+  it('writes a diagram as its name and description, once for its two layouts (D47)', () => {
+    const svg = (layout: string) =>
+      `<svg role="img" aria-label="The relay" aria-describedby="d-${layout}-desc" data-layout="${layout}"><desc id="d-${layout}-desc">Browsers open a *socket* to the Worker.</desc><defs><marker id="h"><path d="M0 0"></path></marker></defs><text x="0" y="0">Worker</text></svg>`;
+    expect(
+      article(`<p>Before.</p><figure data-diagram="relay">${svg('wide')}${svg('narrow')}</figure>`),
+    ).toBe('Before.\n\n**Diagram: The relay.** Browsers open a \\*socket\\* to the Worker.\n');
+  });
+
   it('reads character references, comments and void elements', () => {
     expect(article('<p>Grandma&#x27;s &amp; &quot;yours&quot;<!-- --> <img src="x"/>!</p>')).toBe(
       'Grandma\'s & "yours" !\n',

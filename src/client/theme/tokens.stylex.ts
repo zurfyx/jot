@@ -125,4 +125,7 @@ export const docs = stylex.defineVars({
   '--docs-code-keyword': '#8b3fd9',
   '--docs-code-string': '#1a7f37',
   '--docs-code-number': '#0e7490',
+  /* The diagrams (D47): a group's fill, a step off the page, and the edges, a step stronger than a rule. */
+  '--docs-diagram-group': 'color-mix(in srgb, var(--ink) 3%, var(--bg))',
+  '--docs-diagram-edge': 'color-mix(in srgb, var(--muted) 72%, var(--bg))',
 });

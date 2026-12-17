@@ -232,6 +232,11 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   own code is shown linked to its exact lines, and the install snippet names the packages
   jot pins; the inspector's rows for headings, lists, bold, links, line breaks and tables,
   paired with Lexical's line elements; the binding's links name the pinned Lexical commit;
+  the diagrams (D47, `diagrams/diagrams.test.ts`): unique names, a wide layout of exactly
+  720px and a narrow one of at most 350px, no text past its shape and no shape past the drawing's
+  edge, each layout rendered as an image named by its title and described by its
+  description with its own arrowhead, and the kit's text sizes the ones its fit check
+  measures;
   and the chunk boundaries, from the source's static imports: the landing page reaches no
   docs or editor code, and the docs reach no Lexical or Yjs outside the lazy inspector;
 - the docs' snippets do what the pages say: the merge converges, the headless seed is
@@ -250,7 +255,8 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   (`scripts/markdown.test.ts`) writes headings, paragraphs, bold, italic and inline code,
   absolute links, a code block whole with its language and without its Copy button, lists
   (nested blocks too, and numbered ones), a table with its header row, a callout as a quote;
-  leaves out what is hidden from assistive technology, an animation's moving frame and SVG;
+  a diagram as its name and description, once for its two layouts; leaves out what is hidden
+  from assistive technology, an animation's moving frame and any other SVG;
   escapes formatting characters, link syntax and raw HTML in text, and a line that would
   start a heading, a quote, a bullet or a numbered item (but not the same characters
   mid-line, or `#hashtag`, `-1`, `2.5`); fences inline code and code blocks longer than any
