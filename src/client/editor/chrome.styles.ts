@@ -3,8 +3,8 @@ import * as stylex from '@stylexjs/stylex';
 import { colors, motion } from '../theme/tokens.stylex';
 
 /*
- * The note's top bar buttons (Share, Reconnect) and the "Link copied" swap,
- * shared by the chrome and the example note's banner (D28).
+ * Small top bar buttons (Reconnect, snapshot Edit a copy) and the "Link copied"
+ * swap, shared by the chrome and the example note's banner (D28).
  */
 
 const fadeIn = stylex.keyframes({ from: { opacity: 0 } });

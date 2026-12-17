@@ -108,10 +108,12 @@ playground needs: no toolbar is always there.
   its language in its top right corner, a quiet native picker in `--muted` with a
   chevron ("TypeScript ⌄"), on the block's own background; it is gone while the note is
   read only or the page suggests.
-- **Top right,** floating on the page colour (D44): the concise status pill, then Share with
-  the people here inside it. Suggesting mode never appears in the top bar.
+- **Top right,** floating on the page colour (D44, D47): the concise status pill, then only the
+  bare facepile button (no bordered Share box or Copy link button at rest). Suggesting mode
+  never appears in the top bar.
 - **The status pill** is a dot whose colour repeats the word, then the concise state alone
-  (the note's Yjs size lives in the pill's tooltip and in Note info, D44):
+  (the note's Yjs size lives in the pill's tooltip, the People & Share popover footer, and Note
+  info, D44, D47):
   - "Synced" before this page edits (amber near the cap; tooltip "Synced · 238 KB");
   - "Saving…" with a grey dot the moment an edit is unacknowledged, then "Saved" with the
     green dot once the server has acknowledged every edit this page made and 600 ms have
@@ -135,11 +137,28 @@ playground needs: no toolbar is always there.
   The pill is a button: a click toggles Work offline (not while the note is read only), and
   a dark Reconnect button sits beside it while that is on.
 
-- **Share** is a bordered quiet button carrying the people here inside it (D44): overlapping
-  20px circles in each person's `--peer-*` colour, up to three then "+N" on desktop and up to
-  two then "+N" under 640px, visible at every width. Clicking copies the note's link and
-  confirms with "Link copied"; the accessible name stays "Share" (with the collaborator count
-  when several people are here) and flips to "Link copied" on copy.
+- **The facepile and People & Share popover** (D47): a borderless, quiet button carrying
+  overlapping 20px circles in each connected person's `--peer-*` colour, up to three then "+N"
+  on desktop and up to two then "+N" under 640px, visible at every width (with subtle `--hover`
+  fill on hover/open, crisp `:focus-visible` ring, `aria-haspopup="dialog"`, `aria-expanded`,
+  and accessible name `"People and sharing, N online"`). Pressing ⌘⇧C (Ctrl+Shift+C off Mac)
+  while the popover is closed shows a brief quiet `"Link copied"` chip beside the facepile.
+  Clicking or activating the facepile opens the **People & Share popover** anchored cleanly
+  below it (clamped inside 390px viewports and clear of the 360px right side panel on desktop;
+  Escape and click-outside dismiss and restore focus to the facepile):
+  - **Here now:** real connected collaborators from awareness (coloured avatar, name, `"You"`
+    badge on your own row, live `editing` / `idle` status, plus `"jot AI · writing"` in violet
+    while Ask AI runs). When solo, quiet copy reads `"Just you. Share the link to edit
+together."` Clicking any remote collaborator row with an active live caret smoothly scrolls
+    their caret into view (respecting reduced motion), reveals their caret label, and closes
+    the popover; rows without an active caret stay non-interactive.
+  - **Share & backup actions** (below a hairline): **Copy live link** (primary row with
+    ⌘⇧C / Ctrl+Shift+C hint, flips to `✓ Link copied`, subtext `"Anyone with the link can edit
+· kept 90 days"`), **Copy snapshot link** (`"Permanent, read-only link"`, falling back
+    cleanly to downloading a `.jot` file when over 16 KB or compression is unavailable), and
+    **Export `.jot`** (`"Download portable backup"`).
+  - **Footer:** quiet real note size and cap room (e.g. `1.4 KB of 2 MB`, tinted `--warn` or
+    `--bad` near or at cap).
 - **The dock,** one calm floating row centred at the bottom (D44): **Aa**, the icon-only
   **Suggesting pen**, the **side panel** toggle (speech bubble), the icon-only **✦** (Ask AI),
   the transient **Blame** chip while blame shows, and **⋯**. Aa and Ask AI are disabled while the
@@ -372,10 +391,11 @@ inspector.
 Animations use transform and opacity only, and `prefers-reduced-motion` turns every one of
 them off and shows the final state.
 
-- **The editor** moves only on state change: the pill label, the avatars and Share's
-  "Link copied" fade in; the dock's popovers and the ⌘K menu rise in over 180 to 220ms with
-  `cubic-bezier(0.2, 0, 0, 1)`; switches slide; the size meter scales; carets glide between
-  positions; blame's margin and chip fade in, and focus fades the others. Nothing loops.
+- **The editor** moves only on state change: the pill label, the avatars and the transient
+  `"Link copied"` chip fade in; the People & Share popover drops in cleanly while the dock's
+  popovers and the ⌘K menu rise in over 180 to 220ms with `cubic-bezier(0.2, 0, 0, 1)`; switches
+  slide; the size meter scales; carets glide between positions; blame's margin and chip fade in,
+  and focus fades the others. Nothing loops.
 - **The landing page** has slow, continuous motion on the hero: the fan's sway (7 s), the
   drifting glow (20 s), the blinking carets and the example typing. The underline wipes in
   once. Below the hero, the two windows loop every 7.6 s and the tabs advance every 3 s.

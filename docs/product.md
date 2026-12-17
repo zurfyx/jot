@@ -24,17 +24,22 @@ for the near-production version of the engine.
   waits, and takes over if the original closes); leaving the page stops them, and a reload
   brings them back idle. They stop writing as soon as the note is full or read only.
   Examples expire like any note (D20).
-- **Share it.** Share (or ⌘⇧C, or ⋯ → Copy link) copies the note's link. The link is the
-  whole access model.
-- **Share a permanent read-only snapshot.** ⋯ → Copy snapshot link packs the note's full Yjs
+- **Share it and see who is here.** Clicking the bare facepile top right opens the People &
+  Share popover (D47): everyone currently connected (with live `editing` / `idle` status, `"jot
+AI · writing"` while Ask AI runs, and one-click jump to any remote collaborator's live caret),
+  **Copy live link** (or ⌘⇧C, or ⋯ → Copy link), **Copy snapshot link**, **Export `.jot`**, and
+  the note's size against its 2 MB cap. The link is the whole access model.
+- **Share a permanent read-only snapshot.** Copy snapshot link in the People & Share popover (or
+  ⋯ → Copy snapshot link) packs the note's full Yjs
   state (rich text, Blame attributions, pending Suggestions, and Comment threads) into a
   self-contained `/s#<base64url-deflated>` link up to 16,000 characters. Opening `/s#...`
   renders the note 100% in the browser with zero WebSocket connection and zero Durable Object:
   Blame is toggleable, Comments and Suggestions stay readable in the side panel with writes
   disabled, and **Edit a copy** forks the snapshot into a fresh live `/n/<id>` note. Notes too
-  large for a link (or browsers without `CompressionStream`) offer one-click **Download `.jot`
-  file instead** (D46).
-- **Back up and import `.jot` files.** ⋯ → Export `.jot` downloads `<slug-or-jot-note>.jot`
+  large for a link (or browsers without `CompressionStream`) fall back cleanly to downloading a
+  `.jot` file (D46, D47).
+- **Back up and import `.jot` files.** Export `.jot` in the People & Share popover (or ⋯ →
+  Export `.jot`) downloads `<slug-or-jot-note>.jot`
   (the `JOT1` binary format, up to 2 MB) from any live note or `/s#...` snapshot. ⋯ → Import
   `.jot` or the landing page's left hero card (**Open a `.jot` file**, click or drag-and-drop)
   validates the file and opens a fresh live `/n/<id>` note with its text, Blame, Suggestions,
@@ -54,7 +59,7 @@ for the near-production version of the engine.
   with a language picker) and tables. Markdown shortcuts while typing; **Aa** in the bottom
   dock for block types and formats; a ⌘K menu (New note, Copy link, Toggle theme, Add comment,
   Switch Editing / Suggesting, Insert table, Go home). Collaborators' carets show their name and
-  colour, and their faces sit inside Share top right (D44).
+  colour, and their faces sit in the bare facepile top right (D47).
 - **Comment on text.** Selecting non-empty text in the note offers a quiet floating Comment
   button near the selection (also ⌘⌥M, Ctrl+Alt+M off Mac, or ⌘K → Add comment). Submitting
   anchors the thread to the selected range through `@lexical/mark` (`markIds`) and stores the

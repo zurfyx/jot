@@ -156,7 +156,7 @@ test('⌘⇧C copies the note link', async ({ context, page }) => {
   await openNote(page, freshNoteId());
   await editor(page).click();
   await page.keyboard.press('ControlOrMeta+Shift+C');
-  await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible();
+  await expect(page.getByTestId('link-copied-chip')).toHaveText('Link copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
 });
 

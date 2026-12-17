@@ -23,7 +23,7 @@ import {
   type SidePanelTab,
 } from './SidePanel';
 import { $acceptedTextOf, copyableText } from './suggestions/readers';
-import { ShareButton } from './ShareButton';
+import { Facepile } from './Facepile';
 import { StatusPill } from './StatusPill';
 import { useMediaQuery } from './useMediaQuery';
 import { useRecentVisit } from './useRecentVisit';
@@ -344,7 +344,7 @@ export default function NotePage({ id }: { id: string }) {
           {session && (
             <>
               <StatusPill session={session} />
-              <ShareButton session={session} />
+              <Facepile session={session} />
             </>
           )}
         </header>

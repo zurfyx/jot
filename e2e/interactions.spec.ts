@@ -119,18 +119,18 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   await writeLine(page, 'Hello');
 
   const pill = page.getByTestId('status-pill');
-  const share = page.getByRole('button', { name: 'Share' });
+  const facepile = page.getByTestId('facepile-button');
   const aa = dock(page).getByRole('button', { name: 'Format' });
   const mode = dock(page).getByTestId('suggest-toggle');
   const ask = dock(page).getByTestId('ask-ai');
   const panelToggle = dock(page).getByTestId('panel-toggle');
   const moreButton = dock(page).getByRole('button', { name: 'More' });
 
-  // The whole path from the top: pill, Share, the note. Tab inside the note
+  // The whole path from the top: pill, facepile, the note. Tab inside the note
   // indents, so Esc leaves it, and Tab goes on from there into the dock.
   await pill.focus();
   await page.keyboard.press('Tab');
-  await expect(share).toBeFocused();
+  await expect(facepile).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(editor(page)).toBeFocused();
   await page.keyboard.press('Escape');
@@ -162,7 +162,7 @@ test('Tab moves through the top bar and the dock in order', async ({ page }) => 
   await page.keyboard.press('Escape');
   const chip = page.getByTestId('blame-chip');
   await expect(chip).toBeVisible();
-  await share.focus();
+  await facepile.focus();
   await page.keyboard.press('Tab');
   await expect(editor(page)).toBeFocused();
   await page.keyboard.press('Escape');
@@ -336,15 +336,28 @@ test('⋯ → Work offline from the keyboard keeps the menu open', async ({ page
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
-test('Share works from the keyboard', async ({ context, page }) => {
+test('Facepile and People & Share popover work from the keyboard', async ({ context, page }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openNote(page, freshNoteId());
-  await page.getByRole('button', { name: 'Share' }).focus();
+  const facepile = page.getByTestId('facepile-button');
+  await facepile.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible();
+  const popover = page.getByTestId('facepile-popover');
+  await expect(popover).toBeVisible();
+  const copyLive = popover.getByTestId('popover-copy-live-link');
+  await expect(copyLive).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(copyLive).toContainText('Link copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
-  // It says so for a moment, then reads Share again.
-  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible({ timeout: 5_000 });
+  await page.keyboard.press('ArrowDown');
+  await expect(popover.getByTestId('popover-copy-snapshot-link')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(popover.getByTestId('popover-export-jot')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(copyLive).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(popover).toBeHidden();
+  await expect(facepile).toBeFocused();
 });
 
 test('the feature tabs: Home, End, and arrows that wrap', async ({ page }) => {

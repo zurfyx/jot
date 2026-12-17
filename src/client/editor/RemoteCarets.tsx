@@ -10,6 +10,84 @@ import type { NoteSession } from './session';
 /** A name label shows while its caret moves, then shrinks to the bar. */
 const LABEL_MS = 3000;
 
+const labelRevealers = new WeakMap<NoteSession, (clientID: number) => void>();
+
+export function isCursor(value: unknown): value is YCursor {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'anchor' in value &&
+    'focus' in value &&
+    (value as YCursor).anchor != null &&
+    (value as YCursor).focus != null
+  );
+}
+
+/** Whether a remote peer currently has a resolvable live caret in the editor. */
+export function hasLiveCaret(session: NoteSession, clientID: number): boolean {
+  if (clientID === session.awareness.clientID || session.status.peek() === 'pending') {
+    return false;
+  }
+  const cursor: unknown = session.awareness.getStates().get(clientID)?.cursor;
+  if (!isCursor(cursor)) {
+    return false;
+  }
+  return session.editor.getEditorState().read(
+    () => {
+      try {
+        return session.binding.$resolveCursor(cursor) !== null;
+      } catch {
+        return false;
+      }
+    },
+    { editor: session.editor },
+  );
+}
+
+/** Smoothly scrolls a remote collaborator's live caret into view (Figma-style). */
+export function jumpToCollaboratorCaret(session: NoteSession, clientID: number): boolean {
+  if (clientID === session.awareness.clientID || session.status.peek() === 'pending') {
+    return false;
+  }
+  const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto'
+    : 'smooth';
+  const scrollToRect = (rect: DOMRect) => {
+    const top = Math.max(0, window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2);
+    window.scrollTo({ top, behavior });
+  };
+  const caretEl = document.querySelector<HTMLElement>(`[data-caret-client="${clientID}"]`);
+  if (caretEl !== null) {
+    scrollToRect(caretEl.getBoundingClientRect());
+    labelRevealers.get(session)?.(clientID);
+    return true;
+  }
+  const cursor: unknown = session.awareness.getStates().get(clientID)?.cursor;
+  if (!isCursor(cursor)) {
+    return false;
+  }
+  const element = session.editor.getEditorState().read(
+    () => {
+      try {
+        const points = session.binding.$resolveCursor(cursor);
+        if (points === null) {
+          return null;
+        }
+        return session.editor.getElementByKey(points.focus.getNode().getKey());
+      } catch {
+        return null;
+      }
+    },
+    { editor: session.editor },
+  );
+  if (element === null) {
+    return false;
+  }
+  scrollToRect(element.getBoundingClientRect());
+  labelRevealers.get(session)?.(clientID);
+  return true;
+}
+
 // Each collaborator's colour is `--peer`, set on their caret's wrapper.
 const styles = stylex.create({
   layer: {
@@ -70,17 +148,6 @@ interface Caret {
   caret: Box;
   selection: Box[];
   labelled: boolean;
-}
-
-function isCursor(value: unknown): value is YCursor {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'anchor' in value &&
-    'focus' in value &&
-    (value as YCursor).anchor != null &&
-    (value as YCursor).focus != null
-  );
 }
 
 /**
@@ -233,11 +300,24 @@ export function RemoteCarets({
       }
     };
 
+    const reveal = (clientID: number) => {
+      const state = awareness.getStates().get(clientID);
+      if (state === undefined || !isCursor(state.cursor)) {
+        return;
+      }
+      moved.set(clientID, { cursor: JSON.stringify(state.cursor), at: Date.now() });
+      schedule();
+    };
+    labelRevealers.set(session, reveal);
+
     awareness.on('change', schedule);
     const stopUpdates = editor.registerUpdateListener(schedule);
     const stopStatus = session.status.subscribe(schedule);
     window.addEventListener('resize', schedule);
     return () => {
+      if (labelRevealers.get(session) === reveal) {
+        labelRevealers.delete(session);
+      }
       awareness.off('change', schedule);
       stopUpdates();
       stopStatus();
@@ -254,12 +334,18 @@ export function RemoteCarets({
       {carets.map((caret) => {
         const style = { '--peer': `var(--peer-${caret.color})` } as CSSProperties;
         return (
-          <div key={caret.clientID} style={style} data-testid="remote-caret">
+          <div
+            key={caret.clientID}
+            style={style}
+            data-testid="remote-caret"
+            data-client-id={caret.clientID}
+          >
             {caret.selection.map((rect, i) => (
               <div key={i} {...stylex.props(styles.selection)} style={rect} />
             ))}
             <div
               {...stylex.props(styles.caret)}
+              data-caret-client={caret.clientID}
               style={{ top: caret.caret.top, left: caret.caret.left, height: caret.caret.height }}
             >
               <span {...stylex.props(styles.name, !caret.labelled && styles.nameIdle)}>
