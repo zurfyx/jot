@@ -365,7 +365,7 @@ inspector.
   box tinted with their colour and dot, stores as cylinders, 1.4px grey edges with a small
   filled head and labels in the accent on a halo. Text is Geist: group titles 12.5px and box
   titles 13px at 600, lines 12px, edge labels 11.5px at 500. Each has a wide layout for the
-  720px column and a narrow one for a phone, so its text never shrinks.
+  720px column and a narrow one for a phone or any narrower column, so its text never shrinks.
 - No motion: hover fills change at once.
 
 ## Motion

@@ -5,7 +5,8 @@ import type { DocsTint } from '../pages';
 import { drawLayout, type Diagram, type Layout, type Shape, type TextRole } from './draw';
 
 /**
- * A diagram in a docs page (D47): its wide drawing, and on a phone its narrow one, each an SVG
+ * A diagram in a docs page (D47): its wide drawing, and where the column is narrower its narrow
+ * one (a phone's, or a small window's beside the nav), each an SVG
  * the prerender writes into the page (D31). Both carry the diagram's title as their accessible
  * name and its description as their `<desc>`; the one a screen doesn't show is `display: none`,
  * so assistive technology meets one. Every colour is a token, so dark mode needs nothing here.
@@ -14,20 +15,13 @@ export function DocsDiagram({ diagram }: { diagram: Diagram }) {
   const { name, narrow, wide } = diagram;
   return (
     <figure data-diagram={name} {...stylex.props(styles.figure)}>
+      <Drawing diagram={diagram} id={`diagram-${name}-wide`} layout={wide} show={styles.wideOnly} />
       <Drawing
         diagram={diagram}
-        id={`diagram-${name}-wide`}
-        layout={wide}
-        show={narrow === undefined ? styles.always : styles.wideOnly}
+        id={`diagram-${name}-narrow`}
+        layout={narrow}
+        show={styles.narrowOnly}
       />
-      {narrow !== undefined && (
-        <Drawing
-          diagram={diagram}
-          id={`diagram-${name}-narrow`}
-          layout={narrow}
-          show={styles.narrowOnly}
-        />
-      )}
     </figure>
   );
 }
@@ -129,23 +123,25 @@ function ShapeOf({ shape, head }: { shape: Shape; head: string }) {
   }
 }
 
-const NARROW = '@media (max-width: 860px)';
+// The layout follows the docs' column, not the window: beside the nav, the
+// column is narrower than a wide drawing (WIDE, 720px) in a window under about
+// 1100px, and a phone's under 860px.
+const NARROW = '@container (max-width: 719.98px)';
 
 const styles = stylex.create({
   figure: {
+    containerType: 'inline-size',
     marginTop: 22,
     marginInline: 0,
     marginBottom: 26,
   },
-  // Never wider than drawn, so its text keeps its size; narrower only between a phone's
-  // column and the desktop one.
+  // Never wider than drawn, so its text keeps its size.
   svg: {
     display: 'block',
     maxWidth: '100%',
     height: 'auto',
     overflow: 'visible',
   },
-  always: {},
   wideOnly: { display: { default: 'block', [NARROW]: 'none' } },
   narrowOnly: { display: { default: 'none', [NARROW]: 'block' } },
   text: {

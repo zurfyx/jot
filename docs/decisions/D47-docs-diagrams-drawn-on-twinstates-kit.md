@@ -30,9 +30,10 @@ first paint right. Jot's docs are read on jot.rovira.sh, not on GitHub.
   and `Diagram.tsx` renders it as React SVG, prerendered with the page (D31).
 - **One module per diagram**, `src/client/docs/diagrams/<name>.ts`: a name, a title, a
   description in sentences, and its layouts. `index.ts` lists them for the tests.
-- **Two layouts.** `wide` for the docs' 720px column, and `narrow`, at most 350px, for a
-  390px phone's. Both are in the page; a media query shows one, so the first paint is right
-  without a script. Twinstate scales its 700px drawings into a phone's column, which puts
+- **Two layouts.** `wide`, exactly 720px, for the docs' column, and `narrow`, at most 350px,
+  for a 390px phone's and any column narrower than 720px (a window under about 1100px, beside
+  the nav). Both are in the page, and a container query on the figure shows one, so the first
+  paint is right without a script. Twinstate scales its 700px drawings into a phone's column, which puts
   12px text near 6px; jot keeps text at its size (docs/design.md).
 - **Tokens, not palettes.** Fills and strokes are the docs' tokens (`--bg`, `--rule-strong`,
   `--accent`, `--docs-callout-bg`, the people's `--docs-tint-*`, and two new ones,

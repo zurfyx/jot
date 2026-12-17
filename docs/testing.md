@@ -232,8 +232,8 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   own code is shown linked to its exact lines, and the install snippet names the packages
   jot pins; the inspector's rows for headings, lists, bold, links, line breaks and tables,
   paired with Lexical's line elements; the binding's links name the pinned Lexical commit;
-  the diagrams (D47, `diagrams/diagrams.test.ts`): unique names, each layout within its
-  column (720px wide, 350px narrow), no text past its shape and no shape past the drawing's
+  the diagrams (D47, `diagrams/diagrams.test.ts`): unique names, a wide layout of exactly
+  720px and a narrow one of at most 350px, no text past its shape and no shape past the drawing's
   edge, each layout rendered as an image named by its title and described by its
   description with its own arrowhead, and the kit's text sizes the ones its fit check
   measures;

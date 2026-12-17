@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { DocsDiagram } from './Diagram';
-import { diagramProblems, drawLayout, fits, NARROW_MAX, TEXT_SIZE, WIDE_MAX } from './draw';
+import { diagramProblems, drawLayout, fits, NARROW_MAX, TEXT_SIZE, WIDE } from './draw';
 import { DIAGRAMS } from './index';
 
 describe('the docs diagrams (D47)', () => {
@@ -16,16 +16,16 @@ describe('the docs diagrams (D47)', () => {
 
   for (const diagram of DIAGRAMS) {
     describe(diagram.name, () => {
-      it('fit their column, keep their text in its shapes and inside the drawing', () => {
+      it('are as wide as the column, or fit a phone, with their text in its shapes and inside the drawing', () => {
         expect(diagramProblems(diagram)).toEqual([]);
-        expect(diagram.wide.width).toBeLessThanOrEqual(WIDE_MAX);
-        expect((diagram.narrow ?? diagram.wide).width).toBeLessThanOrEqual(NARROW_MAX);
+        expect(diagram.wide.width).toBe(WIDE);
+        expect(diagram.narrow.width).toBeLessThanOrEqual(NARROW_MAX);
       });
 
       it('render each layout as an image named by its title and described by its description', () => {
         const html = renderToStaticMarkup(createElement(DocsDiagram, { diagram }));
         const svgs = [...html.matchAll(/<svg\b[^>]*>/g)].map(([tag]) => tag);
-        expect(svgs).toHaveLength(diagram.narrow === undefined ? 1 : 2);
+        expect(svgs).toHaveLength(2);
         for (const svg of svgs) {
           expect(svg).toContain('role="img"');
           expect(svg).toContain(`aria-label="${escape(diagram.title)}"`);

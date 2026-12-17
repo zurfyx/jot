@@ -71,17 +71,14 @@ export interface Diagram {
    * copy has in its place (D32). A reader who can't see it loses nothing.
    */
   description: string;
-  /** For the docs' column, at most `WIDE_MAX` wide. */
+  /** For the docs' column: exactly `WIDE` wide, which `Diagram.tsx`'s query names. */
   wide: Layout;
-  /**
-   * For a phone's column, at most `NARROW_MAX` wide. Left out only when `wide` fits a phone
-   * already.
-   */
-  narrow?: Layout;
+  /** For a phone's column, and any column narrower than `WIDE`: at most `NARROW_MAX` wide. */
+  narrow: Layout;
 }
 
-/** The docs' column: 720px wide on a desktop. */
-export const WIDE_MAX = 720;
+/** The docs' column on a desktop: every wide layout is this wide. */
+export const WIDE = 720;
 /** A 390px phone's column, inside the article's 20px padding. */
 export const NARROW_MAX = 350;
 
@@ -270,11 +267,8 @@ export function diagramProblems(diagram: Diagram): string[] {
     for (const value of drawing.overflows) problems.push(`${which}: "${value}" may not fit`);
     for (const value of drawing.outside) problems.push(`${which}: ${value} reaches past the edge`);
   };
-  check('wide', diagram.wide, WIDE_MAX);
-  if (diagram.narrow !== undefined) {
-    check('narrow', diagram.narrow, NARROW_MAX);
-  } else if (diagram.wide.width > NARROW_MAX) {
-    problems.push(`no narrow layout, and wide (${diagram.wide.width}px) is wider than a phone's`);
-  }
+  if (diagram.wide.width !== WIDE) problems.push(`wide: ${diagram.wide.width}px, not ${WIDE}px`);
+  check('wide', diagram.wide, WIDE);
+  check('narrow', diagram.narrow, NARROW_MAX);
   return problems;
 }

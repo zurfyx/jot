@@ -213,8 +213,10 @@ test('on a phone, Pages opens the nav', async ({ page }) => {
 });
 
 test('a diagram shows one drawing for the screen, named and described (D47)', async ({ page }) => {
+  // The layout follows the column: beside the nav at 1024px it is narrower than a wide drawing.
   for (const [width, layout] of [
     [1440, 'wide'],
+    [1024, 'narrow'],
     [390, 'narrow'],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
