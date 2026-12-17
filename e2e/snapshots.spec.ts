@@ -103,8 +103,19 @@ test('snapshot link round-trip: rich note with blame, suggestion and comment -> 
   await expect(viewer.getByTestId('blame-chip')).toBeVisible();
   await expect(viewer.getByTestId('blame-name').first()).toHaveText('Ana');
 
-  // Side panel shows Comments (writes disabled) and Suggestions (Accept/Reject disabled).
-  await viewer.getByTestId('panel-toggle').click();
+  // Side panel shows Comments (writes disabled) and Suggestions (Accept/Reject disabled),
+  // and omits AI from its toggle/landmark label.
+  const snapshotToggle = viewer.getByTestId('panel-toggle');
+  await expect(snapshotToggle).toHaveAttribute('aria-label', 'Comments and Suggestions');
+  await snapshotToggle.hover();
+  await expect(viewer.getByTestId('dock').getByRole('tooltip')).toHaveText(
+    'Comments and Suggestions',
+  );
+  await snapshotToggle.click();
+  await expect(viewer.getByTestId('side-panel')).toHaveAttribute(
+    'aria-label',
+    'Comments and Suggestions',
+  );
   await expect(viewer.getByTestId('panel-tab-ai')).toHaveCount(0);
   const thread = viewer.getByTestId('comment-thread');
   await expect(thread).toHaveCount(1);

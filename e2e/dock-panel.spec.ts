@@ -130,19 +130,42 @@ test('calmer dock: icon-only pen + tooltip + badge, icon-only sparkle (no AI tex
   const panelToggle = dock.getByTestId('panel-toggle');
 
   // Icon-only pen, panel, and sparkle: zero visible text at both 1440 and 390,
-  // with Side panel right beside pen and idle ✦ matching the neutral ink of other dock icons.
+  // with Comments, Suggestions, and AI right beside pen and idle ✦ matching the neutral ink of other dock icons.
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(pen).toHaveText('');
     await expect(spark).toHaveText('');
     await expect(panelToggle).toHaveText('');
+    await panelToggle.hover();
+    const panelTip = dock.getByRole('tooltip');
+    await expect(panelTip).toHaveText('Comments, Suggestions, and AI');
+    const tipBox = (await panelTip.boundingBox())!;
+    expect(tipBox.x).toBeGreaterThanOrEqual(0);
+    expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(width);
+    await editor(page).hover();
   }
+  // Even with the transient Blame chip widening the dock on a 390px phone, the tooltip stays in view.
+  await dock.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Show blame' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('blame-chip')).toBeVisible();
+  await panelToggle.hover();
+  const blameTip = dock.getByRole('tooltip');
+  await expect(blameTip).toHaveText('Comments, Suggestions, and AI');
+  const blameTipBox = (await blameTip.boundingBox())!;
+  expect(blameTipBox.x).toBeGreaterThanOrEqual(0);
+  expect(blameTipBox.x + blameTipBox.width).toBeLessThanOrEqual(390);
+  await editor(page).hover();
+  await dock.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Show blame' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('blame-chip')).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(
     await dock
       .getByRole('button')
       .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))),
-  ).toEqual(['Format', 'Suggesting', 'Side panel', 'Ask AI', 'More']);
+  ).toEqual(['Format', 'Suggesting', 'Comments, Suggestions, and AI', 'Ask AI', 'More']);
   const [penColor, sparkColor, sparkSvgColor] = await Promise.all([
     pen.evaluate((el) => getComputedStyle(el).color),
     spark.evaluate((el) => getComputedStyle(el).color),
@@ -245,6 +268,10 @@ test('desktop side panel: Suggestions in document order, click-to-jump, real Acc
   const panel = bea.getByTestId('side-panel');
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('data-side-panel', 'rail');
+  await expect(panel).toHaveAttribute('aria-label', 'Comments, Suggestions, and AI');
+  await toggle.hover();
+  await expect(bea.getByTestId('dock').getByRole('tooltip')).toHaveText('Hide panel');
+  await editor(bea).hover();
   await expect(panel.getByTestId('panel-comments-empty')).toContainText('Select text to comment');
   await panel.getByTestId('panel-tab-suggestions').click();
   await expect(panel.getByTestId('panel-suggestions-empty')).toBeVisible();
@@ -358,6 +385,7 @@ test('phone (390px) bottom sheet: focus trap, inert background, blocks shortcuts
   await expect(sheet).toHaveAttribute('data-side-panel', 'sheet');
   await expect(sheet).toHaveAttribute('role', 'dialog');
   await expect(sheet).toHaveAttribute('aria-modal', 'true');
+  await expect(sheet).toHaveAttribute('aria-label', 'Comments, Suggestions, and AI');
   await expect(sheet.getByTestId('panel-tab-comments')).toBeFocused();
 
   // Shift+Tab from the first tab wraps inside the sheet (never reaches the obscured dock).
