@@ -1,7 +1,7 @@
 [
   {
     "kind": "CSSAnimation",
-    "target": "[share-button] > span",
+    "target": "[link-copied-chip]",
     "property": "opacity",
     "duration": 180,
     "delay": 0,
@@ -10,17 +10,5 @@
     "iterations": 1,
     "direction": "normal",
     "fill": "none"
-  },
-  {
-    "kind": "CSSTransition",
-    "target": "[share-button]",
-    "property": "background-color",
-    "duration": 150,
-    "delay": 0,
-    "easing": "ease-out",
-    "keyframeEasing": "linear",
-    "iterations": 1,
-    "direction": "normal",
-    "fill": "backwards"
   }
 ]

@@ -153,7 +153,7 @@ test('the AI model setting', async ({ context }) => {
   await shoot(page, 'note-ai-model');
 });
 
-test('Share, after a copy', async ({ context }) => {
+test('Link copied chip, after ⌘⇧C', async ({ context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const page = await pageFor(context, GERARD);
   await openNote(page, freshNoteId());
@@ -162,14 +162,32 @@ test('Share, after a copy', async ({ context }) => {
   await rest(page);
   // Hold the page's timers so the confirmation is still up at the capture.
   await holdTimers(page);
-  await chrome(page).getByRole('button', { name: 'Share' }).click();
-  const copied = chrome(page).getByRole('button', { name: 'Link copied' });
-  await expect(copied).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+C');
+  const copied = chrome(page).getByTestId('link-copied-chip');
+  await expect(copied).toHaveText('Link copied');
   await expect(chrome(page)).toHaveScreenshot('note-share-copied.png');
   await expect(copied).toBeVisible();
-  // The held timer is the confirmation's own: once it runs, Share is back.
+  // The held timer is the confirmation's own: once it runs, the chip disappears.
   await page.clock.runFor(2000);
-  await expect(chrome(page).getByRole('button', { name: 'Share' })).toBeVisible();
+  await expect(copied).toHaveCount(0);
+});
+
+test('People and sharing popover', async ({ context, otherContext }) => {
+  const id = freshNoteId();
+  const page = await pageFor(context, GERARD);
+  const ana = await pageFor(otherContext, ANA);
+  await openNote(page, id);
+  await openNote(ana, id);
+  await editor(page).click();
+  await page.keyboard.type('Team notes');
+  await expect(editor(ana)).toHaveText('Team notes');
+  await editor(ana).click();
+  await expect(page.getByTestId('avatars')).toHaveAttribute('data-count', '2');
+  await expect(page.getByTestId('remote-caret')).toHaveCount(1);
+  await page.getByTestId('facepile-button').click();
+  await expect(page.getByTestId('facepile-popover')).toBeVisible();
+  await rest(page);
+  await shoot(page, 'note-facepile-popover');
 });
 
 test('Aa → Link: the link field', async ({ context }) => {

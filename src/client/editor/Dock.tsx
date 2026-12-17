@@ -1,11 +1,10 @@
 import * as stylex from '@stylexjs/stylex';
-import { $getRoot } from 'lexical';
 import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { navigate } from '../router';
 import { currentTheme, setTheme, subscribeTheme } from '../theme';
 import { colors, motion } from '../theme/tokens.stylex';
-import { copyNoteLink, copyText, startNewNote } from './actions';
+import { copyNoteLink, copyText, readNoteTitle, startNewNote } from './actions';
 import { AskInline, AskLiveCard, useDockMorph } from './ai/AskAI';
 import { dockButton, panelButton } from './dock.styles';
 import { NOTE_FEATURES } from './features';
@@ -26,7 +25,6 @@ import { NoteInfo } from './NoteInfo';
 import type { NoteSession } from './session';
 import { SidePanelToggle, useDesktopPanel } from './SidePanel';
 import { buildSnapshotUrl, downloadJotBytes, encodeJotFile, readJotFileInput } from './snapshot';
-import { $acceptedTextOf } from './suggestions/readers';
 import { useEditable, useSignal } from './useSignal';
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -148,12 +146,6 @@ interface DockNotice {
   text: string;
 }
 
-function readTitle(session: NoteSession): string {
-  return session.editor
-    .getEditorState()
-    .read(() => $acceptedTextOf($getRoot().getFirstChild()).trim());
-}
-
 /** `panel:<feature id>`: a feature's ⋯ panel (NoteFeature.menuPanel). */
 type Open = 'format' | 'more' | 'info' | `panel:${string}`;
 
@@ -237,7 +229,7 @@ export function Dock({
 
   const handleExportJot = () => {
     const bytes = encodeJotFile(session.doc);
-    downloadJotBytes(bytes, readTitle(session));
+    downloadJotBytes(bytes, readNoteTitle(session));
   };
 
   const handleImportFile = async (file: File) => {

@@ -32,7 +32,7 @@ async function primaryShortcut(page: Page, code: string) {
   await page.keyboard.press(`${apple ? 'Meta' : 'Control'}+${code}`);
 }
 
-test('top bar c + a at 1440 and 390: faces inside Share (1, 3, 6 people), one-word pill, size in tooltip, no Suggesting in top bar', async ({
+test('top bar at 1440 and 390: bare facepile (1, 3, 6 people), no Share box at rest, one-word pill, size in tooltip, no Suggesting in top bar', async ({
   context,
   newContext,
 }) => {
@@ -43,9 +43,9 @@ test('top bar c + a at 1440 and 390: faces inside Share (1, 3, 6 people), one-wo
 
   const header = main.getByRole('banner');
   const pill = main.getByTestId('status-pill');
-  const share = main.getByTestId('share-button');
+  const facepile = main.getByTestId('facepile-button');
 
-  // One-word pill without KB size; size lives in the pill's tooltip and Note info.
+  // One-word pill without KB size; size lives in the pill's tooltip, popover footer and Note info.
   await expect(pill).toHaveText('Synced');
   await expect(pill).not.toContainText(/\b(B|KB|MB)\b/);
   await expect(pill).toHaveAttribute(
@@ -53,11 +53,16 @@ test('top bar c + a at 1440 and 390: faces inside Share (1, 3, 6 people), one-wo
     /^Synced · \d+(\.\d)? (B|KB) · Click to work offline$/,
   );
 
-  // 1 person: 1 face inside Share at 1440 and 390.
-  await expect(share.getByTestId('avatars')).toHaveAttribute('data-count', '1');
-  await expect(share.getByTestId('avatar')).toHaveCount(1);
-  await expect(share.getByTestId('avatar-more')).toHaveCount(0);
-  await expect(share).toHaveAccessibleName('Share');
+  // Bare borderless facepile with no Share box or Copy link button at rest.
+  await expect(header).not.toContainText(/Share|Copy link/i);
+  await expect(header.getByRole('button')).toHaveCount(2);
+  expect(await facepile.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
+
+  // 1 person: 1 face inside facepile at 1440 and 390.
+  await expect(facepile.getByTestId('avatars')).toHaveAttribute('data-count', '1');
+  await expect(facepile.getByTestId('avatar')).toHaveCount(1);
+  await expect(facepile.getByTestId('avatar-more')).toHaveCount(0);
+  await expect(facepile).toHaveAccessibleName('People and sharing, 1 online');
 
   // Switching to Suggesting puts NO Suggesting chip or label in the top bar.
   await main.getByTestId('suggest-toggle').click();
@@ -76,14 +81,14 @@ test('top bar c + a at 1440 and 390: faces inside Share (1, 3, 6 people), one-wo
     const p = await namedPage(ctx, name, color);
     await openNote(p, id);
   }
-  await expect(share.getByTestId('avatars')).toHaveAttribute('data-count', '3');
-  await expect(share.getByTestId('avatar')).toHaveCount(3);
-  await expect(share.getByTestId('avatar-more')).toHaveCount(0);
-  await expect(share).toHaveAccessibleName('Share (3 people here)');
+  await expect(facepile.getByTestId('avatars')).toHaveAttribute('data-count', '3');
+  await expect(facepile.getByTestId('avatar')).toHaveCount(3);
+  await expect(facepile.getByTestId('avatar-more')).toHaveCount(0);
+  await expect(facepile).toHaveAccessibleName('People and sharing, 3 online');
 
   await main.setViewportSize({ width: 390, height: 844 });
-  await expect(share.getByTestId('avatar')).toHaveCount(2);
-  await expect(share.getByTestId('avatar-more')).toHaveText('+1');
+  await expect(facepile.getByTestId('avatar')).toHaveCount(2);
+  await expect(facepile.getByTestId('avatar-more')).toHaveText('+1');
   await expect(pill).toHaveText('Synced');
 
   // Add 3 more people (total 6): 2 faces + "+4" at 390, 3 faces + "+3" at 1440.
@@ -97,13 +102,14 @@ test('top bar c + a at 1440 and 390: faces inside Share (1, 3, 6 people), one-wo
     const p = await namedPage(ctx, name, color);
     await openNote(p, id);
   }
-  await expect(share.getByTestId('avatars')).toHaveAttribute('data-count', '6');
-  await expect(share.getByTestId('avatar')).toHaveCount(2);
-  await expect(share.getByTestId('avatar-more')).toHaveText('+4');
+  await expect(facepile.getByTestId('avatars')).toHaveAttribute('data-count', '6');
+  await expect(facepile.getByTestId('avatar')).toHaveCount(2);
+  await expect(facepile.getByTestId('avatar-more')).toHaveText('+4');
 
   await main.setViewportSize({ width: 1440, height: 900 });
-  await expect(share.getByTestId('avatar')).toHaveCount(3);
-  await expect(share.getByTestId('avatar-more')).toHaveText('+3');
+  await expect(facepile.getByTestId('avatar')).toHaveCount(3);
+  await expect(facepile.getByTestId('avatar-more')).toHaveText('+3');
+  await expect(facepile).toHaveAccessibleName('People and sharing, 6 online');
 
   // Note info still carries the exact Yjs size matching the pill's tooltip.
   await main.getByTestId('dock').getByRole('button', { name: 'More' }).click();

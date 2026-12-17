@@ -114,6 +114,9 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   first edit or deletion (not on remote updates) and refreshes it at most every ten
   minutes; blame's flash after a reconnect, a choice made during it keeps the snapshot
   and focus, and a restarted flash;
+- facepile and presence helpers (`editor/people.test.ts`, D47): desktop (3) and phone (2) face
+  slicing with `+N` overflow, `"People and sharing, N online"` accessible labels, Unicode-safe
+  initials, and defensive awareness cursor validation;
 - in-tab peers (D20): a peer starts from the note and syncs both ways without echoing,
   writes under its own client id with its registry entry (kind and `askedBy`), relays its
   presence and caret (resolvable by the page's binding) into the note's awareness, comes
@@ -491,14 +494,24 @@ Worker and Durable Objects, over real WebSockets.
   fixed note;
 - a note page carries `X-Robots-Tag: noindex, nofollow`, and the landing page does not
   (`robots.txt` is built with the pages, so the production project checks it);
-- the status pill shows the concise state alone (with the formatted Yjs size in its tooltip
-  and in Note info), and Share carries the collaborator faces inside it at both 1440 and
-  390px (1, 3 and 6+ people with `+N` overflow, and no Suggesting label in the top bar;
-  `dock-panel.spec.ts`, D44);
+- the status pill shows the concise state alone (with the formatted Yjs size in its tooltip,
+  the People & Share popover footer, and Note info), and the bare facepile top right shows
+  collaborator faces at both 1440 and 390px with no Share box or Copy link button at rest (1,
+  3 and 6+ people with `+N` overflow, and no Suggesting label in the top bar); `e2e/facepile.spec.ts`
+  (with `dock-panel.spec.ts`, `editor.spec.ts`, and `interactions.spec.ts`, D47) covers opening
+  the People & Share popover by click and keyboard, Esc and click-outside dismissal with focus
+  restoration, automatic dismissal when focus moves to another control (such as `⋯`) or when the
+  390px modal sheet makes the top bar inert so Escape never leaks, Copy live link (`"Link
+copied"`), Copy snapshot link (including real > 16 KB fallback, `CompressionStream`
+  unsupported, and `CompressionStream` throwing), Export `.jot`, accessible clipboard-failure
+  errors preserving focus, `⌘⇧C` showing the transient `"Link copied"` chip beside the facepile,
+  live `"jot AI · writing"` while Ask AI runs, and activating a remote collaborator row by click
+  or Enter scrolling to their live caret (smoothly and under reduced motion) while restoring
+  focus to the facepile without scrolling back (peers without a caret stay non-interactive);
 - two pages on one note type and converge, the title follows the first line, and the
   other page shows a remote caret;
 - a reload keeps the note;
-- Share copies the link, and so does ⌘⇧C;
+- People & Share popover Copy live link copies the link, and so does ⌘⇧C;
 - replacing a 450 KB passage five times leaves the note "Saved" at about one passage's
   size (under 700 KB), still editable, not "Full";
 - the page's height: an empty note doesn't scroll at 1440 and 390px, in light and dark,
@@ -712,16 +725,18 @@ Worker and Durable Objects, over real WebSockets.
   gives the caret to the note); Aa → Link focuses its field and Esc returns to the note; Esc
   after ⋯ opened from the keyboard gives the focus to the note, while Esc after a
   pointer-opened Aa closes it and leaves the note, as Esc does anywhere in it; a second
-  click closes a dock menu and opening one closes the other; Tab runs pill, Share, the note
-  (where Tab indents, so Esc leaves it), then Aa, the Suggesting pen, the side panel toggle,
-  Ask AI (`✦`), Blame (when on), ⋯, and Shift+Tab back; Note info and the AI model setting
-  open from the keyboard, take the focus, and close with Esc (arrow keys move the model
+  click closes a dock menu and opening one closes the other; Tab runs pill, the facepile button,
+  the note (where Tab indents, so Esc leaves it), then Aa, the Suggesting pen, the side panel
+  toggle, Ask AI (`✦`), Blame (when on), ⋯, and Shift+Tab back; Note info and the AI model
+  setting open from the keyboard, take the focus, and close with Esc (arrow keys move the model
   choice, which holds); Ask AI's morphed field takes the focus, Tab reaches Close, Esc returns
   to the note; ⌘K
   filters, moves with the arrows, closes with Esc, a click on the scrim or ⌘K again (the
   pointer picks the option under it); blame's legend from the keyboard; the status pill and
   its Reconnect from the keyboard; ⋯ → Work offline from the keyboard keeps the menu open;
-  Share from the keyboard; the feature tabs' Home, End and wrapping arrows with one tab in
+  the facepile and People & Share popover from the keyboard (Enter opens, arrows move between
+  rows, Copy live link copies, Esc restores focus to the facepile); the feature tabs' Home, End
+  and wrapping arrows with one tab in
   the tab order; the landing page's tab order; the docs' Pages button on a phone;
 - code blocks (D35, `code.spec.ts`): a note without one never asks for the highlighter;
   ` ```ts ` fetches it, and code typed then shows its keywords, numbers and comments in
@@ -888,8 +903,9 @@ and dark, at 1440x900 and 390x844. A phone-only screen (the docs' page list) run
   to-do, a quote, a code block, a table, a link, bold, italic, underline, strikethrough and
   inline code); a highlighted code block with its language picker; the dock, Aa, Aa's link
   field, ⋯, Note info, Local copies (one note with unsynced edits), the AI model setting,
-  ⌘K, Share after a copy (the page's timers held, so "Link copied" is still up at the
-  capture), and focus rings from the keyboard;
+  ⌘K, the open People & Share popover (two people, light and dark at 1440 and 390px), the
+  transient `"Link copied"` chip after ⌘⇧C (the page's timers held, so `"Link copied"` is still
+  up at the capture), and focus rings from the keyboard;
 - the status pill in each state, with the top bar: Synced, Connecting, Saving, Saved,
   Offline with edits saved on this device, Saving after an offline spell, Back online (the
   page's timers held once it shows: it lasts four seconds), near the cap (amber, with its
@@ -916,8 +932,9 @@ and dark, at 1440x900 and 390x844. A phone-only screen (the docs' page list) run
 - a read-only note, a malformed link and the 404 page.
 
 `e2e/visual/motion.spec.ts` runs in the light 1440 project only. For the landing page's
-load, the fan's lift, a dock menu, the status pill changing, Share confirming, blame's
-legend and the view transition into a note, it records every animation and transition
+load, the fan's lift, a dock menu, the status pill changing, the transient `"Link copied"` chip
+confirming a copy, blame's legend and the view transition into a note, it records every animation
+and transition
 started (target, property, duration, delay, easing, iterations, fill; no names) as a JSON
 baseline, and screenshots frames with every animation paused at the same moment. Under
 reduced motion the note page's triggers start nothing.

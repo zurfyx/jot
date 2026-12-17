@@ -297,7 +297,7 @@ test('the status pill changing its state', async ({ context }) => {
   await frame(chrome(page), 'motion-pill-change-half');
 });
 
-test('Share confirming a copy', async ({ context }) => {
+test('Link copied chip confirming a copy', async ({ context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const page = await pageFor(context, GERARD);
   await openNote(page, freshNoteId());
@@ -305,9 +305,9 @@ test('Share confirming a copy', async ({ context }) => {
   await holdNewAnimations(page);
   // "Link copied" lasts 1.8 s: hold the page's timers until the frame is taken.
   await holdTimers(page);
-  await chrome(page).getByRole('button', { name: 'Share' }).click();
-  const copied = chrome(page).getByRole('button', { name: 'Link copied' });
-  await expect(copied).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+C');
+  const copied = chrome(page).getByTestId('link-copied-chip');
+  await expect(copied).toHaveText('Link copied');
   await expectMotion(page, 'motion-share-copied');
   await freeze(page, { fraction: 0.5 });
   await frame(chrome(page), 'motion-share-copied-half');
@@ -380,6 +380,9 @@ test('under reduced motion, nothing on a note page moves', async ({ context }) =
   await page.keyboard.press('Escape');
   await page.getByTestId('status-pill').click();
   expect(await count()).toBe(0);
+  await page.getByTestId('facepile-button').click();
+  expect(await count()).toBe(0);
+  await page.keyboard.press('Escape');
   await dock(page).getByRole('button', { name: 'Format' }).click();
   expect(await count()).toBe(0);
 });

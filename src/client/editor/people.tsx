@@ -1,7 +1,8 @@
 import type { Awareness } from '@y/protocols/awareness';
-import { type CSSProperties, useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useState } from 'react';
 
 import { parsePeerUser } from './presence';
+import { hasLiveCaret } from './RemoteCarets';
 import type { NoteSession } from './session';
 
 /** Someone whose caret moved this recently is "editing"; otherwise "idle". */
@@ -13,6 +14,8 @@ export interface Person {
   color: number;
   self: boolean;
   state: 'editing' | 'idle';
+  /** True for a remote collaborator with an active resolvable caret in the note. */
+  hasCaret: boolean;
 }
 
 interface Activity {
@@ -25,7 +28,7 @@ const activities = new WeakMap<Awareness, Activity>();
 /**
  * Caret movements per client, watched from the first time anyone asks (the
  * top bar mounts with the page), so "editing" covers what happened before
- * Note info opened.
+ * the popover or Note info opened.
  */
 function activityOf(awareness: Awareness): Activity {
   let activity = activities.get(awareness);
@@ -56,43 +59,79 @@ function activityOf(awareness: Awareness): Activity {
   return activity;
 }
 
-/** Everyone on the note now, from awareness: you first, then the others. */
-export function usePeople(session: NoteSession): Person[] {
+function readPeople(session: NoteSession): Person[] {
   const { awareness } = session;
-  const [people, setPeople] = useState<Person[]>([]);
+  const { moved } = activityOf(awareness);
+  const now = Date.now();
+  const next: Person[] = [];
+  for (const [clientID, state] of awareness.getStates()) {
+    const user = parsePeerUser(state.user);
+    if (user === null) {
+      continue;
+    }
+    const self = clientID === awareness.clientID;
+    next.push({
+      clientID,
+      name: user.name,
+      color: user.color,
+      self,
+      state: now - (moved.get(clientID)?.at ?? 0) < EDITING_MS ? 'editing' : 'idle',
+      hasCaret: false,
+    });
+  }
+  next.sort((a, b) => Number(b.self) - Number(a.self) || a.clientID - b.clientID);
+  return next;
+}
+
+/**
+ * Everyone on the note now, from awareness: you first, then the others.
+ * Pass `{ checkCarets: true }` (e.g. while the People & Share popover is open)
+ * to resolve whether remote collaborators have active carets on demand.
+ */
+export function usePeople(session: NoteSession, options?: { checkCarets?: boolean }): Person[] {
+  const { awareness } = session;
+  const checkCarets = options?.checkCarets ?? false;
+  const [people, setPeople] = useState<Person[]>(() => readPeople(session));
 
   useEffect(() => {
-    const { moved } = activityOf(awareness);
-    const update = () => {
-      const now = Date.now();
-      const next: Person[] = [];
-      for (const [clientID, state] of awareness.getStates()) {
-        const user = parsePeerUser(state.user);
-        if (user === null) {
-          continue;
-        }
-        next.push({
-          clientID,
-          name: user.name,
-          color: user.color,
-          self: clientID === awareness.clientID,
-          state: now - (moved.get(clientID)?.at ?? 0) < EDITING_MS ? 'editing' : 'idle',
-        });
-      }
-      next.sort((a, b) => Number(b.self) - Number(a.self) || a.clientID - b.clientID);
-      setPeople(next);
-    };
+    const update = () => setPeople(readPeople(session));
     update();
     awareness.on('change', update);
+    const stopStatus = checkCarets ? session.status.subscribe(update) : null;
     // "editing" turns "idle" with time, not only with changes.
     const timer = setInterval(update, 15_000);
     return () => {
       awareness.off('change', update);
+      stopStatus?.();
       clearInterval(timer);
     };
-  }, [awareness]);
+  }, [awareness, session, checkCarets]);
 
-  return people;
+  return useMemo(
+    () =>
+      checkCarets
+        ? people.map((person) => ({
+            ...person,
+            hasCaret: !person.self && hasLiveCaret(session, person.clientID),
+          }))
+        : people,
+    [people, checkCarets, session],
+  );
+}
+
+/** Slices `people` into the faces shown in the top bar (3 on desktop, 2 on phone) and overflow count. */
+export function visibleFaces<T>(
+  people: readonly T[],
+  phone: boolean,
+): { shown: T[]; more: number } {
+  const maxFaces = phone ? 2 : 3;
+  const shown = people.slice(0, maxFaces);
+  return { shown, more: Math.max(0, people.length - shown.length) };
+}
+
+/** Accessible name for the top-right facepile button. */
+export function facepileLabel(count: number): string {
+  return count > 0 ? `People and sharing, ${count} online` : 'People and sharing';
 }
 
 export function peerStyle(color: number): CSSProperties {

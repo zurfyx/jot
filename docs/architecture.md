@@ -430,10 +430,12 @@ waiting, the save state, the fence and "merged".
 
 **The chrome** (`editor/`):
 
-- `NotePage.tsx`: top right `StatusPill` and `ShareButton` (which carries the collaborator
-  faces inside it, D44); the note surface; the `Dock`; the `SidePanel` (right rail on desktop
-  `>= 960px`, modal bottom sheet under 960px, with `DesktopPanelContext` coordinating layout
-  shifts); the ⌘K `CommandMenu`; ⌘⇧C copies the link.
+- `NotePage.tsx`: top right `StatusPill` and bare `Facepile` button with its People & Share
+  popover (live collaborators with Figma-style caret jump, live link, snapshot link, `.jot`
+  export, and note size footer, D47); the note surface; the `Dock`; the `SidePanel` (right rail
+  on desktop `>= 960px`, modal bottom sheet under 960px, with `DesktopPanelContext` coordinating
+  layout shifts); the ⌘K `CommandMenu`; ⌘⇧C copies the link and shows a brief `"Link copied"`
+  chip beside the facepile.
 - `Dock.tsx`: Aa (`FormatMenu.tsx`, block types and inline formats through Lexical
   commands and `$setBlocksType`; disabled, and closed, while the note is not editable or the
   page suggests, and every action checks editability first), feature controls (icon-only

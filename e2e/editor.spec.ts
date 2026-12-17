@@ -10,7 +10,7 @@ import { writeRawNote } from './raw-client';
 // Two pages in one context: each page is its own Yjs client. (Chromium's
 // single-process mode, used in sandboxed shells, allows one context.)
 
-test('the status pill shows the state (size in tooltip), and Share shows the people here', async ({
+test('the status pill shows the state (size in tooltip), and the facepile shows the people here', async ({
   context,
 }) => {
   const id = freshNoteId();
@@ -76,12 +76,14 @@ test('a reload keeps the note', async ({ page }) => {
   await expect(editor(page)).toContainText('Still here after a reload');
 });
 
-test('Share copies the link', async ({ context, page }) => {
+test('People & Share popover copies the live link', async ({ context, page }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const id = freshNoteId();
   await openNote(page, id);
-  await page.getByRole('button', { name: 'Share' }).click();
-  await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible();
+  await page.getByTestId('facepile-button').click();
+  const copyRow = page.getByTestId('popover-copy-live-link');
+  await copyRow.click();
+  await expect(copyRow).toContainText('Link copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
 });
 
