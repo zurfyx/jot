@@ -313,6 +313,9 @@ const styles = stylex.create({
     lineHeight: 1.35,
     color: colors['--muted'],
   },
+  actionSubError: {
+    color: colors['--bad'],
+  },
   footer: {
     display: 'flex',
     alignItems: 'center',
@@ -345,12 +348,16 @@ const styles = stylex.create({
   iconOk: {
     color: colors['--ok'],
   },
+  iconBad: {
+    color: colors['--bad'],
+  },
   iconMuted: {
     color: colors['--muted'],
   },
 });
 
-type SnapFlash = 'idle' | 'copied' | 'fallback-large' | 'fallback-unsupported';
+type SnapFlash =
+  'idle' | 'copied' | 'copy-failed' | 'fallback-large' | 'fallback-unsupported' | 'fallback-failed';
 
 function useFlashValue<T>(idle: T, ms = 1800): [T, (next: T) => void] {
   const [value, setValue] = useState<T>(idle);
@@ -414,9 +421,8 @@ function movePopoverFocus(event: ReactKeyboardEvent<HTMLElement>): void {
  * presence (Figma-style jump to collaborator caret), live link, permanent
  * snapshot link, .jot export, and note size against the 2 MB cap.
  */
-export function Facepile({ session }: { session: NoteSession }) {
+export function Facepile({ session, inert = false }: { session: NoteSession; inert?: boolean }) {
   const copied = useSignal(linkCopied);
-  const people = usePeople(session);
   const bytes = useSignal(session.bytes);
   const cap = useSignal(session.cap);
   const aiPhase = useSignal(aiState(session).phase);
@@ -424,9 +430,20 @@ export function Facepile({ session }: { session: NoteSession }) {
   const phone = useMediaQuery(PHONE_QUERY);
 
   const [open, setOpen] = useState(false);
+  const [prevInert, setPrevInert] = useState(inert);
+  if (inert !== prevInert) {
+    setPrevInert(inert);
+    if (inert) {
+      setOpen(false);
+    }
+  }
   const [viaKeyboard, setViaKeyboard] = useState(false);
+  const [liveError, flashLiveError] = useFlashValue<boolean>(false, 3000);
   const [snapFlash, flashSnap] = useFlashValue<SnapFlash>('idle', 2400);
   const [exported, flashExport] = useFlashValue<boolean>(false, 1800);
+
+  const isOpen = open && !inert;
+  const people = usePeople(session, { checkCarets: isOpen });
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -438,17 +455,19 @@ export function Facepile({ session }: { session: NoteSession }) {
     setOpen(false);
   }, []);
 
-  // Restore focus to the facepile button after closing via Esc or blank-page click.
+  // Restore focus to the facepile button after closing via Esc, jump, or blank-page click.
   useEffect(() => {
-    if (!open && returnFocusRef.current) {
+    if (!isOpen && returnFocusRef.current) {
       returnFocusRef.current = false;
-      triggerRef.current?.focus({ preventScroll: true });
+      if (!inert) {
+        triggerRef.current?.focus({ preventScroll: true });
+      }
     }
-  }, [open]);
+  }, [isOpen, inert]);
 
   // Focus inside the popover on open: first button via keyboard, dialog container via pointer.
   useEffect(() => {
-    if (!open) {
+    if (!isOpen) {
       return;
     }
     if (viaKeyboard) {
@@ -462,11 +481,11 @@ export function Facepile({ session }: { session: NoteSession }) {
     } else {
       popoverRef.current?.focus({ preventScroll: true });
     }
-  }, [open, viaKeyboard]);
+  }, [isOpen, viaKeyboard]);
 
   // Dismiss on Escape or click outside.
   useEffect(() => {
-    if (!open) {
+    if (!isOpen) {
       return;
     }
     const onPointerDown = (event: PointerEvent) => {
@@ -478,7 +497,7 @@ export function Facepile({ session }: { session: NoteSession }) {
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && wrapRef.current?.closest('[inert]') === null) {
         event.preventDefault();
         event.stopPropagation();
         close(true);
@@ -490,7 +509,7 @@ export function Facepile({ session }: { session: NoteSession }) {
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, close]);
+  }, [isOpen, close]);
 
   const { shown, more } = visibleFaces(people, phone);
   const names = people.map((person) => (person.self ? `${person.name} (you)` : person.name));
@@ -503,17 +522,31 @@ export function Facepile({ session }: { session: NoteSession }) {
   const showSyntheticAiRow = aiBusy && !hasAiInPeople;
   const solo = people.length <= 1 && !aiBusy;
 
+  const handleCopyLive = async () => {
+    const ok = await copyNoteLink(session);
+    if (!ok) {
+      flashLiveError(true);
+    } else if (liveError) {
+      flashLiveError(false);
+    }
+  };
+
   const handleCopySnapshot = async () => {
     const result = await buildSnapshotUrl(session.doc, window.location.origin);
     if (result.ok) {
-      if (await copyText(result.url)) {
-        flashSnap('copied');
-      }
+      const ok = await copyText(result.url);
+      flashSnap(ok ? 'copied' : 'copy-failed');
       return;
     }
-    // Falls back cleanly to a .jot download when over 16 KB or compression is unavailable.
+    // Falls back cleanly to a .jot download when over 16 KB, unsupported, or compression fails.
     downloadJotBytes(encodeJotFile(session.doc), readNoteTitle(session));
-    flashSnap(result.reason === 'unsupported' ? 'fallback-unsupported' : 'fallback-large');
+    if (result.reason === 'too-large') {
+      flashSnap('fallback-large');
+    } else if (result.reason === 'unsupported') {
+      flashSnap('fallback-unsupported');
+    } else {
+      flashSnap('fallback-failed');
+    }
   };
 
   const handleExport = () => {
@@ -522,13 +555,29 @@ export function Facepile({ session }: { session: NoteSession }) {
   };
 
   const handleJump = (clientID: number) => {
-    close(false);
+    close(true);
     jumpToCollaboratorCaret(session, clientID);
   };
 
   return (
-    <div ref={wrapRef} {...stylex.props(styles.anchor)}>
-      {copied && !open && (
+    <div
+      ref={wrapRef}
+      {...stylex.props(styles.anchor)}
+      onBlur={(event) => {
+        if (!isOpen) {
+          return;
+        }
+        const next = event.relatedTarget as Node | null;
+        if (
+          next !== null &&
+          !wrapRef.current?.contains(next) &&
+          !(next instanceof HTMLElement && next.dataset.copyHelper !== undefined)
+        ) {
+          close(false);
+        }
+      }}
+    >
+      {copied && !isOpen && (
         <span
           {...stylex.props(styles.copiedChip)}
           role="status"
@@ -546,11 +595,11 @@ export function Facepile({ session }: { session: NoteSession }) {
         {...stylex.props(styles.trigger)}
         aria-label={accessibleName}
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={isOpen}
         title={names.length > 0 ? `People and sharing · ${names.join(', ')}` : 'People and sharing'}
         data-testid="facepile-button"
         onClick={(event) => {
-          if (open) {
+          if (isOpen) {
             close(event.detail === 0);
           } else {
             setViaKeyboard(event.detail === 0);
@@ -582,7 +631,7 @@ export function Facepile({ session }: { session: NoteSession }) {
         </span>
       </button>
 
-      {open && (
+      {isOpen && (
         <div
           ref={popoverRef}
           {...stylex.props(styles.popover)}
@@ -647,23 +696,33 @@ export function Facepile({ session }: { session: NoteSession }) {
               type="button"
               {...stylex.props(styles.action, styles.actionPrimary)}
               data-testid="popover-copy-live-link"
-              onClick={() => void copyNoteLink(session)}
+              onClick={() => void handleCopyLive()}
             >
               <span {...stylex.props(styles.actionIconWrap)}>
                 <Icon
-                  name={copied ? 'check' : 'link'}
-                  xstyle={[styles.icon15, copied && styles.iconOk]}
+                  name={copied ? 'check' : liveError ? 'cross' : 'link'}
+                  xstyle={[
+                    styles.icon15,
+                    copied && styles.iconOk,
+                    !copied && liveError && styles.iconBad,
+                  ]}
                 />
               </span>
               <span {...stylex.props(styles.actionBody)}>
                 <span {...stylex.props(styles.actionHead)}>
                   <span {...stylex.props(styles.actionTitle, styles.actionTitlePrimary)}>
-                    {copied ? 'Link copied' : 'Copy live link'}
+                    {copied ? 'Link copied' : liveError ? "Couldn't copy link" : 'Copy live link'}
                   </span>
                   <span {...stylex.props(styles.actionHint)}>{COPY_LINK_HINT}</span>
                 </span>
-                <span {...stylex.props(styles.actionSub)}>
-                  Anyone with the link can edit · kept 90 days
+                <span
+                  {...stylex.props(styles.actionSub, !copied && liveError && styles.actionSubError)}
+                  role={!copied && liveError ? 'alert' : undefined}
+                  data-testid={!copied && liveError ? 'popover-copy-live-error' : undefined}
+                >
+                  {!copied && liveError
+                    ? 'Check clipboard permission and try again.'
+                    : 'Anyone with the link can edit · kept 90 days'}
                 </span>
               </span>
             </button>
@@ -676,24 +735,50 @@ export function Facepile({ session }: { session: NoteSession }) {
             >
               <span {...stylex.props(styles.actionIconWrap)}>
                 <Icon
-                  name={snapFlash !== 'idle' ? 'check' : 'copy'}
-                  xstyle={[styles.icon15, snapFlash !== 'idle' ? styles.iconOk : styles.iconMuted]}
+                  name={
+                    snapFlash === 'copy-failed' ? 'cross' : snapFlash !== 'idle' ? 'check' : 'copy'
+                  }
+                  xstyle={[
+                    styles.icon15,
+                    snapFlash === 'copy-failed'
+                      ? styles.iconBad
+                      : snapFlash !== 'idle'
+                        ? styles.iconOk
+                        : styles.iconMuted,
+                  ]}
                 />
               </span>
               <span {...stylex.props(styles.actionBody)}>
                 <span {...stylex.props(styles.actionTitle)}>
                   {snapFlash === 'copied'
                     ? 'Snapshot link copied'
-                    : snapFlash === 'fallback-large' || snapFlash === 'fallback-unsupported'
-                      ? 'Downloaded .jot instead'
-                      : 'Copy snapshot link'}
+                    : snapFlash === 'copy-failed'
+                      ? "Couldn't copy snapshot link"
+                      : snapFlash === 'fallback-large' ||
+                          snapFlash === 'fallback-unsupported' ||
+                          snapFlash === 'fallback-failed'
+                        ? 'Downloaded .jot instead'
+                        : 'Copy snapshot link'}
                 </span>
-                <span {...stylex.props(styles.actionSub)}>
-                  {snapFlash === 'fallback-large'
-                    ? 'Over 16 KB for a link · saved portable backup'
-                    : snapFlash === 'fallback-unsupported'
-                      ? "Can't compress links here · saved backup"
-                      : 'Permanent, read-only link'}
+                <span
+                  {...stylex.props(
+                    styles.actionSub,
+                    snapFlash === 'copy-failed' && styles.actionSubError,
+                  )}
+                  role={snapFlash === 'copy-failed' ? 'alert' : undefined}
+                  data-testid={
+                    snapFlash === 'copy-failed' ? 'popover-copy-snapshot-error' : undefined
+                  }
+                >
+                  {snapFlash === 'copy-failed'
+                    ? 'Check clipboard permission or export .jot.'
+                    : snapFlash === 'fallback-large'
+                      ? 'Over 16 KB for a link · saved portable backup'
+                      : snapFlash === 'fallback-unsupported'
+                        ? "Can't compress links here · saved backup"
+                        : snapFlash === 'fallback-failed'
+                          ? "Couldn't build a snapshot link · saved backup"
+                          : 'Permanent, read-only link'}
                 </span>
               </span>
             </button>

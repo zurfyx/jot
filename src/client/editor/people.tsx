@@ -1,5 +1,5 @@
 import type { Awareness } from '@y/protocols/awareness';
-import { type CSSProperties, useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useState } from 'react';
 
 import { parsePeerUser } from './presence';
 import { hasLiveCaret } from './RemoteCarets';
@@ -76,33 +76,47 @@ function readPeople(session: NoteSession): Person[] {
       color: user.color,
       self,
       state: now - (moved.get(clientID)?.at ?? 0) < EDITING_MS ? 'editing' : 'idle',
-      hasCaret: !self && hasLiveCaret(session, clientID),
+      hasCaret: false,
     });
   }
   next.sort((a, b) => Number(b.self) - Number(a.self) || a.clientID - b.clientID);
   return next;
 }
 
-/** Everyone on the note now, from awareness: you first, then the others. */
-export function usePeople(session: NoteSession): Person[] {
+/**
+ * Everyone on the note now, from awareness: you first, then the others.
+ * Pass `{ checkCarets: true }` (e.g. while the People & Share popover is open)
+ * to resolve whether remote collaborators have active carets on demand.
+ */
+export function usePeople(session: NoteSession, options?: { checkCarets?: boolean }): Person[] {
   const { awareness } = session;
+  const checkCarets = options?.checkCarets ?? false;
   const [people, setPeople] = useState<Person[]>(() => readPeople(session));
 
   useEffect(() => {
     const update = () => setPeople(readPeople(session));
     update();
     awareness.on('change', update);
-    const stopStatus = session.status.subscribe(update);
+    const stopStatus = checkCarets ? session.status.subscribe(update) : null;
     // "editing" turns "idle" with time, not only with changes.
     const timer = setInterval(update, 15_000);
     return () => {
       awareness.off('change', update);
-      stopStatus();
+      stopStatus?.();
       clearInterval(timer);
     };
-  }, [awareness, session]);
+  }, [awareness, session, checkCarets]);
 
-  return people;
+  return useMemo(
+    () =>
+      checkCarets
+        ? people.map((person) => ({
+            ...person,
+            hasCaret: !person.self && hasLiveCaret(session, person.clientID),
+          }))
+        : people,
+    [people, checkCarets, session],
+  );
 }
 
 /** Slices `people` into the faces shown in the top bar (3 on desktop, 2 on phone) and overflow count. */

@@ -244,9 +244,11 @@ test('clicking a remote collaborator row scrolls smoothly to their live caret; p
   expect(await anaRow.evaluate((el) => el.tagName)).toBe('BUTTON');
   await expect(anaRow).toHaveAttribute('data-jumpable', 'true');
 
-  // Clicking Ana's row closes the popover and smoothly scrolls Ana's live caret into the viewport.
+  // Clicking Ana's row closes the popover, scrolls Ana's live caret into view, and restores focus.
+  const facepile = gerard.getByTestId('facepile-button');
   await anaRow.click();
   await expect(popover).toHaveCount(0);
+  await expect(facepile).toBeFocused();
   await expect
     .poll(() => gerard.evaluate(() => window.scrollY), { timeout: 5_000 })
     .toBeGreaterThan(400);
@@ -264,6 +266,227 @@ test('clicking a remote collaborator row scrolls smoothly to their live caret; p
       { timeout: 5_000 },
     )
     .toBe(true);
+
+  // Under reduced motion, keyboard Enter on Ana's row jumps instantly and restores focus (never <body>).
+  await gerard.emulateMedia({ reducedMotion: 'reduce' });
+  await gerard.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => gerard.evaluate(() => window.scrollY)).toBe(0);
+  await facepile.focus();
+  await gerard.keyboard.press('Enter');
+  await expect(popover).toBeVisible();
+  const anaRowKb = popover.getByTestId('popover-person').filter({ hasText: 'Ana' });
+  await expect(anaRowKb).toBeFocused();
+  await gerard.keyboard.press('Enter');
+  await expect(popover).toHaveCount(0);
+  await expect(facepile).toBeFocused();
+  await expect
+    .poll(() => gerard.evaluate(() => window.scrollY), { timeout: 5_000 })
+    .toBeGreaterThan(400);
+});
+
+test('popover closes when focus leaves to 390px modal sheet or ⋯ menu so Escape never leaks', async ({
+  context,
+}) => {
+  const page = await namedPage(context, 'Gerard', 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNote(page, freshNoteId());
+
+  const facepile = page.getByTestId('facepile-button');
+  const popover = page.getByTestId('facepile-popover');
+  const panelToggle = page.getByTestId('panel-toggle');
+  const sheet = page.getByTestId('side-panel');
+
+  // 390px keyboard repro: open facepile via Enter, Tab out to editor -> Esc -> Tab to panel toggle -> Enter.
+  await facepile.focus();
+  await page.keyboard.press('Enter');
+  await expect(popover).toBeVisible();
+  // Tab through the 3 action buttons inside the popover, then one more Tab leaves the popover to the editor.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(editor(page)).toBeFocused();
+  // Focus leaving the facepile wrapper closes the popover automatically.
+  await expect(popover).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab'); // Format
+  await page.keyboard.press('Tab'); // Suggesting
+  await page.keyboard.press('Tab'); // Side panel
+  await expect(panelToggle).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toHaveAttribute('data-side-panel', 'sheet');
+  await expect(popover).toHaveCount(0);
+  // First Escape closes the modal sheet directly (never stolen by a hidden facepile popover).
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(panelToggle).toBeFocused();
+
+  // Desktop: opening ⋯ via keyboard after opening facepile closes facepile and first Escape closes ⋯.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await facepile.focus();
+  await page.keyboard.press('Enter');
+  await expect(popover).toBeVisible();
+  const moreButton = page.getByTestId('dock').getByRole('button', { name: 'More' });
+  await moreButton.focus();
+  await expect(popover).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  const moreMenu = page.getByRole('menu', { name: 'More' });
+  await expect(moreMenu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(moreMenu).toBeHidden();
+});
+
+test('clipboard failure shows accessible errors and preserves focus on both copy buttons', async ({
+  newContext,
+}) => {
+  const ctx = await newContext();
+  await ctx.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: () => Promise.reject(new Error('Clipboard denied')),
+      },
+    });
+    document.execCommand = () => false;
+  });
+  const page = await namedPage(ctx, 'Gerard', 0);
+  await openNote(page, freshNoteId());
+  await editor(page).click();
+  await page.keyboard.type('Clipboard failure check');
+  await expect(page.getByTestId('status-pill')).toHaveText('Saved', { timeout: 10_000 });
+
+  await page.getByTestId('facepile-button').click();
+  const popover = page.getByTestId('facepile-popover');
+
+  const copyLive = popover.getByTestId('popover-copy-live-link');
+  await copyLive.click();
+  await expect(popover.getByTestId('popover-copy-live-error')).toHaveAttribute('role', 'alert');
+  await expect(copyLive).toContainText("Couldn't copy link");
+  await expect(copyLive).toBeFocused();
+
+  const copySnap = popover.getByTestId('popover-copy-snapshot-link');
+  await copySnap.click();
+  await expect(popover.getByTestId('popover-copy-snapshot-error')).toHaveAttribute('role', 'alert');
+  await expect(copySnap).toContainText("Couldn't copy snapshot link");
+  await expect(copySnap).toBeFocused();
+});
+
+test('snapshot fallback distinguishes real >16 KB notes from CompressionStream failure', async ({
+  newContext,
+}) => {
+  // 1. Real >16 KB note (incompressible text so compressed /s#... exceeds 16,000 chars).
+  const largeCtx = await newContext();
+  const largePage = await namedPage(largeCtx, 'Gerard', 0);
+  await openNote(largePage, freshNoteId());
+  await largePage.evaluate(() => {
+    const el = document.querySelector('[data-lexical-editor]') as HTMLElement & {
+      __lexicalEditor: {
+        parseEditorState(json: string): unknown;
+        setEditorState(state: unknown): void;
+      };
+    };
+    // Deterministic high-entropy pseudo-random ASCII (~24 KB) that does not compress under 16 KB.
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+-=';
+    let state = 0x12345678;
+    let blob = '';
+    for (let i = 0; i < 24_000; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      blob += alphabet[state % alphabet.length];
+    }
+    el.__lexicalEditor.setEditorState(
+      el.__lexicalEditor.parseEditorState(
+        JSON.stringify({
+          root: {
+            type: 'root',
+            version: 1,
+            direction: null,
+            format: '',
+            indent: 0,
+            children: [
+              {
+                type: 'paragraph',
+                version: 1,
+                direction: null,
+                format: '',
+                indent: 0,
+                textFormat: 0,
+                textStyle: '',
+                children: [
+                  {
+                    type: 'text',
+                    version: 1,
+                    detail: 0,
+                    format: 0,
+                    mode: 'normal',
+                    style: '',
+                    text: 'Large note',
+                  },
+                ],
+              },
+              {
+                type: 'paragraph',
+                version: 1,
+                direction: null,
+                format: '',
+                indent: 0,
+                textFormat: 0,
+                textStyle: '',
+                children: [
+                  {
+                    type: 'text',
+                    version: 1,
+                    detail: 0,
+                    format: 0,
+                    mode: 'normal',
+                    style: '',
+                    text: blob,
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      ),
+    );
+  });
+  await expect(largePage.getByTestId('status-pill')).toHaveText('Saved', { timeout: 10_000 });
+  await largePage.getByTestId('facepile-button').click();
+  const [largeDownload] = await Promise.all([
+    largePage.waitForEvent('download'),
+    largePage.getByTestId('popover-copy-snapshot-link').click(),
+  ]);
+  expect(largeDownload.suggestedFilename()).toBe('large-note.jot');
+  await expect(largePage.getByTestId('popover-copy-snapshot-link')).toContainText(
+    'Over 16 KB for a link · saved portable backup',
+  );
+
+  // 2. CompressionStream throwing reports failure accurately (NOT "Over 16 KB").
+  const failCtx = await newContext();
+  await failCtx.addInitScript(() => {
+    class BrokenCompressionStream {
+      constructor() {
+        throw new Error('Compression stream failed');
+      }
+    }
+    Object.defineProperty(window, 'CompressionStream', {
+      configurable: true,
+      value: BrokenCompressionStream,
+    });
+  });
+  const failPage = await namedPage(failCtx, 'Gerard', 0);
+  await openNote(failPage, freshNoteId());
+  await editor(failPage).click();
+  await failPage.keyboard.type('Broken compression');
+  await expect(failPage.getByTestId('status-pill')).toHaveText('Saved', { timeout: 10_000 });
+  await failPage.getByTestId('facepile-button').click();
+  const [failDownload] = await Promise.all([
+    failPage.waitForEvent('download'),
+    failPage.getByTestId('popover-copy-snapshot-link').click(),
+  ]);
+  expect(failDownload.suggestedFilename()).toBe('broken-compression.jot');
+  const snapBtn = failPage.getByTestId('popover-copy-snapshot-link');
+  await expect(snapBtn).toContainText("Couldn't build a snapshot link · saved backup");
+  await expect(snapBtn).not.toContainText('Over 16 KB');
 });
 
 test('popover shows live "jot AI · writing" status while Ask AI runs', async ({ context }) => {

@@ -16,16 +16,23 @@ export async function copyText(text: string): Promise<boolean> {
     return true;
   } catch {
     // Older browsers, or a page without clipboard permission.
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const area = document.createElement('textarea');
     area.value = text;
     area.setAttribute('readonly', '');
+    area.dataset.copyHelper = '';
     area.style.position = 'fixed';
     area.style.opacity = '0';
     document.body.append(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    area.remove();
-    return ok;
+    try {
+      area.select();
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+      previous?.focus({ preventScroll: true });
+    }
   }
 }
 

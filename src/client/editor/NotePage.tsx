@@ -344,7 +344,7 @@ export default function NotePage({ id }: { id: string }) {
           {session && (
             <>
               <StatusPill session={session} />
-              <Facepile session={session} />
+              <Facepile session={session} inert={modalSheet} />
             </>
           )}
         </header>

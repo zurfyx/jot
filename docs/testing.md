@@ -497,12 +497,17 @@ Worker and Durable Objects, over real WebSockets.
 - the status pill shows the concise state alone (with the formatted Yjs size in its tooltip,
   the People & Share popover footer, and Note info), and the bare facepile top right shows
   collaborator faces at both 1440 and 390px with no Share box or Copy link button at rest (1,
-  3 and 6+ people with `+N` overflow, and no Suggesting label in the top bar); opening the
-  People & Share popover by click and keyboard, Esc and click-outside dismissal with focus
-  restoration, Copy live link (`"Link copied"`), Copy snapshot link (with clean `.jot` fallback
-  when over 16 KB or unsupported), Export `.jot`, `⌘⇧C` showing the transient `"Link copied"`
-  chip beside the facepile, and clicking a remote collaborator row scrolling smoothly to their
-  live caret (`dock-panel.spec.ts`, `editor.spec.ts`, `interactions.spec.ts`, D47);
+  3 and 6+ people with `+N` overflow, and no Suggesting label in the top bar); `e2e/facepile.spec.ts`
+  (with `dock-panel.spec.ts`, `editor.spec.ts`, and `interactions.spec.ts`, D47) covers opening
+  the People & Share popover by click and keyboard, Esc and click-outside dismissal with focus
+  restoration, automatic dismissal when focus moves to another control (such as `⋯`) or when the
+  390px modal sheet makes the top bar inert so Escape never leaks, Copy live link (`"Link
+copied"`), Copy snapshot link (including real > 16 KB fallback, `CompressionStream`
+  unsupported, and `CompressionStream` throwing), Export `.jot`, accessible clipboard-failure
+  errors preserving focus, `⌘⇧C` showing the transient `"Link copied"` chip beside the facepile,
+  live `"jot AI · writing"` while Ask AI runs, and activating a remote collaborator row by click
+  or Enter scrolling to their live caret (smoothly and under reduced motion) while restoring
+  focus to the facepile without scrolling back (peers without a caret stay non-interactive);
 - two pages on one note type and converge, the title follows the first line, and the
   other page shows a remote caret;
 - a reload keeps the note;
