@@ -14,6 +14,7 @@ import {
   robotsTxt,
   sitemapXml,
 } from './discovery.ts';
+import { beaconCount, withBeacon } from './analytics.ts';
 import { countRules, headerRules, MAX_RULES } from './headers.ts';
 import { htmlToMarkdown } from './markdown.ts';
 import { stylex } from './vite-stylex.ts';
@@ -214,9 +215,14 @@ async function main(): Promise<void> {
   if (entries.length !== 1) {
     throw new Error(`prerender: the built shell has ${entries.length} entry scripts, not 1.`);
   }
-  const template = built.replace(
-    '<script type="module" crossorigin src="',
-    '<script type="module" crossorigin fetchpriority="low" src="',
+  // Every page, the note's shell too, loads Cloudflare's analytics on the
+  // site's own host (D48).
+  const template = withBeacon(
+    built.replace(
+      '<script type="module" crossorigin src="',
+      '<script type="module" crossorigin fetchpriority="low" src="',
+    ),
+    new URL(app.siteUrl('/')).hostname,
   );
   const manifestFile = join(CLIENT, '.vite/manifest.json');
   const manifest = JSON.parse(await readFile(manifestFile, 'utf8')) as Record<
@@ -261,12 +267,13 @@ async function main(): Promise<void> {
     links: string;
     body: string;
   }) => {
+    // Replacer functions throughout: a `$` in a page is text, never a pattern.
     let html = template
-      .replace('<title>jot</title>', `<title>${escapeHtml(options.title)}</title>`)
-      .replace('<div id="root"></div>', `<div id="root">${options.body}</div>`)
+      .replace('<title>jot</title>', () => `<title>${escapeHtml(options.title)}</title>`)
+      .replace('<div id="root"></div>', () => `<div id="root">${options.body}</div>`)
       .replace(
         '</head>',
-        `${options.links === '' ? '' : `  ${options.links}\n`}    ${noScript}\n  </head>`,
+        () => `${options.links === '' ? '' : `  ${options.links}\n`}    ${noScript}\n  </head>`,
       );
     const description = /<meta\s+name="description"\s+content="[^"]*"\s*\/>/;
     if (!description.test(html)) {
@@ -274,7 +281,8 @@ async function main(): Promise<void> {
     }
     html = html.replace(
       description,
-      `<meta name="description" content="${escapeHtml(options.description ?? app.LANDING_HEAD.description)}" />\n    ${options.meta}`,
+      () =>
+        `<meta name="description" content="${escapeHtml(options.description ?? app.LANDING_HEAD.description)}" />\n    ${options.meta}`,
     );
     return html;
   };
@@ -323,8 +331,11 @@ async function main(): Promise<void> {
   files.push([
     'n/shell.html',
     template
-      .replace('</head>', `  ${noScript}\n  </head>`)
-      .replace('<div id="root"></div>', `<noscript>${notice}</noscript><div id="root"></div>`),
+      .replace('</head>', () => `  ${noScript}\n  </head>`)
+      .replace(
+        '<div id="root"></div>',
+        () => `<noscript>${notice}</noscript><div id="root"></div>`,
+      ),
   ]);
 
   // What crawlers and assistants read (D32): robots.txt and the sitemap, and
@@ -367,6 +378,10 @@ async function main(): Promise<void> {
   files.push(['llms-full.txt', llmsFullTxt(site, docs)]);
 
   for (const [file, html] of files) {
+    const beacons = file.endsWith('.html') ? beaconCount(html) : 1;
+    if (beacons !== 1) {
+      throw new Error(`prerender: ${file} has ${beacons} analytics loaders, not one (D48).`);
+    }
     const path = join(CLIENT, file);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, html);
