@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { beaconCount } from './analytics';
 import { countRules, MAX_RULES } from './headers';
 
 /**
@@ -77,6 +78,10 @@ describe('the prerender (D31)', () => {
     expect(readFileSync(join(client, 'n/shell.html'), 'utf8')).toContain(
       'jot needs JavaScript to edit notes.',
     );
+    // Every page, the note's shell too, loads the analytics beacon once (D48).
+    for (const file of ['index.html', 'docs/blame/index.html', '404.html', 'n/shell.html']) {
+      expect(beaconCount(readFileSync(join(client, file), 'utf8')), file).toBe(1);
+    }
     // The app's script at low priority, and the hashed assets cached for a
     // year (D33).
     expect(readFileSync(join(client, 'docs/blame/index.html'), 'utf8')).toContain(

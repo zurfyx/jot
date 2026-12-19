@@ -802,8 +802,11 @@ files to `dist/client.manifest.json`) and a `<noscript>` style that gives the da
 sets to a system in dark mode when no script runs. It writes `index.html`,
 `docs/index.html`, `docs/<slug>/index.html` and `404.html`, and keeps the built shell as
 `n/shell.html`, with a `<noscript>` notice (`NoScriptNotice`, which shares the 404 page's
-styles) that jot needs JavaScript to edit notes. Any error React reports while rendering, a
-part it leaves for the browser to render, or a page without its heading fails the build.
+styles) that jot needs JavaScript to edit notes. Every page and the shell end with the
+analytics loader (`scripts/analytics.ts`, D48), which adds Cloudflare's Web Analytics beacon
+on jot.rovira.sh only. Any error React reports while rendering, a part
+it leaves for the browser to render, a page without its heading, or an HTML file without exactly
+one analytics loader fails the build.
 Then it writes what crawlers and assistants read (D32): `robots.txt` (the rules and the
 sitemap's address), `sitemap.xml` from every page's canonical URL, a Markdown copy of each
 docs page converted from its prerendered `<article>` by `scripts/markdown.ts` (`/docs.md`,
