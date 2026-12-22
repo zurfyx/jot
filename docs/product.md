@@ -58,7 +58,7 @@ AI · writing"` while Ask AI runs, and one-click jump to any remote collaborator
   inline code, links, bulleted, numbered and todo lists, quotes, code blocks (highlighted,
   with a language picker) and tables. Markdown shortcuts while typing; **Aa** in the bottom
   dock for block types and formats; a ⌘K menu (New note, Copy link, Toggle theme, Add comment,
-  Switch Editing / Suggesting, Insert table, Go home). Collaborators' carets show their name and
+  Switch Editing / Suggesting, Insert table, Add paragraph to list item, Go home). Collaborators' carets show their name and
   colour, and their faces sit in the bare facepile top right (D47).
 - **Comment on text.** Selecting non-empty text in the note offers a quiet floating Comment
   button near the selection (also ⌘⌥M, Ctrl+Alt+M off Mac, or ⌘K → Add comment). Submitting

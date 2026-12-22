@@ -1,6 +1,6 @@
 import { CodeExtension } from '@lexical/code-core';
 import { LinkExtension } from '@lexical/link';
-import { CheckListExtension, ListExtension } from '@lexical/list';
+import { CheckListExtension, ListExtension, ListItemBlocksExtension } from '@lexical/list';
 import {
   MarkStateExtension,
   SuggestedDeletionExtension,
@@ -16,7 +16,7 @@ import { configExtension, defineExtension } from 'lexical';
  * anchors, D45) and the two suggestion flavors (D39), whose ids are stored on
  * text as NodeState. No styles, theme or DOM behaviour, so headless reads use
  * it too: offline edits and records (`readYState`, D34, D38) and a decision's
- * update (`editYState`, D39). The page's editor adds the rest
+ * update (`editYState`, D39). A list item can hold several blocks (D49). The page's editor adds the rest
  * (`jotEditorExtension`).
  */
 export const jotNodesExtension = defineExtension({
@@ -25,6 +25,7 @@ export const jotNodesExtension = defineExtension({
     RichTextExtension,
     ListExtension,
     CheckListExtension,
+    ListItemBlocksExtension,
     CodeExtension,
     LinkExtension,
     MarkStateExtension,

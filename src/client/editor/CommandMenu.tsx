@@ -1,3 +1,4 @@
+import { INSERT_PARAGRAPH_IN_LIST_ITEM_COMMAND } from '@lexical/list';
 import { INSERT_TABLE_COMMAND } from '@lexical/table';
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -146,6 +147,23 @@ export function CommandMenu({ session }: { session: NoteSession }) {
             rows: '3',
             includeHeaders: { rows: true, columns: false },
           });
+        },
+      },
+      {
+        id: 'list-paragraph',
+        label: 'Add paragraph to list item',
+        run: () => {
+          session.editor.focus();
+          // As a table: Suggesting mode records text only (D39).
+          if (session.suggestions.suggesting.peek()) {
+            session.suggestions.say(
+              "Paragraphs in a list item can't be suggested yet. Switch to Editing to add one.",
+            );
+            return;
+          }
+          if (!session.editor.dispatchCommand(INSERT_PARAGRAPH_IN_LIST_ITEM_COMMAND, undefined)) {
+            session.comments.say('Put the caret in a list item first.');
+          }
         },
       },
       { id: 'home', label: 'Go home', run: () => navigate('/') },

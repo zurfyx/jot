@@ -10,7 +10,7 @@ the clients run) or yrs (Rust, via WebAssembly).
 
 ## Decision
 
-The relay is written with `@y/y`, pinned exactly to `14.0.0-rc.29`, the version
+The relay is written with `@y/y`, pinned exactly to `14.0.0-rc.31`, the version
 `@lexical/y` peers on. It implements the server half of the y-websocket protocol
 (`@y/protocols` sync messages, awareness relay) directly; the published
 `@y/websocket-server` still depends on pre-`@y/y` Yjs 14 prereleases.

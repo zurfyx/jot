@@ -509,14 +509,14 @@ test('a to-do box is refused while suggesting, and AltGr typing never triggers a
   await page.keyboard.press('Enter');
   await page.keyboard.type('[] Book a room');
   const item = editor(page).locator('li').first();
-  await expect(item).toHaveAttribute('aria-checked', 'false');
+  const box = item.getByRole('checkbox');
+  await expect(box).toHaveAttribute('aria-checked', 'false');
   await suggesting(page, true);
-  const box = (await item.boundingBox())!;
-  await page.mouse.click(box.x + 8, box.y + box.height / 2);
+  await box.click();
   await expect(page.getByTestId('suggestion-notice')).toContainText(
     "Checking a to-do can't be suggested",
   );
-  await expect(item).toHaveAttribute('aria-checked', 'false');
+  await expect(box).toHaveAttribute('aria-checked', 'false');
   // A press on the line's text places the caret there, as ever.
   await item.getByText('Book a room').click({ position: { x: 30, y: 6 } });
   await page.keyboard.type('X');

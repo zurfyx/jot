@@ -6,36 +6,36 @@
 # Lexical (D04). scripts/bump-lexical.mjs rewrites these together with
 # package.json.
 overrides:
-  '@lexical/a11y': https://pkg.pr.new/meta/lexical/@lexical/a11y@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/code': https://pkg.pr.new/meta/lexical/@lexical/code@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/code-core': https://pkg.pr.new/meta/lexical/@lexical/code-core@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/code-prism': https://pkg.pr.new/meta/lexical/@lexical/code-prism@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/devtools-core': https://pkg.pr.new/meta/lexical/@lexical/devtools-core@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/dragon': https://pkg.pr.new/meta/lexical/@lexical/dragon@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/file': https://pkg.pr.new/meta/lexical/@lexical/file@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/hashtag': https://pkg.pr.new/meta/lexical/@lexical/hashtag@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/headless': https://pkg.pr.new/meta/lexical/@lexical/headless@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/history': https://pkg.pr.new/meta/lexical/@lexical/history@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/link': https://pkg.pr.new/meta/lexical/@lexical/link@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/list': https://pkg.pr.new/meta/lexical/@lexical/list@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/mark': https://pkg.pr.new/meta/lexical/@lexical/mark@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/markdown': https://pkg.pr.new/meta/lexical/@lexical/markdown@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/offset': https://pkg.pr.new/meta/lexical/@lexical/offset@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/overflow': https://pkg.pr.new/meta/lexical/@lexical/overflow@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/plain-text': https://pkg.pr.new/meta/lexical/@lexical/plain-text@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/react': https://pkg.pr.new/meta/lexical/@lexical/react@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/rich-text': https://pkg.pr.new/meta/lexical/@lexical/rich-text@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/table': https://pkg.pr.new/meta/lexical/@lexical/table@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/text': https://pkg.pr.new/meta/lexical/@lexical/text@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/y': https://pkg.pr.new/meta/lexical/@lexical/y@31d0214fba640acd18a196a1780136227a7debd7
-  '@lexical/yjs': https://pkg.pr.new/meta/lexical/@lexical/yjs@31d0214fba640acd18a196a1780136227a7debd7
-  'lexical': https://pkg.pr.new/meta/lexical/lexical@31d0214fba640acd18a196a1780136227a7debd7
+  '@lexical/a11y': https://pkg.pr.new/meta/lexical/@lexical/a11y@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/clipboard': https://pkg.pr.new/meta/lexical/@lexical/clipboard@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/code': https://pkg.pr.new/meta/lexical/@lexical/code@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/code-core': https://pkg.pr.new/meta/lexical/@lexical/code-core@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/code-prism': https://pkg.pr.new/meta/lexical/@lexical/code-prism@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/devtools-core': https://pkg.pr.new/meta/lexical/@lexical/devtools-core@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/dragon': https://pkg.pr.new/meta/lexical/@lexical/dragon@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/extension': https://pkg.pr.new/meta/lexical/@lexical/extension@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/file': https://pkg.pr.new/meta/lexical/@lexical/file@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/hashtag': https://pkg.pr.new/meta/lexical/@lexical/hashtag@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/headless': https://pkg.pr.new/meta/lexical/@lexical/headless@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/history': https://pkg.pr.new/meta/lexical/@lexical/history@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/html': https://pkg.pr.new/meta/lexical/@lexical/html@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/internal': https://pkg.pr.new/meta/lexical/@lexical/internal@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/link': https://pkg.pr.new/meta/lexical/@lexical/link@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/list': https://pkg.pr.new/meta/lexical/@lexical/list@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/mark': https://pkg.pr.new/meta/lexical/@lexical/mark@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/markdown': https://pkg.pr.new/meta/lexical/@lexical/markdown@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/offset': https://pkg.pr.new/meta/lexical/@lexical/offset@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/overflow': https://pkg.pr.new/meta/lexical/@lexical/overflow@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/plain-text': https://pkg.pr.new/meta/lexical/@lexical/plain-text@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/react': https://pkg.pr.new/meta/lexical/@lexical/react@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/rich-text': https://pkg.pr.new/meta/lexical/@lexical/rich-text@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/selection': https://pkg.pr.new/meta/lexical/@lexical/selection@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/table': https://pkg.pr.new/meta/lexical/@lexical/table@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/text': https://pkg.pr.new/meta/lexical/@lexical/text@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/utils': https://pkg.pr.new/meta/lexical/@lexical/utils@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/y': https://pkg.pr.new/meta/lexical/@lexical/y@8267f96132d3e4f5235391719b1148c56baf4f04
+  '@lexical/yjs': https://pkg.pr.new/meta/lexical/@lexical/yjs@8267f96132d3e4f5235391719b1148c56baf4f04
+  'lexical': https://pkg.pr.new/meta/lexical/lexical@8267f96132d3e4f5235391719b1148c56baf4f04
 
 # pkg.pr.new packages depend on each other by URL (when Lexical comes from
 # pkg.pr.new).

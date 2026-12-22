@@ -81,6 +81,7 @@ How expensive is this to get wrong?
 | [D46](D46-portable-jot-snapshots-and-import.md)         | Portable `JOT1` `.jot` export/import, `/s#...` read-only snapshots, landing import card | MED    | `DECIDED`  |
 | [D47](D47-facepile-popover-top-bar.md)                  | Bare top-right facepile and People & Share popover with caret jump and backup actions   | LOW    | `DECIDED`  |
 | [D48](D48-analytics-from-the-build.md)                  | Cloudflare Web Analytics, loaded by the build on jot.rovira.sh only                     | LOW    | `DECIDED`  |
+| [D49](D49-blocks-in-list-items.md)                      | A list item can hold several blocks; only notes that use it close to older tabs         | MED    | `PROPOSED` |
 
 ## Superseded
 

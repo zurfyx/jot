@@ -43,7 +43,7 @@ After changing bindings in `wrangler.jsonc`, regenerate the Worker types:
   Every `lexical` and `@lexical/*` entry in `package.json` and the `overrides` in
   `pnpm-workspace.yaml` names the same one; change them only with
   `scripts/bump-lexical.mjs`. `pnpm why lexical` must show one version.
-- **`@y/y` is pinned exactly** (`14.0.0-rc.29`), matching `@lexical/y`'s peer dependency.
+- **`@y/y` is pinned exactly** (`14.0.0-rc.31`), matching `@lexical/y`'s peer dependency.
   The relay uses `@y/y` too, never yrs (D03).
 - **The landing page, the docs and the 404 page are prerendered** (D31) by
   `scripts/prerender.ts`; a note's page is client-only. Their first render in the browser

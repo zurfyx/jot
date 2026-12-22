@@ -9,5 +9,8 @@ import * as stylex from '@stylexjs/stylex';
 /** On the editor's root element (`theme.root`). */
 export const editorScope = stylex.defineMarker();
 
+/** On list items: the paragraphs in one sit closer than the note's. */
+export const itemScope = stylex.defineMarker();
+
 /** On table cells, header cells included. */
 export const cellScope = stylex.defineMarker();

@@ -809,9 +809,7 @@ export function createSuggestions({
 
   const caretIds = () => atSelection.peek()?.ids ?? [];
 
-  // The box is the item's ::before: a press on it targets the <li> itself,
-  // within the box's width (and 32px around it for touch), as the list
-  // extension reads it; a press anywhere else on the line places the caret.
+  // A press on the box; one anywhere else on the line places the caret.
   const refuseCheck = (event: Event) => {
     const root = editor.getRootElement();
     if (
@@ -819,7 +817,7 @@ export function createSuggestions({
       root === null ||
       !(event.target instanceof Node) ||
       !root.contains(event.target) ||
-      !isCheckBoxPress(event)
+      !isCheckBox(event.target)
     ) {
       return;
     }
@@ -942,7 +940,7 @@ export function createSuggestions({
     editor.registerCommand(
       KEY_SPACE_COMMAND,
       (event) => {
-        if (!suggesting.peek() || !isCheckItem(document.activeElement)) {
+        if (!suggesting.peek() || !isCheckBox(document.activeElement)) {
           return false;
         }
         event.preventDefault();
@@ -998,41 +996,9 @@ function isTouch(event: Event): boolean {
   );
 }
 
-/** Whether a press lands on a to-do's box (the list extension's own hit test). */
-function isCheckBoxPress(event: Event): boolean {
-  const target = event.target;
-  if (!isCheckItem(target)) {
-    return false;
-  }
-  const item = target as HTMLElement;
-  const first = item.firstElementChild;
-  if (first !== null && (first.tagName === 'UL' || first.tagName === 'OL')) {
-    return false;
-  }
-  let x: number | null = null;
-  if ('clientX' in event) {
-    x = (event as MouseEvent).clientX;
-  } else if ('touches' in event && (event as TouchEvent).touches.length > 0) {
-    x = (event as TouchEvent).touches[0]!.clientX;
-  }
-  if (x === null) {
-    return false;
-  }
-  const rect = item.getBoundingClientRect();
-  const box = parseFloat(getComputedStyle(item, '::before').width) || 0;
-  const pad = isTouch(event) ? 32 : 0;
-  return item.dir === 'rtl'
-    ? x < rect.right + pad && x > rect.right - box - pad
-    : x > rect.left - pad && x < rect.left + box + pad;
-}
-
-/** A to-do item's own element (its box is its ::before), not text inside it. */
-function isCheckItem(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    target.tagName === 'LI' &&
-    (target.classList.contains('jot-li-checked') || target.classList.contains('jot-li-unchecked'))
-  );
+/** A to-do's box: the list extension's own element, before the item's text. */
+function isCheckBox(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.classList.contains('jot-li-checkbox');
 }
 
 /** "1 suggestion", "3 suggestions". */

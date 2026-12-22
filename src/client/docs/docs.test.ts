@@ -107,7 +107,7 @@ describe('the code blocks', () => {
   });
 
   it('install the same packages jot does', () => {
-    expect(SNIPPETS.install.code).toContain('@y/y@14.0.0-rc.29');
+    expect(SNIPPETS.install.code).toContain('@y/y@14.0.0-rc.31');
     // The pinned build, as jot's package.json names it.
     const pinned = pkg.dependencies['@lexical/y'];
     expect(SNIPPETS.install.code).toContain(

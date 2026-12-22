@@ -48,6 +48,7 @@ import {
   SYNC_UPDATE,
 } from '../shared/protocol';
 import { SCHEMA_VERSION } from '../shared/schema';
+import { holdsUpdate } from '../shared/updates';
 import {
   type AwarenessChange,
   AwarenessRelay,
@@ -1174,7 +1175,7 @@ export class NoteRoom extends DurableObject<Env> {
       ws.send(encodeDecided(early));
       return;
     }
-    if (Y.snapshotContainsUpdate(Y.snapshot(this.doc), request.update)) {
+    if (holdsUpdate(this.doc, request.update)) {
       // Changes nothing: decides nothing.
       refused();
       return;

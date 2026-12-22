@@ -33,6 +33,7 @@ import { jotNodesExtension } from '../../shared/nodes';
 import { NOTE_MAX_BYTES } from '../../shared/limits';
 import { LEFTOVERS_ROOT } from '../../shared/protocol';
 import { SCHEMA_VERSION } from '../../shared/schema';
+import { holdsUpdate } from '../../shared/updates';
 import {
   docClientClock,
   localPersonId,
@@ -1082,7 +1083,7 @@ export async function clearLocalCopies(store: YOfflineStore): Promise<boolean> {
  */
 export function holdsNothingNew(state: Uint8Array, current: Y.Doc): boolean {
   try {
-    return Y.snapshotContainsUpdate(Y.snapshot(current), state);
+    return holdsUpdate(current, state);
   } catch {
     return false;
   }

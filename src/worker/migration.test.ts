@@ -442,6 +442,39 @@ function deploy(id: string): Promise<void> {
   });
 }
 
+type ReadNode = { type?: string; format?: unknown; children?: ReadNode[] };
+
+/**
+ * What the layout 3 release read, as this jot reads the same stored note: a list
+ * item's text is in a paragraph of its own (D49). Only the reading differs: the
+ * test below checks that no stored id does.
+ */
+function withItemParagraphs<T>(read: T): T {
+  const visit = (node: ReadNode): ReadNode => {
+    if (node.children === undefined) {
+      return node;
+    }
+    const children = node.children.map(visit);
+    if (node.type !== 'listitem' || children[0]?.type === 'list') {
+      return { ...node, children };
+    }
+    const text = children.find((child) => child.type === 'text');
+    const paragraph = {
+      children,
+      direction: null,
+      format: '',
+      indent: 0,
+      textFormat: text?.format ?? 0,
+      textStyle: '',
+      type: 'paragraph',
+      version: 1,
+    };
+    return { ...node, children: [paragraph] };
+  };
+  const { root } = read as { root: ReadNode };
+  return { ...read, root: visit(root) };
+}
+
 /** A page of the layout 3 release: it reads layout 3 only and seeds layout 3. */
 function connectLayout3Page(id: string, overrides: Partial<Handshake> = {}) {
   return TestClient.connect(id, {
@@ -486,8 +519,9 @@ describe('a layout 3 note (live before this release) after the deploy', () => {
       );
       // The content, exactly: what the layout 3 release's editor read, and the
       // client's copy reads the same.
-      expect(readJot(after)).toEqual(LAYOUT3_READS[name]);
-      expect(readJot(Y.encodeStateAsUpdate(a.doc))).toEqual(LAYOUT3_READS[name]);
+      const want = withItemParagraphs(LAYOUT3_READS[name]);
+      expect(readJot(after)).toEqual(want);
+      expect(readJot(Y.encodeStateAsUpdate(a.doc))).toEqual(want);
       // In place: every character, marker and node keeps its Yjs id, and none is added.
       const was = contentUnits(before);
       const now = contentUnits(after);

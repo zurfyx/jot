@@ -32,7 +32,7 @@ import {
 import { jotNodesExtension } from '../../shared/nodes';
 import { colors, commentColors, fonts } from '../theme/tokens.stylex';
 import { CodeHighlightExtension } from './code/extension';
-import { cellScope, editorScope } from './editor.stylex';
+import { cellScope, editorScope, itemScope } from './editor.stylex';
 
 /** Markdown shortcuts while typing: `# `, `- `, `[] `, `> `, ```` ``` ````, `**b**`, `` `c` ``, links. */
 export const MARKDOWN_TRANSFORMERS: Transformer[] = [
@@ -104,7 +104,11 @@ const styles = stylex.create({
   p: {
     marginTop: 0,
     marginInline: 0,
-    marginBottom: { default: '12px', [stylex.when.ancestor(':is(td, th)', cellScope)]: 0 },
+    marginBottom: {
+      default: '12px',
+      [stylex.when.ancestor(':is(li)', itemScope)]: { default: '6px', ':last-child': 0 },
+      [stylex.when.ancestor(':is(td, th)', cellScope)]: 0,
+    },
   },
   h1: {
     marginTop: '28px',
@@ -199,58 +203,48 @@ const styles = stylex.create({
   liNested: {
     listStyleType: 'none',
   },
-  liUnchecked: {
+  liCheck: {
     position: 'relative',
     paddingLeft: '28px',
     listStyleType: 'none',
-    outlineStyle: 'none',
-    '::before': {
-      content: '""',
-      position: 'absolute',
-      top: '0.3em',
-      left: 0,
-      width: '17px',
-      height: '17px',
-      borderWidth: '1.5px',
-      borderStyle: 'solid',
-      borderColor: colors['--rule-strong'],
-      borderRadius: '5px',
-      cursor: 'pointer',
-      transitionProperty: 'background-color, border-color',
-      transitionDuration: '150ms',
-      transitionTimingFunction: 'ease-out',
-    },
   },
   liChecked: {
-    position: 'relative',
-    paddingLeft: '28px',
-    listStyleType: 'none',
-    outlineStyle: 'none',
     color: colors['--muted'],
     textDecoration: 'line-through',
     textDecorationColor: colors['--rule-strong'],
+  },
+  // A to-do's box: an element of its own, before the item's text (D49).
+  checkbox: {
+    position: 'absolute',
+    top: '0.3em',
+    left: 0,
+    boxSizing: 'border-box',
+    width: '17px',
+    height: '17px',
+    borderWidth: '1.5px',
+    borderStyle: 'solid',
+    borderColor: {
+      default: colors['--rule-strong'],
+      ':is([aria-checked="true"])': colors['--accent'],
+    },
+    borderRadius: '5px',
+    backgroundColor: { default: null, ':is([aria-checked="true"])': colors['--accent'] },
+    cursor: 'pointer',
+    transitionProperty: 'background-color, border-color',
+    transitionDuration: '150ms',
+    transitionTimingFunction: 'ease-out',
+    // A larger target than the box shows, for touch.
     '::before': {
       content: '""',
       position: 'absolute',
-      top: '0.3em',
-      left: 0,
-      width: '17px',
-      height: '17px',
-      borderWidth: '1.5px',
-      borderStyle: 'solid',
-      borderColor: colors['--accent'],
-      borderRadius: '5px',
-      backgroundColor: colors['--accent'],
-      cursor: 'pointer',
-      transitionProperty: 'background-color, border-color',
-      transitionDuration: '150ms',
-      transitionTimingFunction: 'ease-out',
+      inset: '-8px',
     },
     '::after': {
-      content: '""',
+      content: { default: null, ':is([aria-checked="true"])': '""' },
       position: 'absolute',
-      top: 'calc(0.3em + 4px)',
-      left: '6px',
+      top: '2.5px',
+      left: '4.5px',
+      boxSizing: 'border-box',
       width: '5px',
       height: '9px',
       borderStyle: 'solid',
@@ -422,9 +416,10 @@ export const editorTheme: EditorThemeClasses = {
     ul: cls('jot-ul', stylex.props(styles.list)),
     ol: cls('jot-ol', stylex.props(styles.list)),
     checklist: cls('jot-checklist', stylex.props(styles.checklist)),
-    listitem: cls('jot-li', stylex.props(styles.li)),
-    listitemChecked: cls('jot-li-checked', stylex.props(styles.liChecked)),
-    listitemUnchecked: cls('jot-li-unchecked', stylex.props(styles.liUnchecked)),
+    listitem: cls('jot-li', stylex.props(itemScope, styles.li)),
+    listitemCheckbox: cls('jot-li-checkbox', stylex.props(styles.checkbox)),
+    listitemChecked: cls('jot-li-checked', stylex.props(styles.liCheck, styles.liChecked)),
+    listitemUnchecked: cls('jot-li-unchecked', stylex.props(styles.liCheck)),
     nested: { listitem: cls('jot-li-nested', stylex.props(styles.liNested)) },
   },
   text: {
