@@ -5,7 +5,7 @@
  * R reads only layouts its own binding reads; R+1 migrates a scratch copy
  * first (the runner and the steps join this chunk then).
  */
-import { readYState } from '@lexical/y/headless';
+import { createYDoc, readYState } from '@lexical/y/headless';
 import type { YOfflineCapture } from '@lexical/y/offline';
 import * as Y from '@y/y';
 import { $getEditor, type SerializedEditorState } from 'lexical';
@@ -40,7 +40,7 @@ export type Rendered =
 
 /** A record's source view (its whole state, as the server built it) as Lexical JSON, or why not. */
 export function renderView(state: Uint8Array): Rendered {
-  const doc = new Y.Doc({ gc: false });
+  const doc = createYDoc(null, { gc: false });
   let schemaVersion: number;
   try {
     Y.applyUpdate(doc, state);

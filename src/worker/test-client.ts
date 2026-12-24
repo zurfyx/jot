@@ -154,7 +154,7 @@ export class TestClient {
    * decision against its copy (not applied here).
    */
   updateFor(text = 'x'): Uint8Array {
-    const copy = new Y.Doc();
+    const copy = TestClient.createDoc();
     Y.applyUpdate(copy, Y.encodeStateAsUpdate(this.doc));
     copy.get('text').insert(0, text);
     const update = Y.encodeStateAsUpdate(copy, Y.encodeStateVector(this.doc));
