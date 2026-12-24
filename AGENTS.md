@@ -6,14 +6,19 @@ note relays Yjs updates and stores the note.
 
 ## Read before working
 
-- `docs/product.md`: what jot is and what it promises (authoritative product intent)
-- `docs/architecture.md`: the current system shape and the wire protocol
-- `docs/design.md`: the look, and the rules it follows
-- `docs/testing.md`: what each test layer covers
-- `docs/decisions/README.md`: **the decision register.** Every consequential choice lives
-  here with status and blast radius. `DECIDED` rows are not re-litigated without new
-  evidence. When you make a new consequential decision, add a row and its file in the same
-  commit.
+Always: `docs/product.md`, what jot is and what it promises (authoritative product intent).
+Then only what the change touches; the names in quotes are `##` sections of a long doc:
+
+- the Worker or a note's Durable Object: `docs/architecture.md` "Worker", "NoteRoom"
+- what page and room send each other: `docs/architecture.md` "Wire protocol"
+- the client: in `docs/architecture.md` "Client", only the entries naming your files or feature
+- anything a person sees: `docs/design.md` "Tokens", "Styling", "Type", "Motion" and the
+  page's own section ("Landing page" also covers `/s`)
+- build, CI or deploys: `docs/architecture.md` "Build and deploy", and D10
+- tests: the layer's section of `docs/testing.md`; for Playwright also "Traces and ports"
+- a consequential choice, old or new: **the decision register**, `docs/decisions/README.md`,
+  and the files of the rows that apply. `DECIDED` rows are not re-litigated without new
+  evidence. When you make a new one, add a row and its file in the same commit.
 
 ## Commands
 
@@ -63,6 +68,7 @@ After changing bindings in `wrangler.jsonc`, regenerate the Worker types:
 - **Every feature ships with tests**: unit or workers tests in Vitest, a Playwright
   spec for anything a person does in the browser, and visual baselines (D27) for anything
   it shows, taken with `pnpm e2e:docker e2e/visual --update-snapshots`.
+- **A fix starts with a failing test**: see it fail without the fix, for the right reason.
 - Workflow (D08): branch per unit of work, PR to `main`, never commit to `main` directly.
   Required checks: `static`, `test`, `e2e`. Squash merge. Commits: concise imperative
   subject, authored by the repo owner, no AI trailers.
@@ -85,6 +91,8 @@ read` permissions, checkouts with `persist-credentials: false`. The `zizmor` CI 
   the build in `wrangler dev`.
 - Before a PR: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm e2e`
   (the pre-push hook runs all but e2e).
+- The final diff is reviewed in a fresh session, one that didn't write it.
+- A finding that is not fixed becomes an issue.
 - Sandboxed agent shells on macOS can't launch Chromium normally (mach port rendezvous is
   denied). Run e2e there with `JOT_E2E_SINGLE_PROCESS=1 pnpm e2e`: each test gets its own
   single-process browser. Machine-specific notes go in `AGENTS.local.md` (gitignored).
