@@ -319,7 +319,8 @@ Vitest in Node, next to the code (`src/shared/**/*.test.ts`, `src/client/**/*.te
   deletions instead of concatenating both texts; deleting commented text orphans the thread with
   its saved quote while keeping it visible, replyable and resolvable, and undoing restores the
   anchor; D34 recovery replays offline new comments and reply-only edits across a generation
-  change and retains unresolved exportable captures when read-only or at cap; `readYState`,
+  change and retains unresolved exportable captures when read-only or at cap, and leaves every
+  format item of 120 random two-writer notes in place (`recovery.test.ts`); `readYState`,
   accepted view, copyable text, Ask AI Markdown export/rewrite (coalescing split inline-code
   runs and preserving `markIds` by character offset), and schema-2 editors without
   `MarkStateExtension` read and preserve `markIds` cleanly with zero warnings; cap/read-only

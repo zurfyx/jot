@@ -39,5 +39,25 @@ export default tseslint.config(
     plugins: { '@lexical': lexical },
     rules: { '@lexical/y-collab-status': 'error' },
   },
+  {
+    files: ['src/**/*.{ts,tsx}', 'scripts/**/*.{ts,mjs}'],
+    ignores: [
+      '**/*.test.ts',
+      // Test support: a raw client that turns the format cleanup off itself.
+      'src/worker/test-client.ts',
+      // Shown in the docs as plain Yjs: plain text, no Lexical content to lose.
+      'src/docs/snippets/merge.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'NewExpression:matches([callee.name="Doc"], [callee.property.name="Doc"])',
+          message:
+            "Use createYDoc() from @lexical/y (in the Worker, from ./library): a plain Y.Doc runs Yjs's format cleanup on the updates it applies, which deletes format items the note needs.",
+        },
+      ],
+    },
+  },
   prettier,
 );

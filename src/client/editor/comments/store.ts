@@ -15,6 +15,7 @@
  * Yjs item's writer `client` so callers only mark an entry "You" when both
  * person id and Yjs client id belong to this browser (D19, D39, D45).
  */
+import { createYDoc } from '@lexical/y';
 import * as Y from '@y/y';
 
 import { NOTE_MAX_BYTES } from '../../../shared/limits';
@@ -503,7 +504,7 @@ interface PendingThreadRecovery {
 }
 
 function readStateDoc(bytes: Uint8Array): Y.Doc | null {
-  const doc = new Y.Doc({ gc: false });
+  const doc = createYDoc(null, { gc: false });
   try {
     Y.applyUpdate(doc, bytes);
     return doc;
@@ -683,9 +684,9 @@ export function recoverOfflineComments(
     };
 
     // Pick a fresh unrecorded clientID for foreign items (never equals targetDoc.clientID or any own client).
-    let foreignClientId = new Y.Doc().clientID;
+    let foreignClientId = createYDoc().clientID;
     while (foreignClientId === targetDoc.clientID || ownClocks?.has(foreignClientId)) {
-      foreignClientId = new Y.Doc().clientID;
+      foreignClientId = createYDoc().clientID;
     }
 
     // Collect deterministic timestamps/people once so staging and commit write identical Yjs structs.
@@ -840,10 +841,10 @@ export function recoverOfflineComments(
     // Set `scratchMine.clientID` AFTER applying `liveState` so Yjs does not
     // treat `targetDoc`'s own existing items as a client-id collision.
     const liveState = Y.encodeStateAsUpdate(targetDoc);
-    scratchMine = new Y.Doc({ gc: false });
+    scratchMine = createYDoc(null, { gc: false });
     Y.applyUpdate(scratchMine, liveState);
     scratchMine.clientID = targetDoc.clientID;
-    scratchForeign = new Y.Doc({ gc: false });
+    scratchForeign = createYDoc(null, { gc: false });
     Y.applyUpdate(scratchForeign, liveState);
     scratchForeign.clientID = foreignClientId;
 
@@ -854,7 +855,7 @@ export function recoverOfflineComments(
 
     // Phase 2: Commit directly on `targetDoc` (local writes run under `targetDoc.clientID`
     // with zero Yjs clientID collision; foreign writes arrive via a fresh `liveForeign` doc).
-    const liveForeign = new Y.Doc({ gc: false });
+    const liveForeign = createYDoc(null, { gc: false });
     Y.applyUpdate(liveForeign, liveState);
     liveForeign.clientID = foreignClientId;
     try {

@@ -124,7 +124,7 @@ export function decodeJotFile(bytes: Uint8Array): DecodeSnapshotResult {
       message: "This note is over jot's 2 MB limit and can't be opened.",
     };
   }
-  const checkDoc = new Y.Doc({ gc: false });
+  const checkDoc = createYDoc(null, { gc: false });
   try {
     Y.decodeUpdate(state);
     Y.applyUpdate(checkDoc, state);
