@@ -28,6 +28,7 @@ import { SCHEMA_VERSION } from '../../shared/schema';
 import { RecentNotes } from './RecentNotes';
 
 const GITHUB_URL = 'https://github.com/zurfyx/jot';
+const AUTHOR_URL = 'https://rovira.sh';
 const LEXICAL_URL = 'https://lexical.dev';
 const YJS_URL = 'https://github.com/yjs/yjs';
 
@@ -687,7 +688,13 @@ export function Landing() {
         <footer {...stylex.props(styles.foot)}>
           <div>
             <span {...stylex.props(styles.footItem, styles.footBrand)}>jot</span>
-            <span {...stylex.props(styles.footItem)}>© 2026 Gerard Rovira · MIT License</span>
+            <span {...stylex.props(styles.footItem)}>
+              © 2026{' '}
+              <a {...stylex.props(styles.link, styles.footLink)} href={AUTHOR_URL}>
+                Gerard Rovira
+              </a>{' '}
+              · MIT License
+            </span>
           </div>
           <FooterColumn title="Product">
             <FooterLink
