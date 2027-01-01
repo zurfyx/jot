@@ -2,6 +2,7 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+import { buildYear } from './scripts/build-year.ts';
 import { stylex } from './scripts/vite-stylex.ts';
 
 // One build for both halves: the client bundle becomes the Worker's static
@@ -26,6 +27,7 @@ export default defineConfig(({ command }) => ({
         : {},
     ),
   ],
+  define: buildYear,
   server: { port: 5173, strictPort: true },
   // The note page chunk carries Lexical and Yjs (about 220 kB gzipped); the
   // landing page loads without it.

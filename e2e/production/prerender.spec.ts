@@ -119,6 +119,17 @@ for (const [colorScheme, reducedMotion] of [
   });
 }
 
+test("the footer's year is the build's, and hydrates without a mismatch years later", async ({
+  page,
+}) => {
+  const found = problems(page);
+  await page.clock.setFixedTime(new Date('2040-06-01T12:00:00Z'));
+  await page.goto('/');
+  await expect(page.getByText(/© 20[23]\d Gerard Rovira · MIT License/)).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(found).toEqual([]);
+});
+
 test('the 404 page hydrates without a mismatch, for any path and an unknown docs page', async ({
   page,
 }) => {

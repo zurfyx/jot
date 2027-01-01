@@ -689,7 +689,7 @@ export function Landing() {
           <div>
             <span {...stylex.props(styles.footItem, styles.footBrand)}>jot</span>
             <span {...stylex.props(styles.footItem)}>
-              © 2026{' '}
+              © {__BUILD_YEAR__}{' '}
               <a {...stylex.props(styles.link, styles.footLink)} href={AUTHOR_URL}>
                 Gerard Rovira
               </a>{' '}
