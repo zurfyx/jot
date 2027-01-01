@@ -15,6 +15,7 @@ import {
   sitemapXml,
 } from './discovery.ts';
 import { beaconCount, withBeacon } from './analytics.ts';
+import { buildYear } from './build-year.ts';
 import { countRules, headerRules, MAX_RULES } from './headers.ts';
 import { htmlToMarkdown } from './markdown.ts';
 import { stylex } from './vite-stylex.ts';
@@ -186,6 +187,7 @@ async function main(): Promise<void> {
     root: ROOT,
     logLevel: 'warn',
     plugins: [stylex({ rootDir: ROOT }), react()],
+    define: buildYear,
     build: {
       ssr: ENTRY,
       rolldownOptions: {

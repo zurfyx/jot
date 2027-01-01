@@ -77,6 +77,8 @@ export default defineConfig({
     {
       command: `pnpm exec vite --host 127.0.0.1 --port ${PORT} --strictPort`,
       url: ORIGIN,
+      // The year in the landing footer's screenshots, as in e2e/visual/setup.ts's FIXED_TIME.
+      env: { JOT_BUILD_YEAR: '2026' },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },

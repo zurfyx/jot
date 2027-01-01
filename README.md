@@ -63,4 +63,4 @@ Start with [`docs/product.md`](docs/product.md) and
 
 ## License
 
-[MIT](LICENSE) © 2026 Gerard Rovira
+[MIT](LICENSE) © Gerard Rovira

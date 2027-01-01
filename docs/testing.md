@@ -823,6 +823,8 @@ The prerendered pages and the Worker's answers (D31, `prerender.spec.ts`):
   docs' own hydration, and a mismatch injected into their HTML is caught; on a CPU slowed
   eight times, a mismatch injected into `/`, a docs page, the 404 page or an unknown docs
   page is reported before `data-hydrated` appears;
+- the landing footer's year is the build's: with the browser's clock in 2040 it stays, and
+  nothing is reported;
 - moving from `/docs/blame` to `/docs/ai` in the app brings the head `/docs/ai` has when
   loaded (title, description, canonical, Open Graph, Twitter, JSON-LD); an unknown docs
   page reached in the app has the 404 page's (`noindex`, no canonical), and back restores

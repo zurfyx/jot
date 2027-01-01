@@ -71,7 +71,7 @@ test('the sections below the hero', async ({ page }) => {
     'href',
     /^\/docs\//,
   );
-  await expect(page.getByText('© 2026 Gerard Rovira · MIT License')).toBeVisible();
+  await expect(page.getByText(/© \d{4} Gerard Rovira · MIT License/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Gerard Rovira' })).toHaveAttribute(
     'href',
     'https://rovira.sh',
